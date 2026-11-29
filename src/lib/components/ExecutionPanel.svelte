@@ -1309,7 +1309,8 @@
 <div
     class="panel"
     bind:this={panelElement}
-    style="height: {$execPaneHeightStore}%;"
+    class:collapsed={$execPaneHeightStore <= minExecPanelHeight}
+    style={$execPaneHeightStore <= minExecPanelHeight ? "" : `height: ${$execPaneHeightStore}%;`}
 >
     <button
         class="resizer"
@@ -2171,11 +2172,17 @@
         flex-direction: column;
         background-color: var(--color-surface);
         border-top: 1px solid var(--color-border);
+        min-height: min-content;
+    }
+    .panel.collapsed {
+        height: auto;
+        flex-shrink: 0;
     }
 
     /* Tabs */
     .tabs {
         display: flex;
+        flex-shrink: 0;
         padding: 0 var(--spacing-3);
         border-bottom: 1px solid var(--color-border);
     }
@@ -2197,7 +2204,7 @@
     /* Content Area */
     .content {
         padding: var(--spacing-3);
-        min-height: 150px;
+        min-height: 0;
         flex-grow: 1;
         overflow-y: auto;
     }
@@ -2344,6 +2351,8 @@
     }
     .actions {
         display: flex;
+        flex-shrink: 0;
+        margin-top: auto;
         justify-content: space-between;
         align-items: center;
         padding: var(--spacing-2) var(--spacing-3);
