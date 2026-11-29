@@ -1286,6 +1286,8 @@
     /* Content Area */
     .content {
         padding: var(--spacing-3);
+        /* Keep scrollable content out of the panel's minimum height. */
+        contain: size;
         min-height: 0;
         flex-grow: 1;
         overflow-y: auto;
