@@ -10,6 +10,7 @@
 	import userSettingsStorage from '$lib/stores/userSettingsStorage';
 	import { onMount, tick } from 'svelte';
 	import { isConnector, connectorEndpoints, connectorVertices, connectorRoute, connectorMidpoint, snapConnection, resolveConnections, sanitizeConnection, type Connection } from '$lib/whiteboardConnections';
+	import { fromExcalidraw, isExcalidrawFile, toExcalidraw } from '$lib/whiteboardExcalidraw';
 
 	export let embedded = false;
 	export let active = true;
@@ -2101,9 +2102,10 @@
 			view: { panX, panY, zoom },
 			preferences: { grid: showGrid }
 		};
+		const excalidraw = toExcalidraw(data, { backgroundColor: isDark ? '#443835' : '#ffffff' });
 		void downloadBlob(
-			new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
-			`whiteboard-${new Date().toISOString().slice(0, 10)}.json`
+			new Blob([JSON.stringify(excalidraw, null, 2)], { type: 'application/json' }),
+			`whiteboard-${new Date().toISOString().slice(0, 10)}.excalidraw`
 		);
 		showMainMenu = false;
 		if (!isDesktopMode) {
@@ -2118,8 +2120,17 @@
 		file
 			.text()
 			.then((text) => {
-				const parsed = JSON.parse(text) as StoredBoard;
-				if (!Array.isArray(parsed.elements)) throw new Error('Invalid whiteboard file');
+				const raw = JSON.parse(text) as unknown;
+				let parsed: StoredBoard;
+				if (isExcalidrawFile(raw)) {
+					parsed = fromExcalidraw(raw) as StoredBoard;
+				} else {
+					const candidate = raw as StoredBoard;
+					if (!candidate || typeof candidate !== 'object' || !Array.isArray(candidate.elements)) {
+						throw new Error('Invalid whiteboard file');
+					}
+					parsed = candidate;
+				}
 				const before = cloneElements();
 				elements = sanitizeElements(parsed.elements);
 				panX = finiteNumber(parsed.view?.panX, 0);
@@ -2998,7 +3009,7 @@
 		bind:this={boardInput}
 		class="hidden-input"
 		type="file"
-		accept="application/json,.json"
+		accept=".excalidraw,application/json,.json"
 		aria-label="Open a whiteboard file"
 		onchange={handleBoardFile}
 	/>
