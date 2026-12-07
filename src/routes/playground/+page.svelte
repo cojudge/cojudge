@@ -20,7 +20,7 @@
     import fileStore, { isDotFileName, type FileEntry, fileSyncVersion } from '$lib/stores/fileStore.js';
     import userSettingsStorage, { type ThemeChoice, type ActivePanel, type EditorIndentation } from '$lib/stores/userSettingsStorage';
     import { type ProgrammingLanguage } from '$lib/utils/util.js';
-    import { renderMarkdown, renderMarkdownPlain, htmlToMarkdown, removeFencedCodeBlock, wrapImageThumbnails, wrapCodeBlocksWithCopy, highlightCodeBlocks, getCodeBlockLanguage, setCodeBlockLanguage, normalizeCodeLanguage, ensureTrailingEmptyLine, ensureFileMentionCarets, prepareTaskListCheckboxes, isTaskListItem, isEmptyTaskListItem, createTaskCheckbox, ensureTaskCheckbox, ensureTaskItemCaretAnchor, removeTaskCheckbox, inlineCodeSpanHtml, INLINE_CODE_STYLE_MARKER, THUMB_WRAPPER_CLASS, THUMB_DELETE_CLASS, CODE_COPY_WRAPPER_CLASS, CODE_LANGUAGE_INPUT_CLASS, CODE_LANGUAGE_DATALIST_ID, CODE_LANGUAGE_OPTIONS, resolvePastedImages, isUrlLike, normalizeUrl, linkHtml, parsePlaygroundFileId, playgroundFileHref, extractPlaygroundFileId, fileMentionHtml, FILE_MENTION_CLASS } from '$lib/utils/markdown';
+    import { renderMarkdown, renderMarkdownPlain, htmlToMarkdown, removeFencedCodeBlock, wrapImageThumbnails, wrapCodeBlocksWithCopy, highlightCodeBlocks, getCodeBlockLanguage, setCodeBlockLanguage, normalizeCodeLanguage, ensureTrailingEmptyLine, ensureFileMentionCarets, prepareTaskListCheckboxes, isTaskListItem, isEmptyTaskListItem, createTaskCheckbox, ensureTaskCheckbox, ensureTaskItemCaretAnchor, removeTaskCheckbox, inlineCodeSpanHtml, INLINE_CODE_STYLE_MARKER, THUMB_WRAPPER_CLASS, THUMB_DELETE_CLASS, CODE_COPY_WRAPPER_CLASS, CODE_LANGUAGE_INPUT_CLASS, CODE_LANGUAGE_DATALIST_ID, CODE_LANGUAGE_OPTIONS, resolvePastedImages, isUrlLike, normalizeUrl, linkHtml, parsePlaygroundFileId, playgroundFileHref, extractPlaygroundFileId, fileMentionHtml, FILE_MENTION_CLASS, countTextStats, extractWysiwygText, extractWysiwygSelectionText, type TextCountStats } from '$lib/utils/markdown';
     import { storePastedImage, deletePastedImage, inlinePastedImageLinks, parsePastedImageLink } from '$lib/utils/imageStore';
     import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore/lite';
     import QRCode from 'qrcode';
@@ -2953,6 +2953,24 @@ echo "hello\\n";`,
     // Markdown-to-HTML rendering is lossy, so only serialize after a real edit.
     let wysiwygDirty = false;
     let lastActiveTabFileId: string | null = null;
+    let wysiwygTextStats: TextCountStats = { chars: 0, words: 0 };
+    let wysiwygSelectionStats: TextCountStats | null = null;
+
+    $: if (!previewEditMode) wysiwygSelectionStats = null;
+
+    function updateWysiwygTextCount() {
+        wysiwygTextStats = wysiwygEl ? countTextStats(extractWysiwygText(wysiwygEl)) : { chars: 0, words: 0 };
+        updateWysiwygSelectionCount();
+    }
+
+    function updateWysiwygSelectionCount() {
+        if (!browser || !previewEditMode || !wysiwygEl) {
+            wysiwygSelectionStats = null;
+            return;
+        }
+        const selectedText = extractWysiwygSelectionText(wysiwygEl, window.getSelection());
+        wysiwygSelectionStats = selectedText !== null ? countTextStats(selectedText) : null;
+    }
     // Native contenteditable history omits scripted DOM changes and can lose a
     // paste when highlighting replaces code nodes, so keep bounded edit history.
     type WysiwygSelectionPoint = { path: number[]; offset: number };
@@ -3044,6 +3062,7 @@ echo "hello\\n";`,
         resolvePastedImages(wysiwygEl);
         wysiwygDirty = false;
         resetWysiwygHistory();
+        updateWysiwygTextCount();
         if (wysiwygFindOpen) {
             // Re-apply find highlights after a full re-render (e.g. file switch)
             tick().then(() => updateWysiwygFindHighlights());
@@ -3789,6 +3808,7 @@ echo "hello\\n";`,
             commitWysiwygEdits(state.sourceContent ?? undefined);
             restoreWysiwygSelection(state);
             restoreWysiwygFocus(state);
+            updateWysiwygTextCount();
             void resolvePastedImages(wysiwygEl);
             return true;
         } finally {
@@ -3870,6 +3890,7 @@ echo "hello\\n";`,
             // include the marks themselves in history.
             tick().then(() => updateWysiwygFindHighlights(true));
         }
+        updateWysiwygTextCount();
         if (wysiwygDebounce) clearTimeout(wysiwygDebounce);
         const sourceFileId = wysiwygSourceFileId;
         wysiwygDebounce = setTimeout(() => {
@@ -6730,6 +6751,7 @@ echo "hello\\n";`,
 </svelte:head>
 
 <svelte:window on:keydown={handleGlobalKeydown} />
+<svelte:document on:selectionchange={updateWysiwygSelectionCount} />
 
 <div class="workspace" class:auto-hide-activity-bar={autoHideActivityBar}>
     <!-- Activity Bar -->
@@ -7643,6 +7665,21 @@ echo "hello\\n";`,
                                     }}
                                 />
                             {/if}
+                            <span
+                                class="wysiwyg-text-count"
+                                class:is-selection={wysiwygSelectionStats !== null}
+                                aria-live="polite"
+                                title={wysiwygSelectionStats
+                                    ? `Selected text (total: ${wysiwygTextStats.words.toLocaleString()} ${wysiwygTextStats.words === 1 ? 'word' : 'words'}, ${wysiwygTextStats.chars.toLocaleString()} ${wysiwygTextStats.chars === 1 ? 'char' : 'chars'})`
+                                    : 'Word and character count'}
+                                on:mousedown|preventDefault
+                            >
+                                {#if wysiwygSelectionStats}
+                                    Selected: {wysiwygSelectionStats.words.toLocaleString()} {wysiwygSelectionStats.words === 1 ? 'word' : 'words'} · {wysiwygSelectionStats.chars.toLocaleString()} {wysiwygSelectionStats.chars === 1 ? 'char' : 'chars'}
+                                {:else}
+                                    {wysiwygTextStats.words.toLocaleString()} {wysiwygTextStats.words === 1 ? 'word' : 'words'} · {wysiwygTextStats.chars.toLocaleString()} {wysiwygTextStats.chars === 1 ? 'char' : 'chars'}
+                                {/if}
+                            </span>
                         </div>
                         {#if wysiwygFindOpen}
                             <div class="wysiwyg-find-bar" role="search" aria-label="Find in document">
@@ -8823,6 +8860,20 @@ echo "hello\\n";`,
     .wysiwyg-link-input:focus {
         outline: 1px solid var(--color-highlight);
         border-color: var(--color-highlight);
+    }
+
+    .wysiwyg-text-count {
+        margin-left: auto;
+        padding: 0 var(--spacing-2);
+        font-size: 0.75rem;
+        color: var(--color-text-secondary);
+        white-space: nowrap;
+        user-select: none;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .wysiwyg-text-count.is-selection {
+        color: var(--color-text);
     }
 
     .wysiwyg-editing {

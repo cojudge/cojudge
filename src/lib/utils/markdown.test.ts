@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { renderMarkdown, renderMarkdownPlain, htmlToMarkdown, highlightCodeHtml, removeFencedCodeBlock, isUrlLike, normalizeUrl, linkHtml, parsePlaygroundFileId, playgroundFileHref, extractPlaygroundFileId } from './markdown';
+import { renderMarkdown, renderMarkdownPlain, htmlToMarkdown, highlightCodeHtml, removeFencedCodeBlock, isUrlLike, normalizeUrl, linkHtml, parsePlaygroundFileId, playgroundFileHref, extractPlaygroundFileId, countTextStats } from './markdown';
 
 describe('markdown utils', () => {
     it('renders markdown with the interactive code-block renderer', () => {
@@ -403,5 +403,14 @@ describe('markdown utils', () => {
         const checked = htmlToMarkdown('<ul><li><input type="checkbox" checked=""> item</li></ul>');
         expect(unchecked).toMatch(/\[\s\]\s+item/);
         expect(checked).toMatch(/\[x\]\s+item/i);
+    });
+
+    it('counts words and characters accurately for English, CJK, and mixed text', () => {
+        expect(countTextStats('')).toEqual({ chars: 0, words: 0 });
+        expect(countTextStats('\u200B\n\r')).toEqual({ chars: 0, words: 0 });
+        expect(countTextStats("Hello world! It's 2026.")).toEqual({ chars: 23, words: 4 });
+        expect(countTextStats('Hello\nworld')).toEqual({ chars: 10, words: 2 });
+        expect(countTextStats('你好世界！')).toEqual({ chars: 5, words: 4 });
+        expect(countTextStats('🚀 rocket')).toEqual({ chars: 8, words: 1 });
     });
 });

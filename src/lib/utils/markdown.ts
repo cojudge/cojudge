@@ -1090,3 +1090,87 @@ export function removeFencedCodeBlock(markdown: string, language: string, conten
     if (start >= 0) kept.push(...lines.slice(start));
     return (removed ? kept.join('\n') : markdown).replace(/\n{3,}/g, '\n\n');
 }
+
+export type TextCountStats = {
+    chars: number;
+    words: number;
+};
+
+const CJK_CHAR_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
+const NON_CJK_WORD_RE = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu;
+const BLOCK_ELEMENT_TAGS = new Set([
+    'P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+    'LI', 'BLOCKQUOTE', 'PRE', 'TR', 'TD', 'TH', 'HR',
+    'SECTION', 'ARTICLE', 'HEADER', 'FOOTER', 'UL', 'OL', 'TABLE'
+]);
+
+function isIgnoredWysiwygCountElement(el: Element): boolean {
+    const tag = el.tagName;
+    if (tag === 'BUTTON' || tag === 'DATALIST' || tag === 'SCRIPT' || tag === 'STYLE') return true;
+    if (el.classList.contains('code-block-actions') || el.classList.contains(THUMB_WRAPPER_CLASS)) return true;
+    return false;
+}
+
+function collectWysiwygText(node: Node, parts: string[]): void {
+    if (node.nodeType === 3 /* TEXT_NODE */) {
+        const text = (node.textContent ?? '').replace(/[\u200B\r]/g, '');
+        if (text) parts.push(text);
+        return;
+    }
+    if (node.nodeType === 1 /* ELEMENT_NODE */) {
+        const el = node as Element;
+        if (isIgnoredWysiwygCountElement(el)) return;
+        if (el.tagName === 'BR') {
+            parts.push('\n');
+            return;
+        }
+        const isBlock = BLOCK_ELEMENT_TAGS.has(el.tagName);
+        if (isBlock && parts.length > 0 && parts[parts.length - 1] !== '\n') {
+            parts.push('\n');
+        }
+        for (let child = el.firstChild; child; child = child.nextSibling) {
+            collectWysiwygText(child, parts);
+        }
+        if (isBlock && parts.length > 0 && parts[parts.length - 1] !== '\n') {
+            parts.push('\n');
+        }
+        return;
+    }
+    if (node.nodeType === 11 /* DOCUMENT_FRAGMENT_NODE */) {
+        for (let child = node.firstChild; child; child = child.nextSibling) {
+            collectWysiwygText(child, parts);
+        }
+    }
+}
+
+export function extractWysiwygText(root: Node | null | undefined): string {
+    if (!root) return '';
+    const parts: string[] = [];
+    collectWysiwygText(root, parts);
+    return parts.join('').replace(/^\n+|\n+$/g, '');
+}
+
+export function extractWysiwygSelectionText(root: HTMLElement | null | undefined, selection: Selection | null): string | null {
+    if (!root || !selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
+    const range = selection.getRangeAt(0);
+    if (!root.contains(range.commonAncestorContainer)) return null;
+    const ancestorEl =
+        range.commonAncestorContainer.nodeType === 1
+            ? (range.commonAncestorContainer as Element)
+            : range.commonAncestorContainer.parentElement;
+    if (ancestorEl?.closest(`.code-block-actions, .${THUMB_WRAPPER_CLASS}, button`)) return null;
+    const text = extractWysiwygText(range.cloneContents());
+    if (!text.replace(/\n/g, '')) return null;
+    return text;
+}
+
+export function countTextStats(text: string): TextCountStats {
+    const cleaned = text.replace(/[\u200B\r]/g, '');
+    const chars = Array.from(cleaned.replace(/\n/g, '')).length;
+    const cjkMatches = cleaned.match(CJK_CHAR_RE);
+    const cjkCount = cjkMatches ? cjkMatches.length : 0;
+    const withoutCjk = cjkCount > 0 ? cleaned.replace(CJK_CHAR_RE, ' ') : cleaned;
+    const wordMatches = withoutCjk.match(NON_CJK_WORD_RE);
+    const words = cjkCount + (wordMatches ? wordMatches.length : 0);
+    return { chars, words };
+}
