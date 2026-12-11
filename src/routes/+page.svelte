@@ -458,7 +458,9 @@
             const after = full[offset + (m as string).length] ?? "";
             return /\d/.test(before) && /\d/.test(after) ? m : " ";
         });
-        return label.replace(/\b\w/g, (c) => c.toUpperCase());
+        const titled = label.replace(/\b\w/g, (c) => c.toUpperCase());
+        // Keep Roman numerals fully uppercase ("additional-ii" -> "Additional II", not "Ii").
+        return titled.replace(/\b(?:i{1,3}|iv|v|vi{0,3}|ix|x{1,3})\b/gi, (w) => w.toUpperCase());
     };
 
     // Display title: always the problem's own title ("355. Group Shifted
