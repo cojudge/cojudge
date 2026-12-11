@@ -44,6 +44,55 @@ function restartHint() {
   console.log("Refresh the browser to see the change (no restart needed).");
 }
 
+function fmtMB(n) {
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** One-line progress reporter for TTYs (silent otherwise; `log` still prints). */
+function progressReporter() {
+  return (p) => {
+    if (!process.stdout.isTTY) return;
+    let line;
+    switch (p.phase) {
+      case "resolve":
+        line = "Looking up latest release…";
+        break;
+      case "download":
+        line = p.total
+          ? `Downloading… ${Math.round((p.fraction ?? 0) * 100)}% (${fmtMB(p.received ?? 0)} of ${fmtMB(p.total)})`
+          : p.received
+            ? `Downloading… ${fmtMB(p.received)}`
+            : "Downloading…";
+        break;
+      case "extract":
+        line = "Unpacking archive…";
+        break;
+      case "stage":
+        line = `Installing ${p.section === "courses" ? "courses" : "problems"}…${p.total ? ` ${p.current ?? 0} of ${p.total}` : ""}`;
+        break;
+      case "installing":
+        line = "Finishing…";
+        break;
+      default:
+        return;
+    }
+    process.stdout.write(`\r\x1b[K${line}`);
+  };
+}
+
+/** Run an install/upgrade with Ctrl+C cancellation and TTY progress. */
+async function withProgress(work) {
+  const controller = new AbortController();
+  const onSigint = () => controller.abort();
+  process.once("SIGINT", onSigint);
+  try {
+    return await work({ signal: controller.signal, onProgress: progressReporter() });
+  } finally {
+    process.removeListener("SIGINT", onSigint);
+    if (process.stdout.isTTY) process.stdout.write("\r\x1b[K");
+  }
+}
+
 export async function handlePlugin(args) {
   const [sub, arg] = [args[1], args[2]];
   try {
@@ -71,7 +120,7 @@ export async function handlePlugin(args) {
       case "add": {
         if (!arg) throw new Error("Specify a source, e.g. cojudge plugin install cojudge/leetcode-1000");
         const source = await resolveInstallSource(arg);
-        const p = await install(source, { log: console.log });
+        const p = await withProgress((opts) => install(source, { log: console.log, ...opts }));
         console.log(`Installed ${p.id}@${p.version} (${p.enabled ? "enabled" : "disabled"}).`);
         restartHint();
         return;
@@ -95,7 +144,7 @@ export async function handlePlugin(args) {
       case "update": {
         const ids = arg ? [arg] : listInstalled().map((p) => p.id);
         for (const id of ids) {
-          const p = await upgrade(id, { log: console.log });
+          const p = await withProgress((opts) => upgrade(id, { log: console.log, ...opts }));
           console.log(`Upgraded ${p.id} to ${p.version}.`);
         }
         return;

@@ -24,6 +24,12 @@ with no restart.
 
 - GitHub installs download the **latest release** tarball. If the repo has no
   releases, they download the default branch.
+- Web installs run in the **background**: the Plugins page shows live
+  progress (downloaded MB/%, unpacking, then problems/courses copied) with a
+  **Cancel install** button, and the install keeps going if you navigate
+  away — come back and the progress is still there. Cancelling (or Ctrl+C
+  for the CLI) stops the download/unpack/copy and leaves any previously
+  installed version of the pack untouched; only installs one pack at a time.
 - **Private repos work.** The installer authenticates with `GH_TOKEN` /
   `GITHUB_TOKEN` if set, else `gh auth token` (so `gh auth login` once is
   enough). This works for the CLI and the web UI: the server process does the

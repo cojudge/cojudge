@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -191,6 +192,117 @@ describe('plugins', () => {
 		expect(() => parseSource('https://evil.example/a/b/c')).toThrow();
 		expect(parseProblemId('../x')).toBeNull();
 		expect(parseProblemId('a/b/c')).toBeNull();
+	});
+
+	/** Gzipped tarball of a pack dir, with the single-top-level layout GitHub uses. */
+	async function tarballOfPack(dir: string): Promise<Buffer> {
+		const tgz = path.join(path.dirname(dir), 'pack.tar.gz');
+		execFileSync('tar', ['-czf', tgz, '-C', path.dirname(dir), path.basename(dir)]);
+		return fs.readFile(tgz);
+	}
+
+	/** Stub fetch so a GitHub install downloads `buf` in two chunks. */
+	function stubGithubDownload(buf: Buffer) {
+		const chunks = [buf.subarray(0, 8), buf.subarray(8)];
+		vi.stubGlobal('fetch', async (url: string) => {
+			const u = String(url);
+			if (u.endsWith('/releases/latest')) {
+				return new Response(
+					JSON.stringify({ tag_name: 'v1.0.0', tarball_url: 'https://codeload.example/pack.tar.gz' }),
+					{ status: 200, headers: { 'content-type': 'application/json' } }
+				);
+			}
+			if (u === 'https://codeload.example/pack.tar.gz') {
+				const stream = new ReadableStream({
+					start(c) {
+						for (const ch of chunks) c.enqueue(ch);
+						c.close();
+					}
+				});
+				return new Response(stream, { status: 200, headers: { 'content-length': String(buf.length) } });
+			}
+			throw new Error(`unexpected fetch ${u}`);
+		});
+	}
+
+	it('reports staging progress for a local install', async () => {
+		const plugins = await import('./plugins');
+		const events: any[] = [];
+		const dir = await makePack(path.join(tmp, 'src'), 'google-prep', {
+			problems: ['a-problem', 'b-problem', 'c-problem'],
+			course: ['a-problem']
+		});
+		await (plugins.install as any)(dir, { onProgress: (p: any) => events.push(p) });
+		// 3 problems + 1 course entry are staged one at a time.
+		const stage = events.filter((p) => p.phase === 'stage');
+		expect(stage[0]).toMatchObject({ current: 0, total: 4, fraction: 0 });
+		expect(stage.at(-1)).toMatchObject({ current: 4, total: 4, fraction: 1 });
+		expect(events.at(-1)).toMatchObject({ phase: 'done', fraction: 1 });
+		expect(plugins.getInstalled('google-prep')).toBeTruthy();
+	});
+
+	it('cancelling during staging keeps the previously installed version', async () => {
+		const plugins = await import('./plugins');
+		const dir = await makePack(path.join(tmp, 'src'), 'google-prep', { problems: ['two-sum'], course: ['two-sum'] });
+		await plugins.install(dir);
+
+		// Same pack id, different content: abort as soon as staging starts.
+		const dir2 = await makePack(path.join(tmp, 'src2'), 'google-prep', { problems: ['two-sum'], course: ['two-sum'] });
+		await makeProblem(path.join(dir2, 'problems', 'two-sum'), 'two-sum', 'New Title');
+		const controller = new AbortController();
+		await expect(
+			(plugins.install as any)(dir2, {
+				signal: controller.signal,
+				onProgress: (p: any) => {
+					if (p.phase === 'stage') controller.abort();
+				}
+			})
+		).rejects.toMatchObject({ name: 'AbortError', message: /cancelled/ });
+
+		const installedDir = plugins.getInstalled('google-prep')!.dir;
+		const meta = JSON.parse(await fs.readFile(path.join(installedDir, 'problems', 'two-sum', 'metadata.json'), 'utf8'));
+		expect(meta.title).toBe('google-prep two-sum');
+	});
+
+	it('reports download progress for a GitHub install', async () => {
+		const plugins = await import('./plugins');
+		const dir = await makePack(path.join(tmp, 'src'), 'google-prep', { problems: ['two-sum'], course: ['two-sum'] });
+		const buf = await tarballOfPack(dir);
+		process.env.GH_TOKEN = 'test-token';
+		stubGithubDownload(buf);
+		try {
+			const events: any[] = [];
+			await (plugins.install as any)('cojudge/google-prep', { onProgress: (p: any) => events.push(p) });
+			const downloads = events.filter((p) => p.phase === 'download');
+			expect(downloads.length).toBeGreaterThan(0);
+			expect(downloads.at(-1)).toMatchObject({ received: buf.length, total: buf.length, fraction: 1 });
+			expect(events.map((p) => p.phase)).toContain('extract');
+			expect(plugins.getInstalled('google-prep')).toBeTruthy();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('cancelling mid-download installs nothing', async () => {
+		const plugins = await import('./plugins');
+		const dir = await makePack(path.join(tmp, 'src'), 'google-prep', { problems: ['two-sum'], course: ['two-sum'] });
+		const buf = await tarballOfPack(dir);
+		process.env.GH_TOKEN = 'test-token';
+		stubGithubDownload(buf);
+		try {
+			const controller = new AbortController();
+			await expect(
+				(plugins.install as any)('cojudge/google-prep', {
+					signal: controller.signal,
+					onProgress: (p: any) => {
+						if (p.phase === 'download' && p.received > 0) controller.abort();
+					}
+				})
+			).rejects.toMatchObject({ name: 'AbortError', message: /cancelled/ });
+			expect(plugins.getInstalled('google-prep')).toBeNull();
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 
 	it('rejects plugins containing symlinks', async () => {
