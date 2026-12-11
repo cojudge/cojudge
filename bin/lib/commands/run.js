@@ -115,6 +115,7 @@ export async function handleRun(argsToUse, PORT) {
   let problemId = slug;
   let isPlayground = slug === "playground";
   let testCases = [];
+  let isStdio = false;
 
   if (!isPlayground) {
     const problemsPath = resolveProblemDirSync(slug);
@@ -126,7 +127,10 @@ export async function handleRun(argsToUse, PORT) {
     const metadataPath = resolveProblemFileSync(slug, "metadata.json");
     try {
       const metadata = JSON.parse(fs.readFileSync(metadataPath, "utf8"));
-      testCases = metadata.testCases || [];
+      isStdio = metadata.mode === "stdio";
+      // stdio problems: samples/NN.in are the test cases (see
+      // docs/design/STDIO_PROBLEMS.md); --input / piped stdin replace them below.
+      testCases = isStdio ? readStdioSamples(problemsPath) : metadata.testCases || [];
     } catch (e) {
       console.error(`Error: Could not read metadata for problem '${slug}'.`);
       process.exit(1);
@@ -161,6 +165,10 @@ export async function handleRun(argsToUse, PORT) {
     }
   } else {
     stdin = readPipedStdin();
+  }
+
+  if (isStdio && (inputFile || stdin)) {
+    testCases = [{ stdin }];
   }
 
   const pids = getPIDs(PORT);
@@ -249,7 +257,8 @@ export async function handleRun(argsToUse, PORT) {
     let executionTimeMs = null;
     let memoryKB = null;
     let attempts = 0;
-    const maxPolls = 120;
+    // stdio problems compile once and may also run a reference solution.
+    const maxPolls = isStdio ? 1800 : 120;
     while (!results && attempts < maxPolls) {
       attempts++;
       const pollResponse = await fetch(
@@ -284,7 +293,7 @@ export async function handleRun(argsToUse, PORT) {
     }
 
     if (!results) {
-      throw new Error("Execution timed out after 12 seconds");
+      throw new Error(`Execution timed out after ${maxPolls / 10} seconds`);
     }
 
     results.forEach((res, index) => {
@@ -300,14 +309,22 @@ export async function handleRun(argsToUse, PORT) {
                 "isCorrect",
                 "correctAnswer",
                 "error",
+                "verdict",
+                "timeMs",
               ].includes(key),
           )
           .map(([key, value]) => `${key} = ${value}`)
           .join(", ");
 
-        console.log(`INPUT: ${inputStr}`);
-        console.log(`EXPECTED: ${res.correctAnswer}`);
-        console.log(`ACTUAL: ${res.output}`);
+        if (isStdio) {
+          console.log(`INPUT:\n${res.stdin ?? ""}`);
+          console.log(`EXPECTED:\n${res.correctAnswer ?? ""}`);
+          console.log(`ACTUAL:\n${res.output ?? ""}`);
+        } else {
+          console.log(`INPUT: ${inputStr}`);
+          console.log(`EXPECTED: ${res.correctAnswer}`);
+          console.log(`ACTUAL: ${res.output}`);
+        }
       } else {
         if (index > 0) console.log("\n---");
       }
@@ -348,6 +365,17 @@ export async function handleRun(argsToUse, PORT) {
     console.error(`\x1b[31m${msg}\x1b[0m`);
     process.exit(1);
   }
+}
+
+/** samples/NN.in of a stdio problem as `[{ stdin }]`, sorted by name. */
+function readStdioSamples(problemDir) {
+  const dir = path.join(problemDir, "samples");
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .filter((n) => n.endsWith(".in"))
+    .sort()
+    .map((n) => ({ stdin: fs.readFileSync(path.join(dir, n), "utf8") }));
 }
 
 function cleanDebugOutput(output) {
@@ -414,7 +442,10 @@ Usage:
   cojudge run <slug> <file> --debug-lines <lines>  Debug a solution against a problem's test cases
   cojudge run <file> --debug-lines <lines>         Debug a playground file
 
-Stdin (playground only):
+Stdin (playground and stdio problems):
+  For stdio (competitive-programming) problems the samples are run by
+  default; piped stdin or --input runs that single input instead, checked
+  against the reference solution.
   Piped stdin is forwarded to the program, e.g.:
     echo "5" | cojudge run main.cpp
     cojudge run main.py < input.txt
@@ -425,7 +456,7 @@ Options:
                           (e.g. --debug-lines 5,10,15)
                           Breakpoints refer to line numbers in your file.
   --input <file>          File whose contents are fed to the program on stdin
-                          (playground only; overrides piped stdin)
+                          (playground or stdio problems; overrides piped stdin)
 
 Examples:
   cojudge run two-sum Solution.py

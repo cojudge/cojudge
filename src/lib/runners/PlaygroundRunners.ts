@@ -15,6 +15,14 @@ import { cojudgeContainerLabels } from "$lib/server/containerSession";
 
 const docker = new Dockerode();
 
+export type RunCaseResult = {
+    output: string;
+    logs: string;
+    exitCode: number | null;
+    timedOut: boolean;
+    timeMs: number;
+};
+
 export abstract class PlaygroundRunner {
     protected readonly code: string;
     protected abstract readonly image: string;
@@ -24,8 +32,62 @@ export abstract class PlaygroundRunner {
         this.code = code;
     }
 
+    /** Shell command run in /app; must read stdin from cojudge_stdin.txt. */
+    protected abstract readonly runCommand: string;
+
     abstract compile(): Promise<void>;
-    abstract run(stdin?: string): Promise<{ output: string; logs: string }>;
+
+    /**
+     * Run the compiled program once on `stdin` and keep the container, so
+     * several test cases can share one compile (see StdioJudge). Never throws
+     * on timeout or non-zero exit; the caller decides the verdict. Call
+     * finish() (or dispose() on error) when done.
+     */
+    async runCase(stdin: string = '', timeoutSeconds: number = Number(EXECUTION_TIMEOUT_SECONDS)): Promise<RunCaseResult> {
+        if (!this.container) throw new Error('Container not initialized');
+        await this.stageStdin(stdin);
+        // Fractional seconds are fine for coreutils timeout.
+        const limit = String(Math.max(0.1, timeoutSeconds));
+        const started = Date.now();
+        const exec = await this.container.exec({
+            Cmd: ['timeout', limit, '/bin/sh', '-c', this.runCommand],
+            AttachStdout: true,
+            AttachStderr: true
+        });
+        const stream: any = await exec.start({ hijack: true, stdin: false });
+        let stdout = '';
+        let stderr = '';
+        await new Promise((resolve, reject) => {
+            (this.container as any).modem.demuxStream(
+                stream,
+                { write: (chunk: any) => (stdout += chunk.toString()) },
+                { write: (chunk: any) => (stderr += chunk.toString()) }
+            );
+            stream.on('end', resolve);
+            stream.on('error', reject);
+        });
+        const timeMs = Date.now() - started;
+        const inspect = await exec.inspect();
+        const exitCode = inspect.ExitCode ?? null;
+        if (exitCode === 124) {
+            // A timed-out process may linger; never reuse this container.
+            await this.dispose();
+        }
+        return { output: stdout, logs: stderr, exitCode, timedOut: exitCode === 124, timeMs };
+    }
+
+    /** Return the container to the pool after the last runCase(). */
+    async finish(): Promise<void> {
+        await this.releaseContainer();
+    }
+
+    /** Single playground run: throws TIMEOUT_MESSAGE on timeout. */
+    async run(stdin: string = ''): Promise<{ output: string; logs: string }> {
+        const res = await this.runCase(stdin);
+        if (res.timedOut) throw new Error(TIMEOUT_MESSAGE);
+        await this.finish();
+        return { output: res.output, logs: res.logs };
+    }
 
     /** Stage piped stdin as a file so the program can `<` redirect from it.
      *  Empty stdin yields immediate EOF (same as before). */
@@ -35,6 +97,15 @@ export abstract class PlaygroundRunner {
         stdinPack.entry({ name: 'cojudge_stdin.txt' }, Buffer.from(stdin ?? ''));
         stdinPack.finalize();
         await this.container.putArchive(stdinPack as any, { path: '/app' });
+    }
+
+    /** Write extra files into /app (e.g. checker inputs). */
+    async stageFiles(files: Record<string, string>): Promise<void> {
+        if (!this.container) throw new Error('Container not initialized');
+        const pack = tar.pack();
+        for (const [name, content] of Object.entries(files)) pack.entry({ name }, Buffer.from(content));
+        pack.finalize();
+        await this.container.putArchive(pack as any, { path: '/app' });
     }
 
     /** Return the held container to the pool (it is cleaned on release). */
@@ -107,39 +178,7 @@ export class PlaygroundJavaRunner extends PlaygroundRunner {
         }
     }
 
-    async run(stdin: string = ''): Promise<{ output: string; logs: string }> {
-        await this.stageStdin(stdin);
-        
-        const exec = await this.container!.exec({
-            Cmd: ['timeout', EXECUTION_TIMEOUT_SECONDS, '/bin/sh', '-c', 'java Main < cojudge_stdin.txt'],
-            AttachStdout: true,
-            AttachStderr: true
-        });
-        const stream: any = await exec.start({ hijack: true, stdin: false });
-        let stdout = '';
-        let stderr = '';
-        await new Promise((resolve, reject) => {
-            (this.container as any).modem.demuxStream(
-                stream,
-                { write: (chunk: any) => (stdout += chunk.toString()) },
-                { write: (chunk: any) => (stderr += chunk.toString()) }
-            );
-            stream.on('end', resolve);
-            stream.on('error', reject);
-        });
-        
-        const inspect = await exec.inspect();
-        if (inspect.ExitCode === 124) {
-            await ContainerPool.markForCleanup(this.container);
-            this.container = null;
-            throw new Error(TIMEOUT_MESSAGE);
-        }
-
-        await ContainerPool.release(javaImage, this.container);
-        this.container = null;
-        
-        return { output: stdout, logs: stderr };
-    }
+    protected readonly runCommand = 'java Main < cojudge_stdin.txt';
 }
 
 export class PlaygroundPythonRunner extends PlaygroundRunner {
@@ -165,39 +204,7 @@ export class PlaygroundPythonRunner extends PlaygroundRunner {
         await this.container.putArchive(pack as any, { path: '/app' });
     }
 
-    async run(stdin: string = ''): Promise<{ output: string; logs: string }> {
-        await this.stageStdin(stdin);
-        
-        const exec = await this.container!.exec({
-            Cmd: ['timeout', EXECUTION_TIMEOUT_SECONDS, '/bin/sh', '-c', 'python3 main.py < cojudge_stdin.txt'],
-            AttachStdout: true,
-            AttachStderr: true
-        });
-        const stream: any = await exec.start({ hijack: true, stdin: false });
-        let stdout = '';
-        let stderr = '';
-        await new Promise((resolve, reject) => {
-            (this.container as any).modem.demuxStream(
-                stream,
-                { write: (chunk: any) => (stdout += chunk.toString()) },
-                { write: (chunk: any) => (stderr += chunk.toString()) }
-            );
-            stream.on('end', resolve);
-            stream.on('error', reject);
-        });
-        
-        const inspect = await exec.inspect();
-        if (inspect.ExitCode === 124) {
-            await ContainerPool.markForCleanup(this.container);
-            this.container = null;
-            throw new Error(TIMEOUT_MESSAGE);
-        }
-
-        await ContainerPool.release(pythonImage, this.container);
-        this.container = null;
-        
-        return { output: stdout, logs: stderr };
-    }
+    protected readonly runCommand = 'python3 main.py < cojudge_stdin.txt';
 }
 
 export class PlaygroundCppRunner extends PlaygroundRunner {
@@ -249,39 +256,7 @@ export class PlaygroundCppRunner extends PlaygroundRunner {
         }
     }
 
-    async run(stdin: string = ''): Promise<{ output: string; logs: string }> {
-        await this.stageStdin(stdin);
-
-        const exec = await this.container!.exec({
-            Cmd: ['timeout', EXECUTION_TIMEOUT_SECONDS, '/bin/sh', '-c', './main < cojudge_stdin.txt'],
-            AttachStdout: true,
-            AttachStderr: true
-        });
-        const stream: any = await exec.start({ hijack: true, stdin: false });
-        let stdout = '';
-        let stderr = '';
-        await new Promise((resolve, reject) => {
-            (this.container as any).modem.demuxStream(
-                stream,
-                { write: (chunk: any) => (stdout += chunk.toString()) },
-                { write: (chunk: any) => (stderr += chunk.toString()) }
-            );
-            stream.on('end', resolve);
-            stream.on('error', reject);
-        });
-        
-        const inspect = await exec.inspect();
-        if (inspect.ExitCode === 124) {
-            await ContainerPool.markForCleanup(this.container);
-            this.container = null;
-            throw new Error(TIMEOUT_MESSAGE);
-        }
-
-        await ContainerPool.release(cppImage, this.container);
-        this.container = null;
-        
-        return { output: stdout, logs: stderr };
-    }
+    protected readonly runCommand = './main < cojudge_stdin.txt';
 }
 
 export class PlaygroundCSharpRunner extends PlaygroundRunner {
@@ -345,39 +320,7 @@ export class PlaygroundCSharpRunner extends PlaygroundRunner {
         }
     }
 
-    async run(stdin: string = ''): Promise<{ output: string; logs: string }> {
-        await this.stageStdin(stdin);
-
-        const exec = await this.container!.exec({
-            Cmd: ['timeout', EXECUTION_TIMEOUT_SECONDS, '/bin/sh', '-c', 'dotnet run --no-build < cojudge_stdin.txt'],
-            AttachStdout: true,
-            AttachStderr: true
-        });
-        const stream: any = await exec.start({ hijack: true, stdin: false });
-        let stdout = '';
-        let stderr = '';
-        await new Promise((resolve, reject) => {
-            (this.container as any).modem.demuxStream(
-                stream,
-                { write: (chunk: any) => (stdout += chunk.toString()) },
-                { write: (chunk: any) => (stderr += chunk.toString()) }
-            );
-            stream.on('end', resolve);
-            stream.on('error', reject);
-        });
-        
-        const inspect = await exec.inspect();
-        if (inspect.ExitCode === 124) {
-            await ContainerPool.markForCleanup(this.container);
-            this.container = null;
-            throw new Error(TIMEOUT_MESSAGE);
-        }
-
-        await ContainerPool.release(csharpImage, this.container);
-        this.container = null;
-        
-        return { output: stdout, logs: stderr };
-    }
+    protected readonly runCommand = 'dotnet run --no-build < cojudge_stdin.txt';
 }
 
 export class PlaygroundRustRunner extends PlaygroundRunner {
@@ -429,39 +372,7 @@ export class PlaygroundRustRunner extends PlaygroundRunner {
         }
     }
 
-    async run(stdin: string = ''): Promise<{ output: string; logs: string }> {
-        await this.stageStdin(stdin);
-
-        const exec = await this.container!.exec({
-            Cmd: ['timeout', EXECUTION_TIMEOUT_SECONDS, '/bin/sh', '-c', './main < cojudge_stdin.txt'],
-            AttachStdout: true,
-            AttachStderr: true
-        });
-        const stream: any = await exec.start({ hijack: true, stdin: false });
-        let stdout = '';
-        let stderr = '';
-        await new Promise((resolve, reject) => {
-            (this.container as any).modem.demuxStream(
-                stream,
-                { write: (chunk: any) => (stdout += chunk.toString()) },
-                { write: (chunk: any) => (stderr += chunk.toString()) }
-            );
-            stream.on('end', resolve);
-            stream.on('error', reject);
-        });
-        
-        const inspect = await exec.inspect();
-        if (inspect.ExitCode === 124) {
-            await ContainerPool.markForCleanup(this.container);
-            this.container = null;
-            throw new Error(TIMEOUT_MESSAGE);
-        }
-
-        await ContainerPool.release(rustImage, this.container);
-        this.container = null;
-        
-        return { output: stdout, logs: stderr };
-    }
+    protected readonly runCommand = './main < cojudge_stdin.txt';
 }
 
 export class PlaygroundGoRunner extends PlaygroundRunner {
@@ -525,39 +436,7 @@ export class PlaygroundGoRunner extends PlaygroundRunner {
         }
     }
 
-    async run(stdin: string = ''): Promise<{ output: string; logs: string }> {
-        await this.stageStdin(stdin);
-
-        const exec = await this.container!.exec({
-            Cmd: ['timeout', EXECUTION_TIMEOUT_SECONDS, '/bin/sh', '-c', './main < cojudge_stdin.txt'],
-            AttachStdout: true,
-            AttachStderr: true
-        });
-        const stream: any = await exec.start({ hijack: true, stdin: false });
-        let stdout = '';
-        let stderr = '';
-        await new Promise((resolve, reject) => {
-            (this.container as any).modem.demuxStream(
-                stream,
-                { write: (chunk: any) => (stdout += chunk.toString()) },
-                { write: (chunk: any) => (stderr += chunk.toString()) }
-            );
-            stream.on('end', resolve);
-            stream.on('error', reject);
-        });
-        
-        const inspect = await exec.inspect();
-        if (inspect.ExitCode === 124) {
-            await ContainerPool.markForCleanup(this.container);
-            this.container = null;
-            throw new Error(TIMEOUT_MESSAGE);
-        }
-
-        await ContainerPool.release(goImage, this.container);
-        this.container = null;
-        
-        return { output: stdout, logs: stderr };
-    }
+    protected readonly runCommand = './main < cojudge_stdin.txt';
 }
 
 export class PlaygroundTypeScriptRunner extends PlaygroundRunner {
@@ -600,39 +479,7 @@ export class PlaygroundTypeScriptRunner extends PlaygroundRunner {
         await TypeScriptRunner.ensureTsx(this.container);
     }
 
-    async run(stdin: string = ''): Promise<{ output: string; logs: string }> {
-        await this.stageStdin(stdin);
-
-        const exec = await this.container!.exec({
-            Cmd: ['timeout', EXECUTION_TIMEOUT_SECONDS, '/bin/sh', '-c', `${TypeScriptRunner.TSX_CMD} < cojudge_stdin.txt`],
-            AttachStdout: true,
-            AttachStderr: true
-        });
-        const stream: any = await exec.start({ hijack: true, stdin: false });
-        let stdout = '';
-        let stderr = '';
-        await new Promise((resolve, reject) => {
-            (this.container as any).modem.demuxStream(
-                stream,
-                { write: (chunk: any) => (stdout += chunk.toString()) },
-                { write: (chunk: any) => (stderr += chunk.toString()) }
-            );
-            stream.on('end', resolve);
-            stream.on('error', reject);
-        });
-        
-        const inspect = await exec.inspect();
-        if (inspect.ExitCode === 124) {
-            await ContainerPool.markForCleanup(this.container);
-            this.container = null;
-            throw new Error(TIMEOUT_MESSAGE);
-        }
-
-        await ContainerPool.release(tsImage, this.container);
-        this.container = null;
-        
-        return { output: stdout, logs: stderr };
-    }
+    protected readonly runCommand = `${TypeScriptRunner.TSX_CMD} < cojudge_stdin.txt`;
 }
 
 export class PlaygroundPhpRunner extends PlaygroundRunner {
@@ -658,37 +505,20 @@ export class PlaygroundPhpRunner extends PlaygroundRunner {
         await this.container.putArchive(pack as any, { path: '/app' });
     }
 
-    async run(stdin: string = ''): Promise<{ output: string; logs: string }> {
-        await this.stageStdin(stdin);
+    protected readonly runCommand = 'php main.php < cojudge_stdin.txt';
+}
 
-        const exec = await this.container!.exec({
-            Cmd: ['timeout', EXECUTION_TIMEOUT_SECONDS, '/bin/sh', '-c', 'php main.php < cojudge_stdin.txt'],
-            AttachStdout: true,
-            AttachStderr: true
-        });
-        const stream: any = await exec.start({ hijack: true, stdin: false });
-        let stdout = '';
-        let stderr = '';
-        await new Promise((resolve, reject) => {
-            (this.container as any).modem.demuxStream(
-                stream,
-                { write: (chunk: any) => (stdout += chunk.toString()) },
-                { write: (chunk: any) => (stderr += chunk.toString()) }
-            );
-            stream.on('end', resolve);
-            stream.on('error', reject);
-        });
-
-        const inspect = await exec.inspect();
-        if (inspect.ExitCode === 124) {
-            await ContainerPool.markForCleanup(this.container);
-            this.container = null;
-            throw new Error(TIMEOUT_MESSAGE);
-        }
-
-        await ContainerPool.release(phpImage, this.container);
-        this.container = null;
-
-        return { output: stdout, logs: stderr };
+/** Construct the playground runner for `language`, or null if unsupported. */
+export function createPlaygroundRunner(language: string, code: string): PlaygroundRunner | null {
+    switch (language) {
+        case 'java': return new PlaygroundJavaRunner(code);
+        case 'python': return new PlaygroundPythonRunner(code);
+        case 'cpp': return new PlaygroundCppRunner(code);
+        case 'csharp': return new PlaygroundCSharpRunner(code);
+        case 'rust': return new PlaygroundRustRunner(code);
+        case 'go': return new PlaygroundGoRunner(code);
+        case 'typescript': return new PlaygroundTypeScriptRunner(code);
+        case 'php': return new PlaygroundPhpRunner(code);
+        default: return null;
     }
 }

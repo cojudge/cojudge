@@ -458,12 +458,15 @@
         const target = e.target as HTMLTextAreaElement;
         let raw = target.value;
         let parsed: any = raw;
-        // Try to parse JSON-friendly values (numbers, arrays, objects)
-        try {
-            parsed = JSON.parse(raw);
-        } catch (err) {
-            // keep as string if JSON.parse fails
-            parsed = raw;
+        // Try to parse JSON-friendly values (numbers, arrays, objects).
+        // stdio problems keep raw stdin text verbatim.
+        if (!isStdio) {
+            try {
+                parsed = JSON.parse(raw);
+            } catch (err) {
+                // keep as string if JSON.parse fails
+                parsed = raw;
+            }
         }
 
         testCaseResults = testCaseResults.map((tc: any, idx: number) => {
@@ -507,6 +510,8 @@
             return null;
         }
     }
+
+    $: isStdio = problem?.mode === "stdio";
 
     // A reactive statement to get the currently selected test case
     $: activeTestCase = testCaseResults[activeTestCaseIndex];
@@ -795,7 +800,6 @@
                         break;
                     }
                     if (!body.accepted) {
-                        runningMessage = `Failed on Test ${tcNo + 1}`;
                         status = "failed";
                         const results: any[] = body.results || [];
                         let localFailIndex = 0;
@@ -807,6 +811,7 @@
                         }
                         const failing = results[localFailIndex] || {};
                         const globalIndex = tcNo + localFailIndex;
+                        runningMessage = `Failed on Test ${globalIndex + 1}`;
                         submissionFailure = {
                             type: "failed",
                             index: globalIndex,
@@ -1416,7 +1421,7 @@
                                 <label for={key}>{key} =</label>
                                 <textarea
                                     id={key}
-                                    rows="1"
+                                    rows={isStdio ? 6 : 1}
                                     {...{ autocorrect: "off" }}
                                     autocapitalize="off"
                                     autocomplete="off"
@@ -1563,11 +1568,13 @@
                                     <div class="kv-row">
                                         <div>{p.name}:</div>
                                         <pre
-                                            class="result-output">{JSON.stringify(
-                                                submissionFailure.testCase[
-                                                    p.name
-                                                ],
-                                            )}</pre>
+                                            class="result-output">{isStdio
+                                                ? stringifyForTextarea(submissionFailure.testCase[p.name])
+                                                : JSON.stringify(
+                                                      submissionFailure.testCase[
+                                                          p.name
+                                                      ],
+                                                  )}</pre>
                                     </div>
                                 {/if}
                             {/each}
@@ -2126,7 +2133,7 @@
                         {/if}
                     </span>
                 {/if}
-                {#if isDebugSupported(language)}
+                {#if isDebugSupported(language) && !isStdio}
                     <Tooltip text={debugBreakpoints.length === 0 ? "No breakpoint selected" : "Run in Debug mode"}>
                         <button
                             class="btn btn-debug"

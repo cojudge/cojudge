@@ -14,6 +14,7 @@ import { GoRunner } from '$lib/runners/GoRunner';
 import { PhpRunner } from '$lib/runners/PhpRunner';
 import { TypeScriptRunner } from '$lib/runners/TypeScriptRunner';
 import { TIMEOUT_MESSAGE, annotateCrashSignal, type JobStatus } from '$lib/utils/util';
+import { isStdioProblem, judgeStdio, loadChecker, loadOfficialTests, timeLimitSeconds, toPanelResult } from '$lib/server/stdioProblem';
 
 type SubmitResult = {
     accepted?: boolean;
@@ -60,6 +61,11 @@ async function executeSubmit(problemId: string, language: string, code: string, 
         const problemPath = await resolveProblemFile(problemId, 'metadata.json');
         const problemContent = await fs.readFile(problemPath, 'utf-8');
         const problemData = JSON.parse(problemContent);
+
+        if (isStdioProblem(problemData)) {
+            await executeStdioSubmit(problemId, problemData, language, code, job);
+            return;
+        }
 
         let officialTestsPath = await resolveProblemFile(problemId, 'official-tests.json');
         let testCases: any[] = [];
@@ -293,6 +299,41 @@ async function executeSubmit(problemId: string, language: string, code: string, 
             job.status = 'error';
         }
     }
+}
+
+/**
+ * stdio problems run every official test in one job (one compile), stopping
+ * at the first failure. A TLE is reported as a failed result rather than via
+ * `timeout`, so the UI shows the right test number.
+ */
+async function executeStdioSubmit(problemId: string, problemData: any, language: string, code: string, job: SubmitJob) {
+    const tests = await loadOfficialTests(problemId);
+    const totalTc = tests.length;
+    job.result = { totalTc, passedTc: 0 };
+    const results = await judgeStdio({
+        language,
+        code,
+        inputs: tests.map((t) => t.input),
+        expected: tests.map((t) => t.output),
+        timeLimitSec: timeLimitSeconds(problemData, language),
+        compare: problemData.compare,
+        checkerCode: await loadChecker(problemId),
+        stopOnFailure: true,
+        onProgress: (done) => { job.result = { totalTc, passedTc: done }; },
+    });
+    job.executionTimeMs = Math.max(0, ...results.map((r) => r.timeMs));
+    const passedTc = results.filter((r) => r.verdict === 'AC').length;
+    if (passedTc === totalTc) {
+        job.result = { accepted: true, allAccepted: true, totalTc, passedTc, results: [] };
+    } else {
+        job.result = {
+            accepted: false,
+            totalTc,
+            passedTc,
+            results: results.map((r, i) => toPanelResult(tests[i].input, r, tests[i].output, problemData.compare === 'checker')),
+        };
+    }
+    job.status = 'completed';
 }
 
 export const POST: RequestHandler = async ({ request }) => {

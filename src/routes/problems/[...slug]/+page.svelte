@@ -22,7 +22,7 @@
     import userSettingsStorage, { type ThemeChoice, type EditorIndentation } from '$lib/stores/userSettingsStorage';
     import userStore from '$lib/stores/userStore';
     import bookmarkStore, { toggleBookmarkId } from '$lib/stores/bookmarkStore';
-    import { getDifficultyClass, type ProgrammingLanguage } from '$lib/utils/util.js';
+    import { externalSiteName, getDifficultyClass, type ProgrammingLanguage } from '$lib/utils/util.js';
     import { doc, setDoc } from 'firebase/firestore/lite';
     import { browser } from '$app/environment';
     import { renderMarkdown } from '$lib/utils/markdown';
@@ -1036,7 +1036,7 @@
             {/if}
             {#if data.problem.link}
             <Tooltip text="Source Link" pos="top">
-                <a href={data.problem.link} target="_blank" rel="noopener noreferrer" class="external-link" aria-label={`Open ${data.problem.title} in LeetCode`}>↗</a>
+                <a href={data.problem.link} target="_blank" rel="noopener noreferrer" class="external-link" aria-label={`Open ${data.problem.title} on ${externalSiteName(data.problem.link)}`}>↗</a>
             </Tooltip>
             {/if}
             <Tooltip text={$bookmarkStore?.[problemId] ? 'Remove bookmark' : 'Bookmark'} pos="top">
@@ -1066,7 +1066,7 @@
                     {@html renderMarkdown(description)}
                 </div>
                 {#each data.problem.examples as example}
-                    <div class="example">
+                    <div class="example" class:stdio-example={data.problem.mode === 'stdio'}>
                         <pre class="example-input">{example.input}</pre>
                         <pre class="example-output">{example.output}</pre>
                         {#if example.explanation}
@@ -1919,6 +1919,9 @@
 
     .example-input::before { content: 'Input: '; font-weight: 700; }
     .example-output::before { content: 'Output: '; font-weight: 700; }
+    /* stdio samples are multi-line: put the label on its own line. */
+    .stdio-example .example-input::before,
+    .stdio-example .example-output::before { display: block; }
 
     .example-explanation {
         margin-top: var(--spacing-2);

@@ -27,7 +27,7 @@
     import userSettingsStorage from '$lib/stores/userSettingsStorage';
     import userStore from "$lib/stores/userStore";
     import bookmarkStore, { toggleBookmarkId } from '$lib/stores/bookmarkStore';
-    import { getDifficultyClass } from "$lib/utils/util.js";
+    import { externalSiteName, getDifficultyClass } from "$lib/utils/util.js";
     import GameModePopup from "$lib/components/GameModePopup.svelte";
     import GameHistoryPopup from "$lib/components/GameHistoryPopup.svelte";
     import gameResultsStore, { type GameResult } from '$lib/stores/gameResultsStore';
@@ -2566,7 +2566,7 @@
                                                         target="_blank"
                                                         rel="noopener noreferrer"
                                                         class="external-link"
-                                                        aria-label={`Open ${problem.title} in LeetCode`}>↗</a
+                                                        aria-label={`Open ${problem.title} on ${externalSiteName(problem.link)}`}>↗</a
                                                     >
                                                 </Tooltip>
                                             {/if}

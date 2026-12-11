@@ -16,6 +16,26 @@ export type ProgrammingLanguage = 'java' | 'python' | 'cpp' | 'csharp' | 'rust' 
 
 export const DEBUG_SUPPORTED_LANGUAGES: ProgrammingLanguage[] = ['python', 'java', 'cpp', 'go', 'csharp', 'rust', 'typescript', 'php'];
 
+/** Human-readable site name for a problem's external link (aria-label). */
+export function externalSiteName(link: string | null | undefined): string {
+    let host = '';
+    try {
+        host = new URL(String(link ?? '')).hostname.replace(/^www\./, '');
+    } catch {
+        return 'the original site';
+    }
+    const known: Record<string, string> = {
+        'leetcode.com': 'LeetCode',
+        'leetcode.cn': 'LeetCode',
+        'cses.fi': 'CSES',
+        'usaco.org': 'USACO',
+        'usaco.guide': 'USACO Guide',
+        'codeforces.com': 'Codeforces',
+        'atcoder.jp': 'AtCoder',
+    };
+    return known[host] ?? host;
+}
+
 export function isDebugSupported(language: string): boolean {
     return DEBUG_SUPPORTED_LANGUAGES.includes(language as ProgrammingLanguage);
 }

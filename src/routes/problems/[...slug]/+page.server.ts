@@ -4,6 +4,7 @@ import { error } from '@sveltejs/kit';
 import { ensureUserContentSeeded, getProblemSource, resolveProblemDir } from '$lib/server/contentPaths';
 import { isExamModeEnabled } from '$lib/server/examMode';
 import type { PageServerLoad } from './$types';
+import { STDIO_PARAM, STDIO_STARTER_CODE, isStdioProblem, loadSamples } from '$lib/server/stdioProblem';
 
 export const load: PageServerLoad = async ({ params }) => {
     try {
@@ -16,6 +17,19 @@ export const load: PageServerLoad = async ({ params }) => {
         // Plugin-owned problems are addressed by `<plugin>/<slug>` whatever
         // their metadata id says, so packs with the same slug never collide.
         if (params.slug.includes('/')) problem.id = params.slug;
+
+        // stdio (competitive-programming) problems: expose one synthetic
+        // `stdin` param so the existing test-case UI edits raw input, and
+        // derive examples/test cases from samples/.
+        if (isStdioProblem(problem)) {
+            const samples = await loadSamples(params.slug);
+            problem.params = [{ name: STDIO_PARAM, type: 'string' }];
+            problem.testCases = samples.map((s) => ({ [STDIO_PARAM]: s.input }));
+            if (!Array.isArray(problem.examples) || problem.examples.length === 0) {
+                problem.examples = samples.map((s) => ({ input: s.input, output: s.output }));
+            }
+            problem.starterCode = { ...STDIO_STARTER_CODE, ...(problem.starterCode || {}) };
+        }
 
         // Load statement.md if present and attach as problem.statement
         const statementPath = path.join(baseDir, 'statement.md');

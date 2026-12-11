@@ -1,0 +1,14 @@
+{
+  "id": "static-range-sum",
+  "title": "Static Range Sum",
+  "mode": "stdio",
+  "difficulty": "Easy",
+  "category": "prefix-sums",
+  "link": "https://cses.fi/problemset/task/1646",
+  "timeLimitMs": 2000,
+  "compare": "tokens",
+  "hints": [
+    "Precompute prefix sums p[i] = a[1] + ... + a[i]; each query is p[r] - p[l-1].",
+    "Sums can reach 2·10^5 · 10^9 = 2·10^14, so use 64-bit integers, and read input with a fast reader."
+  ]
+}

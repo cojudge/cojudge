@@ -107,6 +107,12 @@ Examples:
   } catch (e) {
   }
 
+  let isStdio = false;
+  try {
+    const metadata = JSON.parse(fs.readFileSync(path.join(problemsPath, "metadata.json"), "utf8"));
+    isStdio = metadata.mode === "stdio";
+  } catch {}
+
   console.log(`Submitting '${slug}' with ${filename}...`);
 
   try {
@@ -138,7 +144,8 @@ Examples:
 
       let jobResult = null;
       let attempts = 0;
-      const maxPolls = 120;
+      // stdio problems run every official test in one job.
+      const maxPolls = isStdio ? 3000 : 120;
       while (!jobResult && attempts < maxPolls) {
         attempts++;
         const pollResponse = await fetch(
@@ -215,6 +222,8 @@ Examples:
                 "isCorrect",
                 "correctAnswer",
                 "error",
+                "verdict",
+                "timeMs",
               ].includes(key),
           )
           .map(([key, value]) => `${key} = ${value}`)
@@ -223,6 +232,9 @@ Examples:
         console.log(`INPUT: ${inputStr}`);
         console.log(`EXPECTED: ${firstFailed.correctAnswer}`);
         console.log(`ACTUAL: ${firstFailed.output}`);
+        if (firstFailed.error) {
+          console.log(`ERROR: ${firstFailed.error}`);
+        }
         if (firstFailed.logs && firstFailed.logs.trim()) {
           console.log(`CONSOLE: ${firstFailed.logs.trim()}`);
         }
@@ -241,7 +253,9 @@ Examples:
 
       startTcNo += (jobResult.results || []).length;
 
-      if (startTcNo >= totalTcCount) {
+      // stdio jobs (and an exhausted function-mode batch) report completion
+      // via allAccepted with no per-test results.
+      if (jobResult.allAccepted || startTcNo >= totalTcCount) {
         passedTcCount = totalTcCount;
         keepRunning = false;
         console.log(`\n\x1b[32mACCEPTED\x1b[0m`);

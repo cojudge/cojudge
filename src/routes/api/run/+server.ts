@@ -14,6 +14,7 @@ import { PhpRunner } from '$lib/runners/PhpRunner';
 import { TypeScriptRunner } from '$lib/runners/TypeScriptRunner';
 import { startProblemDebugSession, getDebugState } from '$lib/runners/DebugRunner';
 import { TIMEOUT_MESSAGE, annotateCrashSignal, type JobStatus } from '$lib/utils/util';
+import { STDIO_PARAM, expectedOutputsFor, isStdioProblem, judgeStdio, loadChecker, timeLimitSeconds, toPanelResult } from '$lib/server/stdioProblem';
 
 type RunSuccess = Array<{
     output: string | null;
@@ -193,6 +194,11 @@ async function executeRun(problemId: string, language: string, code: string, tes
         const problemContent = await fs.readFile(problemPath, 'utf-8');
         problemData = JSON.parse(problemContent);
 
+        if (isStdioProblem(problemData)) {
+            await executeStdioRun(problemId, problemData, language, code, testCases, job);
+            return;
+        }
+
         let programRunner: ProgramRunner | null = null;
         if (language === 'java') {
             programRunner = new JavaRunner(problemId, testCases, code);
@@ -297,6 +303,30 @@ async function executeRun(problemId: string, language: string, code: string, tes
             job.status = 'error';
         }
     }
+}
+
+async function executeStdioRun(problemId: string, problemData: any, language: string, code: string, testCases: any[], job: RunJob) {
+    const inputs = (testCases || []).map((tc: any) => {
+        const v = tc?.[STDIO_PARAM];
+        return typeof v === 'string' ? v : v == null ? '' : JSON.stringify(v);
+    });
+    job.status = 'running';
+    // The reference solution (if any) runs while the user's code compiles;
+    // judgeStdio awaits it lazily.
+    const expectedPromise = expectedOutputsFor(problemId, problemData, inputs).catch(() => inputs.map(() => null));
+    const results = await judgeStdio({
+        language,
+        code,
+        inputs,
+        expected: expectedPromise,
+        timeLimitSec: timeLimitSeconds(problemData, language),
+        compare: problemData.compare,
+        checkerCode: await loadChecker(problemId),
+    });
+    const expected = await expectedPromise;
+    job.results = results.map((r, i) => toPanelResult(inputs[i], r, expected[i], problemData.compare === 'checker'));
+    job.executionTimeMs = Math.max(0, ...results.map((r) => r.timeMs));
+    job.status = 'completed';
 }
 
 export const POST: RequestHandler = async ({ request }) => {
