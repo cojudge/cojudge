@@ -21,7 +21,7 @@
  *
  * Lookup precedence: user edits in ~/cojudge > enabled plugins (by id) > bundled.
  */
-import { execFileSync, spawnSync } from "child_process";
+import { spawn, spawnSync } from "child_process";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -173,25 +173,42 @@ function githubToken() {
   return cachedToken;
 }
 
-async function ghFetch(url, { json = true } = {}) {
+/** Throw an AbortError when `signal` has fired (no-op without a signal). */
+function throwIfAborted(signal) {
+  if (!signal) return;
+  if (typeof signal.throwIfAborted === "function") signal.throwIfAborted();
+  else if (signal.aborted) {
+    const e = new Error("Install cancelled");
+    e.name = "AbortError";
+    throw e;
+  }
+}
+
+function cancelledError() {
+  const e = new Error("Install cancelled");
+  e.name = "AbortError";
+  return e;
+}
+
+async function ghFetch(url, { json = true, signal } = {}) {
   const headers = { "User-Agent": "cojudge-plugin-installer", Accept: json ? "application/vnd.github+json" : "*/*" };
   const tok = githubToken();
   if (tok) headers.Authorization = `Bearer ${tok}`;
-  return fetch(url, { headers, redirect: "follow" });
+  return fetch(url, { headers, redirect: "follow", signal });
 }
 
 /** Resolve a GitHub source to a tarball URL + label. */
-async function resolveGithubTarball({ owner, repo, ref }) {
+async function resolveGithubTarball({ owner, repo, ref }, signal) {
   const base = `${GITHUB_API}/repos/${owner}/${repo}`;
   if (ref) return { url: `${base}/tarball/${encodeURIComponent(ref)}`, label: ref };
-  const rel = await ghFetch(`${base}/releases/latest`);
+  const rel = await ghFetch(`${base}/releases/latest`, { signal });
   if (rel.ok) {
     const data = await rel.json();
     if (data && data.tarball_url) return { url: data.tarball_url, label: data.tag_name || "latest" };
   } else if (rel.status !== 404) {
     throw new Error(`GitHub API error ${rel.status} for ${owner}/${repo}`);
   }
-  const info = await ghFetch(base);
+  const info = await ghFetch(base, { signal });
   if (!info.ok) {
     const hint = info.status === 404 && !githubToken()
       ? ". If it is private, run `gh auth login` or set GH_TOKEN"
@@ -201,12 +218,69 @@ async function resolveGithubTarball({ owner, repo, ref }) {
   return { url: `${base}/tarball`, label: "default branch" };
 }
 
-async function downloadTo(url, file) {
-  const res = await ghFetch(url, { json: false });
+async function downloadTo(url, file, { signal, onProgress } = {}) {
+  const res = await ghFetch(url, { json: false, signal });
   if (!res.ok) throw new Error(`Download failed (HTTP ${res.status})`);
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.length > MAX_TARBALL) throw new Error("Plugin archive too large");
-  fs.writeFileSync(file, buf);
+  const total = Number(res.headers?.get("content-length")) || undefined;
+  if (total && total > MAX_TARBALL) throw new Error("Plugin archive too large");
+  if (!res.body?.getReader) {
+    throwIfAborted(signal);
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > MAX_TARBALL) throw new Error("Plugin archive too large");
+    fs.writeFileSync(file, buf);
+    onProgress?.({ phase: "download", received: buf.length, total, fraction: total ? 1 : undefined });
+    return;
+  }
+  const reader = res.body.getReader();
+  const chunks = [];
+  let received = 0;
+  try {
+    for (;;) {
+      throwIfAborted(signal);
+      const { done, value } = await reader.read();
+      if (done) break;
+      throwIfAborted(signal);
+      received += value.byteLength;
+      if (received > MAX_TARBALL) throw new Error("Plugin archive too large");
+      chunks.push(Buffer.from(value));
+      onProgress?.({
+        phase: "download",
+        received,
+        total,
+        fraction: total ? received / total : undefined,
+      });
+    }
+  } catch (e) {
+    reader.cancel().catch(() => {});
+    throw e;
+  }
+  fs.writeFileSync(file, Buffer.concat(chunks, received));
+}
+
+/**
+ * Extract a tarball with the system tar, without blocking the event loop
+ * (so status polling and cancellation stay responsive). Aborting kills tar.
+ * GNU/bsdtar both refuse absolute paths and `..` members by default;
+ * symlinks are rejected after extraction by assertPlainTree.
+ */
+function extractTarball(tgz, out, signal) {
+  return new Promise((resolve, reject) => {
+    const child = spawn("tar", ["-xzf", tgz, "-C", out], { stdio: ["ignore", "pipe", "pipe"] });
+    let stderr = "";
+    child.stderr.on("data", (d) => (stderr += d));
+    const onAbort = () => child.kill("SIGTERM");
+    signal?.addEventListener("abort", onAbort, { once: true });
+    const settle = (fn, arg) => {
+      signal?.removeEventListener("abort", onAbort);
+      fn(arg);
+    };
+    child.on("error", (err) => settle(reject, err));
+    child.on("close", (code) => {
+      if (signal?.aborted) settle(reject, cancelledError());
+      else if (code !== 0) settle(reject, new Error(`Unpacking the plugin archive failed${stderr.trim() ? `: ${stderr.trim()}` : ""}`));
+      else settle(resolve);
+    });
+  });
 }
 
 /** Reject symlinks / special files anywhere in the tree. */
@@ -219,18 +293,37 @@ function assertPlainTree(dir) {
   }
 }
 
-/** Copy only manifest, problems/, courses/, README/LICENSE from a plugin tree. */
-function stagePlugin(srcRoot, destRoot) {
+/**
+ * Copy only manifest, problems/, courses/, README/LICENSE from a plugin tree.
+ * Copies one problem/course at a time so progress can be reported per entry
+ * and an abort lands between entries (a single entry copies in one go).
+ */
+async function stagePlugin(srcRoot, destRoot, { signal, onProgress } = {}) {
   fs.mkdirSync(destRoot, { recursive: true });
   for (const name of [MANIFEST, "README.md", "LICENSE"]) {
     const p = path.join(srcRoot, name);
     if (fs.existsSync(p) && fs.statSync(p).isFile()) fs.copyFileSync(p, path.join(destRoot, name));
   }
+  const sections = [];
   for (const name of ["problems", "courses"]) {
     const p = path.join(srcRoot, name);
     if (fs.existsSync(p)) {
       assertPlainTree(p);
-      fs.cpSync(p, path.join(destRoot, name), { recursive: true });
+      sections.push({ name, from: p, entries: fs.readdirSync(p, { withFileTypes: true }) });
+    }
+  }
+  const total = sections.reduce((n, s) => n + s.entries.length, 0);
+  let current = 0;
+  onProgress?.({ phase: "stage", current: 0, total, fraction: total ? 0 : undefined });
+  for (const s of sections) {
+    for (const e of s.entries) {
+      throwIfAborted(signal);
+      const from = path.join(s.from, e.name);
+      const to = path.join(destRoot, s.name, e.name);
+      if (e.isDirectory()) await fs.promises.cp(from, to, { recursive: true });
+      else if (e.isFile()) fs.copyFileSync(from, to);
+      current += 1;
+      onProgress?.({ phase: "stage", section: s.name, current, total, fraction: total ? current / total : undefined });
     }
   }
 }
@@ -238,11 +331,20 @@ function stagePlugin(srcRoot, destRoot) {
 /**
  * Install (or upgrade, if already installed) a plugin. Keeps the existing
  * enabled flag on upgrade. Returns the installed entry.
+ *
+ * Options: `log(message)` for human-readable lines, `onProgress(event)` for
+ * structured progress ({phase:'resolve'|'download'|'extract'|'stage'|
+ * 'installing'|'done', received?, total?, fraction?, current?, section?}),
+ * and `signal` (AbortSignal) to cancel. Cancellation is honoured while
+ * resolving, downloading, unpacking and staging; the previously installed
+ * copy (if any) is untouched until the final swap, so cancelling before
+ * that point leaves the old version in place.
  */
-export async function install(src, { log = () => {} } = {}) {
+export async function install(src, { log = () => {}, signal, onProgress } = {}) {
   const parsed = parseSource(src);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cojudge-plugin-"));
   try {
+    throwIfAborted(signal);
     let srcRoot;
     if (parsed.kind === "local") {
       if (!fs.existsSync(path.join(parsed.path, MANIFEST))) {
@@ -250,15 +352,16 @@ export async function install(src, { log = () => {} } = {}) {
       }
       srcRoot = parsed.path;
     } else {
-      const { url, label } = await resolveGithubTarball(parsed);
+      onProgress?.({ phase: "resolve" });
+      const { url, label } = await resolveGithubTarball(parsed, signal);
       log(`Downloading ${parsed.owner}/${parsed.repo} (${label})...`);
       const tgz = path.join(tmp, "plugin.tar.gz");
-      await downloadTo(url, tgz);
+      await downloadTo(url, tgz, { signal, onProgress });
+      throwIfAborted(signal);
       const out = path.join(tmp, "x");
       fs.mkdirSync(out);
-      // GNU/bsdtar both refuse absolute paths and `..` members by default;
-      // symlinks are rejected after extraction by assertPlainTree.
-      execFileSync("tar", ["-xzf", tgz, "-C", out], { stdio: "pipe" });
+      onProgress?.({ phase: "extract" });
+      await extractTarball(tgz, out, signal);
       const tops = fs.readdirSync(out);
       if (tops.length !== 1) throw new Error("Unexpected archive layout");
       srcRoot = path.join(out, tops[0]);
@@ -266,10 +369,13 @@ export async function install(src, { log = () => {} } = {}) {
         throw new Error(`No ${MANIFEST} at the root of ${parsed.owner}/${parsed.repo}`);
       }
     }
+    throwIfAborted(signal);
     const manifest = validateManifest(readJson(path.join(srcRoot, MANIFEST)));
     const staged = path.join(tmp, "staged");
-    stagePlugin(srcRoot, staged);
+    await stagePlugin(srcRoot, staged, { signal, onProgress });
 
+    throwIfAborted(signal);
+    onProgress?.({ phase: "installing" });
     const pluginsDir = getPluginsDir();
     fs.mkdirSync(pluginsDir, { recursive: true });
     const dest = path.join(pluginsDir, manifest.id);
@@ -286,13 +392,18 @@ export async function install(src, { log = () => {} } = {}) {
       enabled: prev ? prev.enabled !== false : true,
       installedAt: Date.now(),
     });
-    return getInstalled(manifest.id);
+    const installed = getInstalled(manifest.id);
+    onProgress?.({ phase: "done", fraction: 1 });
+    return installed;
+  } catch (e) {
+    if (signal?.aborted || e?.name === "AbortError") throw cancelledError();
+    throw e;
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 }
 
-/** Re-install from the recorded source. */
+/** Re-install from the recorded source. Options: same as install(). */
 export async function upgrade(id, opts) {
   const p = getInstalled(id);
   if (!p) throw new Error(`Plugin '${id}' is not installed`);

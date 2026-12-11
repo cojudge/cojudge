@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, onDestroy } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 
 	type Installed = {
@@ -18,6 +18,27 @@
 		version: string;
 		problems?: number;
 	};
+	/** Background install job from GET /api/plugins (`install` field). */
+	type InstallJob = {
+		id: string;
+		action: 'install' | 'upgrade';
+		source: string;
+		targetId?: string;
+		label: string;
+		status: 'running' | 'succeeded' | 'failed' | 'cancelled';
+		progress: {
+			phase: string;
+			received?: number;
+			total?: number;
+			fraction?: number;
+			current?: number;
+			section?: string;
+		};
+		startedAt: number;
+		finishedAt?: number;
+		error?: string;
+		plugin?: { id: string; name: string; version: string };
+	};
 
 	let tab = $state<'installed' | 'explore'>('installed');
 	let installed = $state<Installed[]>([]);
@@ -29,6 +50,11 @@
 	let notice = $state('');
 	let noticeIsError = $state(false);
 	let customSource = $state('');
+	let installJob = $state<InstallJob | null>(null);
+	let cancelling = $state(false);
+
+	const runningJob = $derived(installJob?.status === 'running' ? installJob : null);
+	const isBusy = $derived(busy !== null || runningJob !== null);
 
 	/** https://github.com/owner/repo for GitHub sources; null for local paths. */
 	function githubUrl(source: string): string | null {
@@ -44,11 +70,14 @@
 		const data = await res.json();
 		installed = data.installed ?? [];
 		pluginsDir = data.pluginsDir ?? '';
+		installJob = data.install ?? null;
 		if (withCatalog) {
 			catalog = data.catalog ?? [];
 			catalogError = data.catalogError ?? '';
 			catalogLoaded = true;
 		}
+		// A job left running by an earlier visit (or another tab) resumes here.
+		if (installJob?.status === 'running') startPolling(installJob.id);
 	}
 
 	async function act(action: string, payload: { id?: string; source?: string }, label: string) {
@@ -74,6 +103,183 @@
 		}
 	}
 
+	// --- Background installs: start, poll progress, cancel -------------------
+	// Installs/upgrades run as server-side jobs (202 + {job}); the POST no
+	// longer blocks until the download finishes. We poll GET /api/plugins
+	// for the job's progress until it settles, then refresh the lists.
+
+	let pollTimer: ReturnType<typeof setInterval> | null = null;
+	let pollJobId: string | null = null;
+
+	function stopPolling() {
+		if (pollTimer) clearInterval(pollTimer);
+		pollTimer = null;
+		pollJobId = null;
+	}
+
+	function startPolling(jobId: string) {
+		if (pollJobId === jobId && pollTimer) return;
+		stopPolling();
+		pollJobId = jobId;
+		pollTimer = setInterval(() => void pollOnce(), 500);
+		void pollOnce();
+	}
+
+	async function pollOnce() {
+		const jobId = pollJobId;
+		if (!jobId) return;
+		try {
+			const res = await fetch(`/api/plugins${catalogLoaded ? '?catalog=1' : ''}`);
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			const data = await res.json();
+			const job = (data.install ?? null) as InstallJob | null;
+			if (!job || job.id !== jobId) {
+				finishPolling('interrupted', null);
+				return;
+			}
+			installed = data.installed ?? installed;
+			pluginsDir = data.pluginsDir ?? pluginsDir;
+			installJob = job;
+			if (job.status !== 'running') finishPolling(job.status, job);
+		} catch {
+			// Transient failure (e.g. server busy): keep polling.
+		}
+	}
+
+	function finishPolling(status: InstallJob['status'] | 'interrupted', job: InstallJob | null) {
+		stopPolling();
+		cancelling = false;
+		busy = null;
+		if (status === 'succeeded' && job) {
+			notice = `${job.action === 'upgrade' ? 'Upgraded' : 'Installed'} ${job.plugin?.name ?? job.label}`;
+			noticeIsError = false;
+		} else if (status === 'failed' && job) {
+			notice = job.error ?? 'Install failed';
+			noticeIsError = true;
+		} else if (status === 'cancelled') {
+			notice = 'Install cancelled';
+			noticeIsError = false;
+		} else if (status === 'interrupted') {
+			notice = 'Install interrupted — the server restarted. Check the list below.';
+			noticeIsError = true;
+			installJob = null;
+		}
+		void load(catalogLoaded);
+		if (status === 'succeeded') void invalidateAll();
+	}
+
+	async function startInstall(action: 'install' | 'upgrade', payload: { source?: string; id?: string }) {
+		busy = payload.id ?? payload.source ?? action;
+		notice = '';
+		try {
+			const res = await fetch('/api/plugins', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ action, ...payload })
+			});
+			const data = await res.json();
+			if (res.status === 409 && data.job) {
+				// Another tab/session is already installing: adopt its job.
+				installJob = data.job;
+				busy = null;
+				startPolling(data.job.id);
+				return;
+			}
+			if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+			installJob = data.job;
+			busy = null;
+			startPolling(data.job.id);
+		} catch (error) {
+			notice = error instanceof Error ? error.message : String(error);
+			noticeIsError = true;
+			busy = null;
+		}
+	}
+
+	async function cancelInstall() {
+		if (!runningJob || cancelling) return;
+		cancelling = true;
+		try {
+			await fetch('/api/plugins', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ action: 'cancelInstall', id: runningJob.id })
+			});
+			// The next poll observes the cancelled status and settles the UI.
+		} catch {
+			cancelling = false;
+			notice = 'Could not reach the server to cancel the install';
+			noticeIsError = true;
+		}
+	}
+
+	/** owner/repo regardless of URL form, .git suffix or @ref. */
+	function normalizeSource(s: string): string {
+		return s
+			.trim()
+			.toLowerCase()
+			.replace(/^https?:\/\//, '')
+			.replace(/^github\.com\//, '')
+			.replace(/\.git$/, '')
+			.replace(/\/$/, '')
+			.split('@')[0];
+	}
+
+	function isInstallingSource(source: string): boolean {
+		return runningJob !== null && normalizeSource(runningJob.source) === normalizeSource(source);
+	}
+
+	/** True when the running job's own card is on screen (so it shows progress + Cancel inline). */
+	const jobHasCard = $derived.by(() => {
+		if (!runningJob) return false;
+		if (tab === 'installed') return !!runningJob.targetId && installedById.has(runningJob.targetId);
+		return catalog.some((e) => !installedById.has(e.id) && isInstallingSource(e.source));
+	});
+
+	function jobTitle(job: InstallJob): string {
+		if (job.targetId) return installedById.get(job.targetId)?.name ?? job.label;
+		return catalog.find((e) => normalizeSource(e.source) === normalizeSource(job.source))?.name ?? job.label;
+	}
+
+	function fmtBytes(n: number): string {
+		if (n < 1024) return `${n} B`;
+		if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+		return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+	}
+
+	function progressLabel(job: InstallJob): string {
+		const p = job.progress;
+		switch (p.phase) {
+			case 'resolve':
+				return 'Looking up latest release…';
+			case 'download': {
+				const pct = p.fraction != null ? ` (${Math.round(p.fraction * 100)}%)` : '';
+				if (p.total) return `Downloading… ${fmtBytes(p.received ?? 0)} of ${fmtBytes(p.total)}${pct}`;
+				return p.received ? `Downloading… ${fmtBytes(p.received)}` : 'Downloading…';
+			}
+			case 'extract':
+				return 'Unpacking archive…';
+			case 'stage': {
+				const what = p.section === 'courses' ? 'courses' : 'problems';
+				const count = p.total ? ` ${p.current ?? 0} of ${p.total}` : '';
+				return `Installing ${what}…${count}`;
+			}
+			case 'installing':
+				return 'Finishing…';
+			case 'done':
+				return 'Done';
+			default:
+				return 'Working…';
+		}
+	}
+
+	function elapsedLabel(job: InstallJob): string {
+		const secs = Math.max(0, Math.round((Date.now() - job.startedAt) / 1000));
+		return secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${secs % 60}s`;
+	}
+
+	onDestroy(stopPolling);
+
 	function openExplore() {
 		tab = 'explore';
 		if (!catalogLoaded) void load(true);
@@ -88,6 +294,36 @@
 <svelte:head>
 	<title>Plugins · Cojudge</title>
 </svelte:head>
+
+{#snippet progressBar(job: InstallJob)}
+	<div
+		class="progress"
+		role="progressbar"
+		aria-label={progressLabel(job)}
+		aria-valuemin="0"
+		aria-valuemax="100"
+		aria-valuenow={job.progress.fraction != null ? Math.round(job.progress.fraction * 100) : undefined}
+	>
+		<div
+			class="fill"
+			class:indeterminate={job.progress.fraction == null}
+			style={job.progress.fraction != null ? `width: ${Math.round(job.progress.fraction * 100)}%` : undefined}
+		></div>
+	</div>
+{/snippet}
+
+{#snippet cardProgress(job: InstallJob)}
+	<div class="card-progress">
+		<span class="progress-text" aria-live="polite">{progressLabel(job)} · {elapsedLabel(job)}</span>
+		{@render progressBar(job)}
+	</div>
+{/snippet}
+
+{#snippet cancelButton()}
+	<button class="danger" disabled={cancelling} onclick={cancelInstall}>
+		{cancelling ? 'Cancelling…' : 'Cancel'}
+	</button>
+{/snippet}
 
 <main class="plugins-page">
 	<header>
@@ -112,6 +348,22 @@
 		<p class="notice" class:error={noticeIsError} role="status">{notice}</p>
 	{/if}
 
+	{#if runningJob && !jobHasCard}
+		<div class="install-banner">
+			<div class="install-text">
+				<strong>
+					{runningJob.action === 'upgrade' ? 'Upgrading' : 'Installing'}
+					{jobTitle(runningJob)}
+				</strong>
+				<span aria-live="polite">{progressLabel(runningJob)} · {elapsedLabel(runningJob)}</span>
+				{@render progressBar(runningJob)}
+			</div>
+			<button class="danger" disabled={cancelling} onclick={cancelInstall}>
+				{cancelling ? 'Cancelling…' : 'Cancel install'}
+			</button>
+		</div>
+	{/if}
+
 	{#if tab === 'installed'}
 		{#if installed.length === 0}
 			<p class="empty">No plugins installed. <button class="link" onclick={openExplore}>Browse the catalog</button></p>
@@ -123,6 +375,9 @@
 						<h2>{p.name} <span class="ver">v{p.version}</span></h2>
 						<p>{p.description}</p>
 						<p class="src"><code>{p.id}</code>{#if p.source} · {p.source}{/if}</p>
+						{#if runningJob?.targetId === p.id}
+							{@render cardProgress(runningJob)}
+						{/if}
 					</div>
 					<div class="actions">
 						{#if githubUrl(p.source)}
@@ -134,17 +389,19 @@
 							<input
 								type="checkbox"
 								checked={p.enabled}
-								disabled={busy !== null}
+								disabled={isBusy}
 								onchange={() => act(p.enabled ? 'disable' : 'enable', { id: p.id }, `${p.enabled ? 'Disabled' : 'Enabled'} ${p.name}`)}
 							/>
 							{p.enabled ? 'Enabled' : 'Disabled'}
 						</label>
-						{#if p.source && !p.source.startsWith('/')}
-							<button disabled={busy !== null} onclick={() => act('upgrade', { id: p.id }, `Upgraded ${p.name}`)}>Upgrade</button>
+						{#if runningJob?.targetId === p.id}
+							{@render cancelButton()}
+						{:else if p.source && !p.source.startsWith('/')}
+							<button disabled={isBusy} onclick={() => startInstall('upgrade', { id: p.id })}>Upgrade</button>
 						{/if}
 						<button
 							class="danger"
-							disabled={busy !== null}
+							disabled={isBusy}
 							onclick={() => confirm(`Uninstall ${p.name}? Your progress is kept.`) && act('uninstall', { id: p.id }, `Uninstalled ${p.name}`)}
 						>
 							Uninstall
@@ -169,6 +426,9 @@
 						<p class="src">
 							<code>{e.id}</code> · {e.source}{#if e.problems} · {e.problems} problems{/if}
 						</p>
+						{#if runningJob && !mine && isInstallingSource(e.source)}
+							{@render cardProgress(runningJob)}
+						{/if}
 					</div>
 					<div class="actions">
 						{#if githubUrl(e.source)}
@@ -178,10 +438,10 @@
 						{/if}
 						{#if mine}
 							<span class="badge">Installed v{mine.version}{mine.enabled ? '' : ' (disabled)'}</span>
+						{:else if isInstallingSource(e.source)}
+							{@render cancelButton()}
 						{:else}
-							<button class="primary" disabled={busy !== null} onclick={() => act('install', { source: e.source }, `Installed ${e.name}`)}>
-								{busy === e.source ? 'Installing…' : 'Install'}
-							</button>
+							<button class="primary" disabled={isBusy} onclick={() => startInstall('install', { source: e.source })}>Install</button>
 						{/if}
 					</div>
 				</li>
@@ -192,12 +452,14 @@
 			onsubmit={(ev) => {
 				ev.preventDefault();
 				const src = customSource.trim();
-				if (src) void act('install', { source: src }, `Installed ${src}`);
+				if (src) void startInstall('install', { source: src });
 			}}
 		>
 			<label for="custom-source">Install from GitHub</label>
-			<input id="custom-source" placeholder="owner/repo" bind:value={customSource} />
-			<button class="primary" type="submit" disabled={busy !== null || !customSource.trim()}>Install</button>
+			<input id="custom-source" placeholder="owner/repo" bind:value={customSource} disabled={isBusy} />
+			<button class="primary" type="submit" disabled={isBusy || !customSource.trim()}>
+				{isInstallingSource(customSource) ? 'Installing…' : 'Install'}
+			</button>
 		</form>
 	{/if}
 </main>
@@ -359,6 +621,64 @@
 	}
 	.notice.error {
 		color: var(--color-incorrect);
+	}
+	.install-banner {
+		display: flex;
+		gap: 1rem;
+		align-items: center;
+		justify-content: space-between;
+		padding: 0.6rem 0.9rem;
+		margin-bottom: 1rem;
+		border-radius: var(--border-radius-sm);
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+	}
+	.install-text {
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+		flex: 1;
+		min-width: 0;
+		font-size: 0.9rem;
+	}
+	.install-text span {
+		color: var(--color-text-secondary);
+		font-size: 0.85rem;
+	}
+	.card-progress {
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+		margin-top: 0.5rem;
+	}
+	.progress-text {
+		font-size: 0.85rem;
+		opacity: 0.8;
+	}
+	.progress {
+		height: 8px;
+		margin-top: 0.3rem;
+		border-radius: 999px;
+		background: var(--color-third-bg);
+		overflow: hidden;
+	}
+	.progress .fill {
+		height: 100%;
+		background: var(--color-primary);
+		border-radius: 999px;
+		transition: width 0.3s ease;
+	}
+	.progress .fill.indeterminate {
+		width: 40%;
+		animation: indeterminate-slide 1.2s ease-in-out infinite;
+	}
+	@keyframes indeterminate-slide {
+		0% {
+			transform: translateX(-110%);
+		}
+		100% {
+			transform: translateX(280%);
+		}
 	}
 	.empty {
 		color: var(--color-text-secondary);
