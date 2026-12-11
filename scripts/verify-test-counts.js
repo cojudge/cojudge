@@ -68,6 +68,26 @@ function resolveProblemDirForVerify(slug) {
 }
 
 function countOfficialTests(problemDir) {
+  // Stdio problems (metadata "mode": "stdio") store tests as
+  // tests/<name>.in files instead of official-tests.json.
+  const metaPath = path.join(problemDir, "metadata.json");
+  if (fs.existsSync(metaPath)) {
+    try {
+      const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+      if (meta && meta.mode === "stdio") {
+        const testsDir = path.join(problemDir, "tests");
+        if (!fs.existsSync(testsDir)) {
+          return { count: 0, error: "stdio tests/ directory not found" };
+        }
+        const count = fs
+          .readdirSync(testsDir)
+          .filter((name) => name.endsWith(".in")).length;
+        return { count };
+      }
+    } catch {
+      // fall through to the classic official-tests.json check
+    }
+  }
   const testsPath = path.join(problemDir, "official-tests.json");
   if (!fs.existsSync(testsPath)) {
     return { count: 0, error: "official-tests.json not found" };
