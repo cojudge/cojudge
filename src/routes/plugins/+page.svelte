@@ -229,6 +229,13 @@
 		return runningJob !== null && normalizeSource(runningJob.source) === normalizeSource(source);
 	}
 
+	/** True when the running job's own card is on screen (so it shows progress + Cancel inline). */
+	const jobHasCard = $derived.by(() => {
+		if (!runningJob) return false;
+		if (tab === 'installed') return !!runningJob.targetId && installedById.has(runningJob.targetId);
+		return catalog.some((e) => !installedById.has(e.id) && isInstallingSource(e.source));
+	});
+
 	function jobTitle(job: InstallJob): string {
 		if (job.targetId) return installedById.get(job.targetId)?.name ?? job.label;
 		return catalog.find((e) => normalizeSource(e.source) === normalizeSource(job.source))?.name ?? job.label;
@@ -305,6 +312,19 @@
 	</div>
 {/snippet}
 
+{#snippet cardProgress(job: InstallJob)}
+	<div class="card-progress">
+		<span class="progress-text" aria-live="polite">{progressLabel(job)} · {elapsedLabel(job)}</span>
+		{@render progressBar(job)}
+	</div>
+{/snippet}
+
+{#snippet cancelButton()}
+	<button class="danger" disabled={cancelling} onclick={cancelInstall}>
+		{cancelling ? 'Cancelling…' : 'Cancel'}
+	</button>
+{/snippet}
+
 <main class="plugins-page">
 	<header>
 		<a class="back" href="/">← Problems</a>
@@ -328,7 +348,7 @@
 		<p class="notice" class:error={noticeIsError} role="status">{notice}</p>
 	{/if}
 
-	{#if runningJob}
+	{#if runningJob && !jobHasCard}
 		<div class="install-banner">
 			<div class="install-text">
 				<strong>
@@ -356,7 +376,7 @@
 						<p>{p.description}</p>
 						<p class="src"><code>{p.id}</code>{#if p.source} · {p.source}{/if}</p>
 						{#if runningJob?.targetId === p.id}
-							{@render progressBar(runningJob)}
+							{@render cardProgress(runningJob)}
 						{/if}
 					</div>
 					<div class="actions">
@@ -374,10 +394,10 @@
 							/>
 							{p.enabled ? 'Enabled' : 'Disabled'}
 						</label>
-						{#if p.source && !p.source.startsWith('/')}
-							<button disabled={isBusy} onclick={() => startInstall('upgrade', { id: p.id })}>
-								{runningJob?.targetId === p.id ? 'Upgrading…' : 'Upgrade'}
-							</button>
+						{#if runningJob?.targetId === p.id}
+							{@render cancelButton()}
+						{:else if p.source && !p.source.startsWith('/')}
+							<button disabled={isBusy} onclick={() => startInstall('upgrade', { id: p.id })}>Upgrade</button>
 						{/if}
 						<button
 							class="danger"
@@ -406,8 +426,8 @@
 						<p class="src">
 							<code>{e.id}</code> · {e.source}{#if e.problems} · {e.problems} problems{/if}
 						</p>
-						{#if runningJob && isInstallingSource(e.source)}
-							{@render progressBar(runningJob)}
+						{#if runningJob && !mine && isInstallingSource(e.source)}
+							{@render cardProgress(runningJob)}
 						{/if}
 					</div>
 					<div class="actions">
@@ -418,14 +438,10 @@
 						{/if}
 						{#if mine}
 							<span class="badge">Installed v{mine.version}{mine.enabled ? '' : ' (disabled)'}</span>
+						{:else if isInstallingSource(e.source)}
+							{@render cancelButton()}
 						{:else}
-							<button class="primary" disabled={isBusy} onclick={() => startInstall('install', { source: e.source })}>
-								{isInstallingSource(e.source)
-									? runningJob?.progress.fraction != null
-										? `Installing… ${Math.round(runningJob.progress.fraction * 100)}%`
-										: 'Installing…'
-									: 'Install'}
-							</button>
+							<button class="primary" disabled={isBusy} onclick={() => startInstall('install', { source: e.source })}>Install</button>
 						{/if}
 					</div>
 				</li>
@@ -628,6 +644,16 @@
 	.install-text span {
 		color: var(--color-text-secondary);
 		font-size: 0.85rem;
+	}
+	.card-progress {
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+		margin-top: 0.5rem;
+	}
+	.progress-text {
+		font-size: 0.85rem;
+		opacity: 0.8;
 	}
 	.progress {
 		height: 8px;
