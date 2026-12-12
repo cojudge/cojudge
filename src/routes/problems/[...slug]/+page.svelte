@@ -39,6 +39,8 @@
     import { doc, setDoc } from 'firebase/firestore/lite';
     import { browser } from '$app/environment';
     import { renderMarkdown } from '$lib/utils/markdown';
+    // Read-only problem text: code blocks keep only the copy button.
+    const statementMd = { codeBlockControls: { collapse: false, delete: false } };
     import QRCode from 'qrcode';
     import { onMount, tick } from 'svelte';
     import { get } from 'svelte/store';
@@ -1084,13 +1086,13 @@
                 <!-- Solution content from problems/[slug]/solution.md -->
                 <!-- Reference solution code blocks keep copy only (no collapse/delete) -->
                 <div class="markdown-body">
-                    {@html renderMarkdown(data.problem.solution, { codeBlockControls: { collapse: false, delete: false } })}
+                    {@html renderMarkdown(data.problem.solution, statementMd)}
                 </div>
             {:else}
                 <!-- Statement content is sourced from problems/[slug]/statement.md (attached on server as problem.statement) -->
                 <!-- Render description (everything before constraints), then examples, then constraints -->
                 <div class="markdown-body">
-                    {@html renderMarkdown(description)}
+                    {@html renderMarkdown(description, statementMd)}
                 </div>
                 {#each data.problem.examples as example, exampleIndex}
                     <div class="example" class:stdio-example={data.problem.mode === 'stdio'}>
@@ -1118,7 +1120,7 @@
                             <div class="example-explanation">
                                 <strong>Explanation:</strong>
                                 <div class="markdown-body">
-                                    {@html renderMarkdown(example.explanation)}
+                                    {@html renderMarkdown(example.explanation, statementMd)}
                                 </div>
                             </div>
                         {/if}
@@ -1126,7 +1128,7 @@
                 {/each}
                 {#if constraints}
                     <div class="markdown-body constraints-section">
-                        {@html renderMarkdown(constraints)}
+                        {@html renderMarkdown(constraints, statementMd)}
                     </div>
                 {/if}
 
@@ -1146,7 +1148,7 @@
                             </button>
                             {#if openedHints.has(i)}
                                 <div class="hint-body markdown-body">
-                                    {@html renderMarkdown(hint)}
+                                    {@html renderMarkdown(hint, statementMd)}
                                 </div>
                             {/if}
                         </div>
