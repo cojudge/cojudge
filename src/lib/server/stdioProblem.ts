@@ -293,10 +293,19 @@ export async function expectedOutputsFor(problemId: string, meta: any, inputs: s
     return fromSamples;
 }
 
-/** Shape a case for the existing ExecutionPanel result contract. */
+/**
+ * Shape a case for the existing ExecutionPanel result contract.
+ *
+ * The input param is returned verbatim, NOT truncated for display: the panel
+ * reuses result objects as editable test cases (Test Case textarea, persisted
+ * store, next Run payload, and "Use Test Case" after a failed submit), so a
+ * truncated input would bake the "… (N more characters truncated)" note into
+ * real stdin data. Read-only display truncation happens client-side.
+ * Output/logs/correctAnswer are display-only, so they stay truncated here.
+ */
 export function toPanelResult(input: string, r: StdioCaseResult, expected: string | null, usesChecker = false) {
     return {
-        [STDIO_PARAM]: truncateForDisplay(input),
+        [STDIO_PARAM]: input,
         output: r.error ? null : truncateForDisplay(r.output),
         logs: truncateForDisplay(r.logs),
         isCorrect: r.verdict === 'AC',

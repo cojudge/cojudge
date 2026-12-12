@@ -38,3 +38,14 @@ export function truncateForDisplay(s: string, max = 4096): string {
     if (s.length <= max) return s;
     return s.slice(0, max) + `\n… (${s.length - max} more characters truncated)`;
 }
+
+/**
+ * Remove a trailing truncation note added by `truncateForDisplay`, if present.
+ * Defensive: display-only text must never be fed back as program input (e.g.
+ * when a failed test case is copied into an editable case via "Use Test
+ * Case"), so callers that reuse a displayed string as data strip the note
+ * first. Strings that were never truncated are returned unchanged.
+ */
+export function stripTruncationNote(s: string): string {
+    return s.replace(/\n… \(\d+ more characters truncated\)$/, '');
+}
