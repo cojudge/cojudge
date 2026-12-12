@@ -12,6 +12,7 @@
     import userStore from "$lib/stores/userStore";
     import { isDesktopRuntime } from "$lib/firebaseSettings";
     import { isDebugSupported, type ProgrammingLanguage } from "$lib/utils/util";
+    import { stripTruncationNote, truncateForDisplay } from "$lib/stdioCompare";
     export let problem: any;
     export let code: string;
     export let language: ProgrammingLanguage = "java";
@@ -436,7 +437,9 @@
                 k !== "correctAnswer" &&
                 k !== "isCorrect"
             )
-                newCase[k] = v;
+                // Never copy a display-truncation note into a real input
+                // (older servers truncated stdio stdin for display).
+                newCase[k] = typeof v === "string" ? stripTruncationNote(v) : v;
         });
         const pushed = { ...newCase, output: null, logs: "", error: null };
         testCaseResults = [...testCaseResults, pushed];
@@ -484,6 +487,13 @@
         } catch {
             return String(value);
         }
+    }
+
+    // Read-only views (Output tab / submission inputs) cap long values for
+    // display. The underlying test-case data stays intact, so editing,
+    // persisting, re-running, and "Use Test Case" never see the note.
+    function stringifyForDisplay(value: any): string {
+        return truncateForDisplay(stringifyForTextarea(value));
     }
 
     // Resolve numNodes for a parameter based on its numNodesRef in problem.params
@@ -1480,7 +1490,7 @@
                                 {#if problem.params.find((x: any) => x.name === key)}
                                     <label for={key}>{key} =</label>
                                     <pre
-                                        class="result-output">{stringifyForTextarea(
+                                        class="result-output">{stringifyForDisplay(
                                             value,
                                         )}</pre>
                                     {#if problem.params.find((x: any) => x.name === key)?.visualizeType}
@@ -1569,11 +1579,13 @@
                                         <div>{p.name}:</div>
                                         <pre
                                             class="result-output">{isStdio
-                                                ? stringifyForTextarea(submissionFailure.testCase[p.name])
-                                                : JSON.stringify(
-                                                      submissionFailure.testCase[
-                                                          p.name
-                                                      ],
+                                                ? stringifyForDisplay(submissionFailure.testCase[p.name])
+                                                : truncateForDisplay(
+                                                      JSON.stringify(
+                                                          submissionFailure.testCase[
+                                                              p.name
+                                                          ],
+                                                      ) ?? "",
                                                   )}</pre>
                                     </div>
                                 {/if}

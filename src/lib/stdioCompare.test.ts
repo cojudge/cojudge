@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareOutput, truncateForDisplay } from './stdioCompare';
+import { compareOutput, stripTruncationNote, truncateForDisplay } from './stdioCompare';
 
 describe('compareOutput', () => {
     it('tokens mode ignores whitespace layout', () => {
@@ -23,5 +23,19 @@ describe('truncateForDisplay', () => {
     it('caps long strings', () => {
         expect(truncateForDisplay('abc', 5)).toBe('abc');
         expect(truncateForDisplay('abcdefgh', 5)).toMatch(/^abcde\n… \(3 more/);
+    });
+});
+
+describe('stripTruncationNote', () => {
+    it('removes the note added by truncateForDisplay', () => {
+        expect(stripTruncationNote(truncateForDisplay('abcdefgh', 5))).toBe('abcde');
+        expect(stripTruncationNote('1 2 3\n… (37 more characters truncated)')).toBe('1 2 3');
+    });
+    it('leaves untruncated strings unchanged', () => {
+        expect(stripTruncationNote('abc')).toBe('abc');
+        expect(stripTruncationNote('')).toBe('');
+        // A similar-looking note in the middle of the text is real data.
+        const s = 'x\n… (3 more characters truncated)\ny';
+        expect(stripTruncationNote(s)).toBe(s);
     });
 });
