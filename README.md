@@ -101,7 +101,7 @@ You also need [Docker](https://docs.docker.com/get-docker/) running to judge cod
 ## Highlights
 
 - **151 built-in problems** in two courses (Blind 75, NeetCode 150), each with sample tests, hidden tests and a reference solution
-- **Problem packs (plugins)**: add more problems and courses from any GitHub repo, public or private, with `cojudge plugin` or the in-app Plugins page. Official packs: [Basic 50](https://github.com/cojudge/basic-50) for beginners, [NeetCode 250](https://github.com/cojudge/neetcode-250) and the 950-problem [LeetCode 1000](https://github.com/cojudge/leetcode-1000). Installed packs work offline. [Browse packs or create your own](https://github.com/cojudge/plugins)
+- **Problem packs (plugins)**: add more problems and courses from any GitHub repo, public or private, with `cojudge plugin` or the in-app Plugins page. Official packs: [Basic 50](https://github.com/cojudge/basic-50) for beginners, [NeetCode 250](https://github.com/cojudge/neetcode-250) the 950-problem [LeetCode 1000](https://github.com/cojudge/leetcode-1000), and the [CSES Problem Set](https://github.com/cojudge/cses) (394 stdin/stdout problems). Installed packs work offline. [Browse packs or create your own](https://github.com/cojudge/plugins)
 - **8 languages for every problem**: Java, C++, Python, TypeScript, Rust, C#, Go and PHP
 - **Debugger** for all 8 languages, plus a data-structure visualizer
 - **Custom test cases**: add your own inputs and compare the expected output with yours
@@ -268,6 +268,7 @@ cojudge plugin search                  # browse the catalog
 cojudge plugin install basic-50        # 50 beginner problems: if/else, loops, arrays, strings, recursion
 cojudge plugin install neetcode-250    # NeetCode 150 plus 100 more
 cojudge plugin install leetcode-1000   # 950-problem archive grouped by pattern
+cojudge plugin install cses            # CSES Problem Set: 394 stdin/stdout problems
 cojudge plugin install owner/repo      # any GitHub repo, including private ones (after `gh auth login` or with GH_TOKEN)
 ```
 
