@@ -249,6 +249,21 @@ export async function listEntries(): Promise<{ entries: PlaygroundEntry[]; migra
 	return { entries, migratedAt: manifest.migratedAt };
 }
 
+/**
+ * Absolute on-disk path of an entry (a folder's directory or an editor
+ * file), looked up in the manifest so clients never pass paths. Preview and
+ * whiteboard entries have no user-facing file and return null.
+ */
+export async function resolveEntryPath(fileId: string): Promise<{ path: string; isFolder: boolean } | null> {
+	if (!isValidFileId(fileId)) throw new PlaygroundStorageError('Invalid fileId');
+	const root = getPlaygroundDir();
+	const entry = (await readManifest(root)).entries.find((e) => e.fileId === fileId);
+	if (!entry || !entry.path || (entry.type !== 'folder' && !isEditor(entry))) return null;
+	const abs = resolveInside(root, entry.path);
+	if (!(await exists(abs))) return null;
+	return { path: abs, isFolder: entry.type === 'folder' };
+}
+
 export type ApplyRequest = {
 	upserts?: unknown[];
 	deletes?: string[];

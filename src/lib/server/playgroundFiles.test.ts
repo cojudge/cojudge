@@ -178,4 +178,18 @@ describe('playgroundFiles', () => {
 		process.env.COJUDGE_PLAYGROUND_SERVER_FILES = 'off';
 		expect(mod.isPlaygroundServerStorageEnabled()).toBe(false);
 	});
+	it('resolveEntryPath maps files and folders to their on-disk paths', async () => {
+		await mod.applyChanges({
+			upserts: [
+				entry({ fileId: 'd', type: 'folder', fileName: 'Algo', language: '' }),
+				entry({ fileId: 'f', fileName: 'notes.md', parentId: 'd', content: 'x' }),
+				entry({ fileId: 'p', type: 'preview', fileName: 'notes.md', sourceFileId: 'f' })
+			]
+		});
+		expect(await mod.resolveEntryPath('f')).toEqual({ path: path.join(root, 'Algo', 'notes.md'), isFolder: false });
+		expect(await mod.resolveEntryPath('d')).toEqual({ path: path.join(root, 'Algo'), isFolder: true });
+		expect(await mod.resolveEntryPath('p')).toBeNull();
+		expect(await mod.resolveEntryPath('missing')).toBeNull();
+		await expect(mod.resolveEntryPath('../etc')).rejects.toThrow(/Invalid fileId/);
+	});
 });

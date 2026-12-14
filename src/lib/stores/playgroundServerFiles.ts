@@ -10,6 +10,19 @@ import {
 } from '$lib/playgroundServerSync';
 
 let started: Promise<ReconcileResult | null> | null = null;
+let activeSync: PlaygroundServerSync | null = null;
+
+/**
+ * Push pending edits now. Resolves true when files are on the server (so
+ * they exist on disk), false when server storage is off or unreachable.
+ */
+export async function flushPlaygroundServerFiles(): Promise<boolean> {
+	if (!started) return false;
+	const result = await started;
+	if (!result || result.source === 'disabled' || !activeSync) return false;
+	await activeSync.flush();
+	return true;
+}
 
 function parseSlug(value: Record<string, string>): FileEntry[] {
 	try {
@@ -50,6 +63,7 @@ export function initPlaygroundServerFiles(): Promise<ReconcileResult | null> {
 		// page load merges everything else.
 		const sync = new PlaygroundServerSync(deps, result.entries);
 
+		activeSync = sync;
 		let lastSlug = get(fileStore)[PLAYGROUND_SLUG];
 		fileStore.subscribe((value) => {
 			const slug = value[PLAYGROUND_SLUG];

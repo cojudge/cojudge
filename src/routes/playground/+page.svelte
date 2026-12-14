@@ -19,6 +19,7 @@
     import codeStore from '$lib/stores/codeStore.js';
     import fileStore, { isDotFileName, type FileEntry, fileSyncVersion } from '$lib/stores/fileStore.js';
     import { convertFileLanguage, nameForLanguage } from '$lib/playgroundFileModel';
+    import { initPlaygroundServerFiles, flushPlaygroundServerFiles } from '$lib/stores/playgroundServerFiles';
     import userSettingsStorage, { type ThemeChoice, type ActivePanel, type EditorIndentation } from '$lib/stores/userSettingsStorage';
     import { type ProgrammingLanguage } from '$lib/utils/util.js';
     import { renderMarkdown, renderMarkdownPlain, htmlToMarkdown, removeFencedCodeBlock, wrapImageThumbnails, wrapCodeBlocksWithCopy, highlightCodeBlocks, getCodeBlockLanguage, setCodeBlockLanguage, normalizeCodeLanguage, ensureTrailingEmptyLine, ensureFileMentionCarets, prepareTaskListCheckboxes, isTaskListItem, isEmptyTaskListItem, createTaskCheckbox, ensureTaskCheckbox, ensureTaskItemCaretAnchor, removeTaskCheckbox, inlineCodeSpanHtml, INLINE_CODE_STYLE_MARKER, THUMB_WRAPPER_CLASS, THUMB_DELETE_CLASS, CODE_COPY_WRAPPER_CLASS, CODE_LANGUAGE_INPUT_CLASS, CODE_LANGUAGE_DATALIST_ID, CODE_LANGUAGE_OPTIONS, resolvePastedImages, isUrlLike, normalizeUrl, linkHtml, parsePlaygroundFileId, playgroundFileHref, extractPlaygroundFileId, fileMentionHtml, FILE_MENTION_CLASS, countTextStats, extractWysiwygText, extractWysiwygSelectionText, type TextCountStats } from '$lib/utils/markdown';
@@ -1010,6 +1011,39 @@ echo "hello\\n";`,
                 ...(f.lastLanguage ? { lastLanguage: f.lastLanguage } : {})
             }))
         };
+    }
+
+    // "Open in Finder / Explorer" (desktop only, needs per-file server storage).
+    let playgroundFilesOnDisk = false;
+    onMount(() => {
+        if (!isDesktopMode) return;
+        void initPlaygroundServerFiles().then((r) => {
+            playgroundFilesOnDisk = !!r && r.source !== 'disabled';
+        });
+    });
+    $: fileManagerName = isMac ? 'Finder' : (browser && navigator.userAgent.includes('Windows')) ? 'Explorer' : 'File Manager';
+
+    async function revealPlaygroundEntry(fileId: string) {
+        try {
+            // Make sure pending edits (and new files) are written to disk first.
+            await flushPlaygroundServerFiles();
+            const res = await fetch('/api/playground/files/reveal', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ fileId })
+            });
+            if (!res.ok) {
+                const body = await res.json().catch(() => ({}));
+                await showAlert(
+                    res.status === 404
+                        ? 'This file has not been saved to disk yet. Type something in it first.'
+                        : body.error || 'Could not open the file manager.',
+                    { title: `Open in ${fileManagerName}`, tone: 'danger' }
+                );
+            }
+        } catch (error) {
+            console.error('Failed to reveal playground entry:', error);
+        }
     }
 
     async function revealExportedFile(filePath: string | undefined) {
@@ -7191,6 +7225,19 @@ echo "hello\\n";`,
                             <path d="M12 15V3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                         </svg>
                         Download
+                    </button>
+                {/if}
+                {#if isDesktopMode && playgroundFilesOnDisk}
+                    <button
+                        class="file-actions-menu-item"
+                        role="menuitem"
+                        on:click={() => runFileAction((m) => void revealPlaygroundEntry(m.fileId))}
+                    >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                            <path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                            <path d="M13 11h4v4M17 11l-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        Open in {fileManagerName}
                     </button>
                 {/if}
                 <button
