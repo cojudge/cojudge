@@ -170,4 +170,12 @@ describe('playgroundFiles', () => {
 		expect(e.content).toBe('edited on disk');
 		expect(e.lastUpdated).toBeGreaterThan(1000);
 	});
+	it('is disabled on the public demo site and when opted out', async () => {
+		expect(mod.isPlaygroundServerStorageEnabled()).toBe(true);
+		process.env.IS_DEMO_SITE = 'true';
+		expect(mod.isPlaygroundServerStorageEnabled()).toBe(false);
+		delete process.env.IS_DEMO_SITE;
+		process.env.COJUDGE_PLAYGROUND_SERVER_FILES = 'off';
+		expect(mod.isPlaygroundServerStorageEnabled()).toBe(false);
+	});
 });

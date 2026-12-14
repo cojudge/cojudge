@@ -121,8 +121,14 @@ export function chunkEntries(entries: FileEntry[], maxBytes = MAX_BATCH_BYTES): 
 	return chunks;
 }
 
+class ServerStorageDisabled extends Error {}
+
 async function getServer(deps: SyncDeps): Promise<{ entries: FileEntry[]; migratedAt?: number }> {
 	const res = await deps.fetch(API_URL, { headers: { accept: 'application/json' } });
+	if (res.status === 403) {
+		const body = await res.json().catch(() => null);
+		if (body?.disabled) throw new ServerStorageDisabled('playground server storage disabled');
+	}
 	if (!res.ok) throw new Error(`GET ${API_URL} → ${res.status}`);
 	return res.json();
 }
@@ -238,7 +244,7 @@ export function recordSynced(storage: SyncStorage, entries: FileEntry[]): void {
 }
 
 export type ReconcileResult = {
-	source: 'local-offline' | 'migrated' | 'server' | 'local-restore' | 'merged' | 'empty';
+	source: 'disabled' | 'local-offline' | 'migrated' | 'server' | 'local-restore' | 'merged' | 'empty';
 	entries: FileEntry[];
 	migration?: MigrationResult;
 	/** Set when legacy multi-language rows were split into separate files. */
@@ -273,6 +279,8 @@ export async function reconcilePlaygroundWithServer(deps: SyncDeps): Promise<Rec
 	try {
 		server = (await getServer(deps)).entries;
 	} catch (err) {
+		// Shared server (e.g. the public demo site): localStorage only.
+		if (err instanceof ServerStorageDisabled) return legacyFallback({ source: 'disabled' });
 		return legacyFallback({ error: String(err) });
 	}
 

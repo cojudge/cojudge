@@ -194,6 +194,21 @@ describe('playground server sync / migration', () => {
 		expect(await fs.readFile(path.join(pg, '.cojudge/manifest.json'), 'utf8')).toBe(manifest);
 	});
 
+	it('demo site (server storage disabled): stays localStorage-only, nothing migrated', async () => {
+		const local = [fe({ fileId: 'a' })];
+		setLocal(storage, local);
+		const blob = storage.getItem('files');
+		const disabledFetch = async (_url: string, init?: RequestInit) => {
+			if (init?.method === 'POST') throw new Error('must not POST when disabled');
+			return new Response(JSON.stringify({ disabled: true, entries: [] }), { status: 403 });
+		};
+		const res = await sync.reconcilePlaygroundWithServer({ fetch: disabledFetch, storage });
+		expect(res.source).toBe('disabled');
+		expect(res.entries).toEqual(local);
+		expect(storage.getItem('files')).toBe(blob);
+		expect(storage.getItem(sync.MIGRATED_FLAG_KEY)).toBeNull();
+	});
+
 	it('server unreachable: falls back to the localStorage cache', async () => {
 		const local = [fe({ fileId: 'a' })];
 		setLocal(storage, local);

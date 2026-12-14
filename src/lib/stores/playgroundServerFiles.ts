@@ -42,6 +42,9 @@ export function initPlaygroundServerFiles(): Promise<ReconcileResult | null> {
 			fileSyncVersion.update((v) => v + 1);
 		}
 
+		// Server storage disabled (public demo site): stay localStorage-only.
+		if (result.source === 'disabled') return result;
+
 		// Offline: treat the cache as the baseline so only entries edited from
 		// now on are pushed (never clobbering newer server copies); the next
 		// page load merges everything else.

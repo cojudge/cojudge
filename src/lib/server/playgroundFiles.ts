@@ -58,6 +58,17 @@ export class PlaygroundStorageError extends Error {
 	}
 }
 
+/**
+ * Server storage is per machine, so it is only safe when the server belongs
+ * to one user. The public demo site (IS_DEMO_SITE=true) is shared by every
+ * visitor and must keep playground files in each browser's localStorage.
+ * COJUDGE_PLAYGROUND_SERVER_FILES=off opts out for other shared deployments.
+ */
+export function isPlaygroundServerStorageEnabled(): boolean {
+	if (process.env.IS_DEMO_SITE === 'true') return false;
+	return (process.env.COJUDGE_PLAYGROUND_SERVER_FILES ?? '').trim().toLowerCase() !== 'off';
+}
+
 export function getPlaygroundDir(): string {
 	return path.join(getContentRoot(), 'playground');
 }
