@@ -18,6 +18,7 @@
     import { CLOUD_FLUSH_EVENT, isCloudRestoreInProgress, flushProgressStorageWrites, writeProgressStorageItem } from '$lib/progressBackup';
     import codeStore from '$lib/stores/codeStore.js';
     import fileStore, { isDotFileName, type FileEntry, fileSyncVersion } from '$lib/stores/fileStore.js';
+    import { convertFileLanguage, nameForLanguage } from '$lib/playgroundFileModel';
     import userSettingsStorage, { type ThemeChoice, type ActivePanel, type EditorIndentation } from '$lib/stores/userSettingsStorage';
     import { type ProgrammingLanguage } from '$lib/utils/util.js';
     import { renderMarkdown, renderMarkdownPlain, htmlToMarkdown, removeFencedCodeBlock, wrapImageThumbnails, wrapCodeBlocksWithCopy, highlightCodeBlocks, getCodeBlockLanguage, setCodeBlockLanguage, normalizeCodeLanguage, ensureTrailingEmptyLine, ensureFileMentionCarets, prepareTaskListCheckboxes, isTaskListItem, isEmptyTaskListItem, createTaskCheckbox, ensureTaskCheckbox, ensureTaskItemCaretAnchor, removeTaskCheckbox, inlineCodeSpanHtml, INLINE_CODE_STYLE_MARKER, THUMB_WRAPPER_CLASS, THUMB_DELETE_CLASS, CODE_COPY_WRAPPER_CLASS, CODE_LANGUAGE_INPUT_CLASS, CODE_LANGUAGE_DATALIST_ID, CODE_LANGUAGE_OPTIONS, resolvePastedImages, isUrlLike, normalizeUrl, linkHtml, parsePlaygroundFileId, playgroundFileHref, extractPlaygroundFileId, fileMentionHtml, FILE_MENTION_CLASS, countTextStats, extractWysiwygText, extractWysiwygSelectionText, type TextCountStats } from '$lib/utils/markdown';
@@ -239,6 +240,31 @@ echo "hello\\n";`,
             if (!changed) return s;
             return { ...s, [fkey]: JSON.stringify(files) };
         });
+    }
+
+    // One file = one language: switching language converts the file (keeps
+    // the content, renames the extension) instead of showing a hidden
+    // per-language variant. Returns the file's new name, or null when the
+    // file has no stored row yet (pristine in-memory tab).
+    function convertStoredFileLanguage(fileId: string, lang: ProgrammingLanguage, fileName?: string): string | null {
+        const fkey = fileKey();
+        const hasRow = getFiles().some((f) => f.fileId === fileId && !isFolderEntry(f) && !isSpecialTabType(f.type));
+        if (!hasRow) return null;
+        const buffer = editorFileId === fileId ? code : undefined;
+        let newName: string | null = null;
+        fileStore.update((s) => {
+            const files = JSON.parse(s[fkey] || '[]') as FileEntry[];
+            const next = convertFileLanguage(files, fileId, lang, { content: buffer, fileName });
+            newName = next.find((f) => f.fileId === fileId && !isSpecialTabType(f.type))?.fileName ?? null;
+            return { ...s, [fkey]: JSON.stringify(next) };
+        });
+        if (newName) {
+            const name = newName;
+            tabs = tabs.map((t) =>
+                t.fileId === fileId || (t.type === 'preview' && t.sourceFileId === fileId) ? { ...t, fileName: name } : t
+            );
+        }
+        return newName;
     }
 
     function getInitialTabs(): TabMeta[] {
@@ -805,6 +831,10 @@ echo "hello\\n";`,
             const langFileId =
                 targetTab?.type === 'preview' && targetTab.sourceFileId ? targetTab.sourceFileId : targetId;
             const inferred = inferLanguageFromExtension(finalName);
+            const storedRow = getFiles().find((f) => f.fileId === langFileId && !isFolderEntry(f) && !isSpecialTabType(f.type));
+            if (inferred && storedRow && storedRow.language !== inferred) {
+                convertStoredFileLanguage(langFileId, inferred, finalName);
+            }
             if (inferred) {
                 setLastLanguage(langFileId, inferred);
                 const active = tabs[activeTabId];
@@ -1029,18 +1059,6 @@ echo "hello\\n";`,
         const base = (fileName || 'file').trim() || 'file';
         if (base.toLowerCase().endsWith(ext)) return base;
         return `${base}${ext}`;
-    }
-
-    // If fileName already has an extension, swap it for the target language's
-    // extension. Returns null when there is no extension to replace (so we
-    // never add one) or when the extension already matches.
-    function fileNameWithLanguageExtension(fileName: string, lang: ProgrammingLanguage): string | null {
-        const dot = fileName.lastIndexOf('.');
-        if (dot <= 0 || dot === fileName.length - 1) return null;
-        const newExt = LANGUAGE_FILE_EXTENSIONS[lang];
-        const currentExt = fileName.slice(dot).toLowerCase();
-        if (currentExt === newExt.toLowerCase()) return null;
-        return `${fileName.slice(0, dot)}${newExt}`;
     }
 
     // Returns the language implied by a known file extension, or null when the
@@ -7454,38 +7472,12 @@ echo "hello\\n";`,
                             userSettingsStorage.update((s) => ({ ...s, playgroundPreferredLanguage: language }));
                             const currentTab = tabs[activeTabId];
                             if (currentTab && !isSpecialTabType(currentTab.type)) {
-                                setLastLanguage(currentTab.fileId, language);
-                                // If the file already has an extension, keep it
-                                // in sync with the new language. Files without
-                                // an extension are left untouched.
-                                const syncedName = fileNameWithLanguageExtension(currentTab.fileName || '', language);
-                                if (syncedName) {
-                                    const now = Date.now();
-                                    const targetId = currentTab.fileId;
-                                    const linkedIds = new Set<string>([targetId]);
-                                    for (const t of tabs) {
-                                        if (t.type === 'preview' && t.sourceFileId === targetId) linkedIds.add(t.fileId);
-                                    }
-                                    tabs = tabs.map((t) =>
-                                        linkedIds.has(t.fileId) ||
-                                        (t.type === 'preview' && t.sourceFileId && linkedIds.has(t.sourceFileId))
-                                            ? { ...t, fileName: syncedName, lastUpdated: now }
-                                            : t
-                                    );
-                                    const fkey = fileKey();
-                                    fileStore.update((s) => {
-                                        const files = JSON.parse(s[fkey] || '[]') as FileEntry[];
-                                        for (const f of files) {
-                                            if (
-                                                linkedIds.has(f.fileId) ||
-                                                (f.type === 'preview' && f.sourceFileId && linkedIds.has(f.sourceFileId))
-                                            ) {
-                                                f.fileName = syncedName;
-                                                f.lastUpdated = now;
-                                            }
-                                        }
-                                        return { ...s, [fkey]: JSON.stringify(files) };
-                                    });
+                                // Convert the file: keep its content, rename the extension.
+                                const converted = convertStoredFileLanguage(currentTab.fileId, language);
+                                if (!converted) {
+                                    // Pristine in-memory tab: only the name follows the language.
+                                    const name = nameForLanguage(currentTab.fileName || 'New File', language);
+                                    tabs = tabs.map((t) => (t.fileId === currentTab.fileId ? { ...t, fileName: name } : t));
                                 }
                             }
                         }}

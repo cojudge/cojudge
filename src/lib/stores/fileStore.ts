@@ -54,7 +54,14 @@ let saveTimeout: any;
 if (browser) {
     fileStore.subscribe((value) => {
         if (isApplyingCrossTabSync(STORAGE_KEY)) return;
-        if (!writeProgressStorageItem(localStorage, STORAGE_KEY, JSON.stringify(value))) return;
+        try {
+            if (!writeProgressStorageItem(localStorage, STORAGE_KEY, JSON.stringify(value))) return;
+        } catch (err) {
+            // QuotaExceeded: playground files are still saved per file on the
+            // local server (playgroundServerFiles); don't break the editor.
+            console.warn('[fileStore] localStorage write failed', err);
+            return;
+        }
         
         saveStatus.set('saving');
         if (saveTimeout) clearTimeout(saveTimeout);
