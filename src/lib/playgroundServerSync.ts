@@ -23,7 +23,7 @@ import { CLOUD_RESTORE_COMPLETE_KEY } from './progressBackup';
 import { splitLanguageVariants, type SplitReport } from './playgroundFileModel';
 
 /** Untouched copy of the `files` blob taken before legacy rows are split. */
-export const LEGACY_BACKUP_KEY = 'cojudge-playground-legacy-files-backup';
+export const LEGACY_BACKUP_KEY = 'cojudge-playground-server-legacy-backup';
 
 export const PLAYGROUND_SLUG = 'playground';
 export const FILES_STORAGE_KEY = 'files';
@@ -298,9 +298,10 @@ export async function reconcilePlaygroundWithServer(deps: SyncDeps): Promise<Rec
 	const restoreEpoch = deps.storage.getItem(CLOUD_RESTORE_COMPLETE_KEY) || '';
 
 	try {
-		if (state && state.restoreEpoch !== restoreEpoch && local.length) {
-			// A cloud restore replaced localStorage: it is the user's chosen
-			// state. Server-only entries go to .cojudge/trash, not oblivion.
+		// A cloud restore / sign-out replaced localStorage, or "Clear progress"
+		// removed the `files` key: that local state (even empty) is the user's
+		// choice. Server-only entries go to .cojudge/trash, not oblivion.
+		if (state && (state.restoreEpoch !== restoreEpoch || localRaw.raw === null)) {
 			const prev = snapshotOf(server);
 			await pushChanges(deps, { ...diffEntries(prev, local), order: local.map(entryKey) });
 			recordSynced(deps.storage, local);

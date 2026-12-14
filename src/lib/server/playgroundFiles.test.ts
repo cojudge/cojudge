@@ -104,11 +104,15 @@ describe('playgroundFiles', () => {
 		});
 		expect(await fs.readFile(path.join(root, 'algo/graphs/a.md'), 'utf8')).toBe('A');
 
-		await mod.patchEntry('d1', { fileName: 'algorithms' });
+		const patch = async (fileId: string, change: Record<string, unknown>) => {
+			const e = (await mod.listEntries()).entries.find((x) => x.fileId === fileId)!;
+			await mod.applyChanges({ upserts: [{ ...e, ...change }] });
+		};
+		await patch('d1', { fileName: 'algorithms' });
 		expect(await fs.readFile(path.join(root, 'algorithms/graphs/a.md'), 'utf8')).toBe('A');
 		await expect(fs.access(path.join(root, 'algo'))).rejects.toThrow();
 
-		await mod.patchEntry('b', { parentId: 'd1' });
+		await patch('b', { parentId: 'd1' });
 		expect(await fs.readFile(path.join(root, 'algorithms/b.md'), 'utf8')).toBe('B');
 
 		// Swap names a <-> b in one batch (same dir).
@@ -138,7 +142,7 @@ describe('playgroundFiles', () => {
 		expect(entries.find((e) => e.fileId === 'w')!.content).toBe('{"s":1}');
 		expect(entries.find((e) => e.fileId === 'p')!.sourceFileId).toBe('n');
 
-		expect(await mod.deleteFileId('n')).toBe(1);
+		expect((await mod.applyChanges({ deletes: ['n'] })).deleted).toBe(1);
 		await expect(fs.access(path.join(root, 'gone.md'))).rejects.toThrow();
 		const trash = path.join(root, '.cojudge', 'trash');
 		const [stamp] = await fs.readdir(trash);

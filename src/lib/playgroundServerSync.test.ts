@@ -228,6 +228,25 @@ describe('playground server sync / migration', () => {
 		expect(trash.length).toBe(1);
 	});
 
+	it('"Clear progress" (files key removed) does not bring server files back', async () => {
+		setLocal(storage, [fe({ fileId: 'a' })]);
+		await sync.reconcilePlaygroundWithServer(deps());
+		storage.map.delete('files');
+		const res = await sync.reconcilePlaygroundWithServer(deps());
+		expect(res.entries).toEqual([]);
+		expect((await server.listEntries()).entries).toEqual([]);
+	});
+
+	it('cloud sign-out that empties the playground does not resurrect server files', async () => {
+		setLocal(storage, [fe({ fileId: 'a' })]);
+		await sync.reconcilePlaygroundWithServer(deps());
+		storage.setItem('cojudge-cloud-restore-complete', '777');
+		storage.setItem('files', JSON.stringify({}));
+		const res = await sync.reconcilePlaygroundWithServer(deps());
+		expect(res.entries).toEqual([]);
+		expect((await server.listEntries()).entries).toEqual([]);
+	});
+
 	it('runtime sync pushes only changed entries and retries after failure', async () => {
 		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 		try {

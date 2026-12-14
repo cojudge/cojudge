@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { getContentRoot } from './contentPaths';
+import { LANGUAGE_FILE_EXTENSIONS } from '../playgroundFileModel';
 
 /**
  * Per-file storage for Playground entries under <contentRoot>/playground/.
@@ -47,20 +48,6 @@ type Manifest = { version: 1; migratedAt?: number; entries: ManifestEntry[] };
 export const META_DIR = '.cojudge';
 const FILE_ID_RE = /^[A-Za-z0-9_-][A-Za-z0-9_.:-]{0,127}$/;
 const LANGUAGE_RE = /^[A-Za-z0-9_+#.-]{0,32}$/;
-
-const EXTENSIONS: Record<string, string> = {
-	java: '.java',
-	cpp: '.cpp',
-	python: '.py',
-	typescript: '.ts',
-	javascript: '.js',
-	php: '.php',
-	csharp: '.cs',
-	rust: '.rs',
-	go: '.go',
-	plaintext: '.txt',
-	markdown: '.md'
-};
 
 export class PlaygroundStorageError extends Error {
 	constructor(
@@ -213,7 +200,7 @@ export function layoutPaths(entries: Array<PlaygroundMeta>): Map<string, string>
 		}
 		const dir = resolveFolder(e.parentId);
 		const name = sanitizeSegment(e.fileName);
-		const ext = EXTENSIONS[e.language] ?? '';
+		const ext = (LANGUAGE_FILE_EXTENSIONS as Record<string, string>)[e.language] ?? '';
 		const hasExt = ext && name.toLowerCase().endsWith(ext);
 		out.set(entryKey(e), claim(dir, hasExt ? name.slice(0, -ext.length) : name, ext));
 	}
@@ -374,35 +361,4 @@ export async function applyChanges(req: ApplyRequest): Promise<{ written: number
 		await writeManifest(root, manifest);
 		return { written: contents.size, deleted: removed.length, skipped };
 	});
-}
-
-/** Rename and/or move every language variant of one fileId. */
-export async function patchEntry(
-	fileId: string,
-	patch: { fileName?: string; parentId?: string | null; order?: number }
-): Promise<number> {
-	if (!isValidFileId(fileId)) throw new PlaygroundStorageError('Invalid fileId');
-	if (patch.parentId != null && !isValidFileId(patch.parentId)) throw new PlaygroundStorageError('Invalid parentId');
-	const { entries } = await listEntries();
-	const targets = entries.filter((e) => e.fileId === fileId);
-	if (!targets.length) throw new PlaygroundStorageError('Not found', 404);
-	const upserts = targets.map((e) => ({
-		...e,
-		...(patch.fileName !== undefined ? { fileName: patch.fileName } : {}),
-		...(patch.parentId !== undefined ? { parentId: patch.parentId } : {}),
-		...(patch.order !== undefined ? { order: patch.order } : {}),
-		lastUpdated: Date.now()
-	}));
-	await applyChanges({ upserts });
-	return upserts.length;
-}
-
-export async function deleteFileId(fileId: string, language?: string | null): Promise<number> {
-	if (!isValidFileId(fileId)) throw new PlaygroundStorageError('Invalid fileId');
-	const { entries } = await listEntries();
-	const keys = entries
-		.filter((e) => e.fileId === fileId && (language == null || e.language === language))
-		.map(entryKey);
-	const res = await applyChanges({ deletes: keys });
-	return res.deleted;
 }

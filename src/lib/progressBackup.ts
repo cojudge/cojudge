@@ -15,7 +15,9 @@ export function isDotFileName(fileName: string): boolean {
 }
 
 const EXCLUDED_KEYS = new Set(['cojudge-firebase-settings']);
-const EXCLUDED_PREFIXES = ['firebase:', 'cojudge-cloud-'];
+// cojudge-playground-server-*: per-browser sync bookkeeping for the server
+// playground store; must survive "Clear progress" and stay out of exports.
+const EXCLUDED_PREFIXES = ['firebase:', 'cojudge-cloud-', 'cojudge-playground-server-'];
 const CLOUD_KEYS = new Set([
 	'files',
 	'game-results',
