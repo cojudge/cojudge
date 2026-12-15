@@ -783,6 +783,16 @@
     --visual-shadow: 0 8px 24px rgba(0,0,0,0.35);
   }
 
+  :global(:root[data-theme='dark']:not([data-palette='warm'])) {
+    --visual-bg: #18191c;
+    --visual-surface: #232428;
+    --visual-surface-2: #2e3035;
+    --visual-border: #3d4046;
+    --visual-text: #ececec;
+    --visual-text-dim: #b8bcc4;
+    --visual-edge: #8a8f98;
+  }
+
   :global(:root[data-theme='light']) {
     --visual-bg: #f7f3ed;
     --visual-surface: #ffffff;

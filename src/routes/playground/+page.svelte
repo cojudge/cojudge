@@ -6858,8 +6858,9 @@ echo "hello\\n";`,
                     </select>
                     <label for="theme-select">Theme</label>
                     <select id="theme-select" bind:value={theme}>
-                        <option value="dark">Dark</option>
                         <option value="light">Light</option>
+                        <option value="dark">Dark</option>
+                        <option value="warm">Dark (Warm)</option>
                     </select>
                     <label for="vim-mode-select">Key Bindings</label>
                     <select id="vim-mode-select" bind:value={vimMode}>

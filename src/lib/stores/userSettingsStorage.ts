@@ -3,7 +3,14 @@ import type { ProgrammingLanguage } from '$lib/utils/util';
 import { writable } from 'svelte/store';
 import { writeProgressStorageItem } from '$lib/progressBackup';
 
-export type ThemeChoice = 'dark' | 'light';
+export type ThemeChoice = 'dark' | 'warm' | 'light';
+
+export const THEME_CHOICES: readonly ThemeChoice[] = ['light', 'warm', 'dark'];
+
+/** Warm is a dark palette too; use this instead of comparing against 'dark'. */
+export function isDarkTheme(theme: ThemeChoice | undefined | null): boolean {
+    return theme === 'dark' || theme === 'warm';
+}
 
 export type ActivePanel = 'explorer' | 'search' | null;
 
@@ -53,7 +60,7 @@ export function normalizeUserSettings(input: any): UserSettings {
     const size = typeof rawSize === 'number' ? rawSize : defaultUserSettings.editorFontSize;
     const editorFontSize = Math.min(24, Math.max(12, size));
     const rawTheme = (input?.theme ?? defaultUserSettings.theme) as ThemeChoice;
-    const theme: ThemeChoice = rawTheme === 'dark' ? 'dark' : 'light';
+    const theme: ThemeChoice = THEME_CHOICES.includes(rawTheme) ? rawTheme : 'light';
     const vimMode = input?.vimMode === 'on' ? 'on' : 'off';
     const editorIndentation = normalizeEditorIndentation(input?.editorIndentation);
     const isSidebarOpen = typeof input?.isSidebarOpen === 'boolean' ? input.isSidebarOpen : defaultUserSettings.isSidebarOpen;
@@ -72,7 +79,11 @@ const userSettingsStorage = writable<UserSettings>(initialSettings);
 
 function applyTheme(theme: ThemeChoice) {
     const root = document.documentElement;
-    root.dataset.theme = theme;
+    // data-theme stays dark/light so existing [data-theme='dark'] selectors
+    // cover both dark palettes; data-palette selects the warm variant.
+    root.dataset.theme = isDarkTheme(theme) ? 'dark' : 'light';
+    if (theme === 'warm') root.dataset.palette = 'warm';
+    else delete root.dataset.palette;
 }
 
 // Persist changes to localStorage in the browser

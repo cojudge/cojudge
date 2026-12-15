@@ -1,4 +1,5 @@
 <script lang="ts">
+    import type { ThemeChoice } from '$lib/stores/userSettingsStorage';
     import type * as Monaco from 'monaco-editor';
     import { attachVisualCursorFix, configureMonacoVim, createHistoryAwareStatusBar, patchMonacoVimKeyName } from '$lib/utils/vimMode';
     import { isDebugSupported } from '$lib/utils/util';
@@ -7,7 +8,7 @@
     export let value = '';
     export let language = 'javascript';
     export let fontSize: number = 14;
-    export let theme: 'dark' | 'light' = 'light';
+    export let theme: ThemeChoice = 'light';
     export let vimMode: 'off' | 'on' = 'off';
     export let indentation: '2-spaces' | '4-spaces' | 'tab' = '4-spaces';
     export let readOnly: boolean = false;
@@ -247,6 +248,27 @@
                     { token: 'string', foreground: 'ce9178' },
                 ],
                 colors: {
+                    'editor.background': '#1a1b1e',
+                    'editor.foreground': '#f0f0f0',
+                    'editorGutter.background': '#1a1b1e',
+                    'editorLineNumber.foreground': '#858585',
+                    'editorLineNumber.activeForeground': '#c5c5c5',
+                    'editorCursor.foreground': '#42c882',
+                    'editor.selectionBackground': '#ffffff20',
+                    'editor.lineHighlightBackground': '#ffffff10',
+                }
+            });
+
+            monaco.editor.defineTheme('custom-warm', {
+                base: 'vs-dark',
+                inherit: true,
+                rules: [
+                    { token: 'comment', foreground: 'b2ff66' },
+                    { token: 'keyword', foreground: 'd48f43' },
+                    { token: 'number', foreground: '8aac55' },
+                    { token: 'string', foreground: 'ce9178' },
+                ],
+                colors: {
                     'editor.background': '#3a302e',
                     'editor.foreground': '#f0f0f0',
                     'editorGutter.background': '#3a302e',
@@ -279,7 +301,7 @@
                 }
             });
 
-            const themeId = theme === 'light' ? 'custom-light' : 'custom-dark';
+            const themeId = `custom-${theme}`;
 
             const initialIndent = indentationOptions(indentation);
             editor = monaco.editor.create(editorElement, {
@@ -485,7 +507,7 @@
     }
 
     $: if (monacoRef) {
-        const themeId = theme === 'light' ? 'custom-light' : 'custom-dark';
+        const themeId = `custom-${theme}`;
         monacoRef.editor.setTheme(themeId);
     }
 </script>
