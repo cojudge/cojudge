@@ -19,7 +19,7 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --color-bg: #443835;
+  --color-bg: #1e1f22;
   --color-second-bg: rgba(0,0,0,0.25);
   --color-third-bg: rgba(0,0,0,0.1);
   --color-surface: rgba(255, 255, 255, 0.05);
@@ -53,6 +53,11 @@
   --hl-string: #a5d6ff;
   --hl-builtin: #d2a8ff;
   --color-code-bg: #161b22;
+}
+
+/* Warm: the original brown dark palette, layered on top of dark. */
+:root[data-theme='dark'][data-palette='warm'] {
+  --color-bg: #443835;
 }
 
 :root,

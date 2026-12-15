@@ -12,6 +12,9 @@
 					var theme = parsed && parsed.theme;
 					if (theme === 'light' || theme === 'dark') {
 						document.documentElement.dataset.theme = theme;
+					} else if (theme === 'warm') {
+						document.documentElement.dataset.theme = 'dark';
+						document.documentElement.dataset.palette = 'warm';
 					}
 				} catch (err) {
 					console.warn(err);

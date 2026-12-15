@@ -137,7 +137,7 @@ export function requireUserSettingsObject(data: ProgressData): Record<string, un
 	) {
 		throw new Error('user-settings.editorFontSize must contain a number.');
 	}
-	if ('theme' in value && value.theme !== 'dark' && value.theme !== 'light') {
+	if ('theme' in value && value.theme !== 'dark' && value.theme !== 'warm' && value.theme !== 'light') {
 		throw new Error('user-settings.theme is invalid.');
 	}
 	if ('vimMode' in value && value.vimMode !== 'off' && value.vimMode !== 'on') {

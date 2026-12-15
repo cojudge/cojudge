@@ -7,7 +7,7 @@
 	import WhiteboardIcon from '$lib/components/WhiteboardIcon.svelte';
 	import WhiteboardArrowheadIcon from '$lib/components/WhiteboardArrowheadIcon.svelte';
 	import { showConfirm } from '$lib/dialogs';
-	import userSettingsStorage from '$lib/stores/userSettingsStorage';
+	import userSettingsStorage, { isDarkTheme } from '$lib/stores/userSettingsStorage';
 	import { onMount, tick } from 'svelte';
 	import { isConnector, connectorEndpoints, connectorVertices, connectorRoute, connectorMidpoint, snapConnection, resolveConnections, sanitizeConnection, type Connection } from '$lib/whiteboardConnections';
 	import { fromExcalidraw, isExcalidrawFile, toExcalidraw } from '$lib/whiteboardExcalidraw';
@@ -244,7 +244,8 @@
 	$: elements = resolveConnections(elements);
 	$: selectedElement = elements.find((element) => selectedIds.includes(element.id));
 	$: selectionBounds = getUnionBounds(elements.filter((element) => selectedIds.includes(element.id)));
-	$: isDark = $userSettingsStorage.theme === 'dark';
+	$: isDark = isDarkTheme($userSettingsStorage.theme);
+	$: boardBg = $userSettingsStorage.theme === 'warm' ? '#443835' : isDark ? '#1e1f22' : '#ffffff';
 	$: if (showShare) {
 		elements;
 		shareLink = createShareLink();
@@ -2102,7 +2103,7 @@
 			view: { panX, panY, zoom },
 			preferences: { grid: showGrid }
 		};
-		const excalidraw = toExcalidraw(data, { backgroundColor: isDark ? '#443835' : '#ffffff' });
+		const excalidraw = toExcalidraw(data, { backgroundColor: boardBg });
 		void downloadBlob(
 			new Blob([JSON.stringify(excalidraw, null, 2)], { type: 'application/json' }),
 			`whiteboard-${new Date().toISOString().slice(0, 10)}.excalidraw`
@@ -2152,7 +2153,7 @@
 		const width = Math.max(1, Math.ceil(bounds.width + padding * 2));
 		const height = Math.max(1, Math.ceil(bounds.height + padding * 2));
 		const content = elementsGroup?.outerHTML ?? '<g></g>';
-		const background = isDark ? '#443835' : '#ffffff';
+		const background = boardBg;
 		const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" style="--canvas: ${background}"><rect width="100%" height="100%" fill="${background}"/><g transform="translate(${-bounds.x + padding} ${-bounds.y + padding})">${content}</g></svg>`;
 		const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
 		const image = new Image();
@@ -2236,7 +2237,7 @@
 	function toggleTheme(): void {
 		userSettingsStorage.update((settings) => ({
 			...settings,
-			theme: settings.theme === 'dark' ? 'light' : 'dark'
+			theme: isDarkTheme(settings.theme) ? 'light' : 'dark'
 		}));
 	}
 </script>
