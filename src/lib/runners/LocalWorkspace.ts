@@ -105,11 +105,16 @@ export class LocalWorkspace {
                 resolve({
                     exitCode: timedOut ? LINUX_TIMEOUT_CODE : (code ?? 1),
                     stdout: Buffer.concat(out).toString('utf8'),
-                    stderr: Buffer.concat(err).toString('utf8'),
+                    stderr: this.relativize(Buffer.concat(err).toString('utf8')),
                     elapsedMs: Date.now() - started
                 });
             });
         });
+    }
+
+    /** Show workspace paths as relative (`main.py`, not `/tmp/cojudge-run-x/main.py`) in errors. */
+    private relativize(text: string): string {
+        return text.split(this.dir + path.sep).join('');
     }
 
     async dispose(): Promise<void> {

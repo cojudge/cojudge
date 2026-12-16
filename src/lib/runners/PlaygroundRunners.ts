@@ -223,6 +223,13 @@ export class PlaygroundPythonRunner extends PlaygroundRunner {
     protected readonly image = pythonImage;
 
     async compile(): Promise<void> {
+        const local = await LocalWorkspace.forLanguage('python');
+        if (local) {
+            this.local = local;
+            this.localRun = { tool: 'python', args: ['-B', 'main.py'] };
+            await local.writeFiles({ 'main.py': this.code });
+            return;
+        }
         this.container = await ContainerPool.acquire(pythonImage);
         if (!this.container) {
             await ensureImageAvailable(docker, pythonImage);

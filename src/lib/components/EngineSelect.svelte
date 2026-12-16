@@ -5,6 +5,7 @@
      * Docker by enabling/disabling that plugin; otherwise it shows `fallback`.
      * Other panels listen for `cojudge:engine-changed` to refresh their status.
      */
+    import { onMount } from 'svelte';
     import { showAlert } from '$lib/dialogs';
 
     export let language: string;
@@ -28,6 +29,13 @@
     }
 
     $: refresh(language);
+
+    // Stay in sync when the engine is switched elsewhere (e.g. "Use local runtime").
+    onMount(() => {
+        const onChanged = () => refresh(language);
+        window.addEventListener('cojudge:engine-changed', onChanged);
+        return () => window.removeEventListener('cojudge:engine-changed', onChanged);
+    });
 
     async function choose(engine: string) {
         if (!runtime || busy) return;

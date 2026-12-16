@@ -7,6 +7,7 @@
     import Tooltip from "./Tooltip.svelte";
     import SaveStatus from "./SaveStatus.svelte";
     import DockerSettingsModal from "./DockerSettingsModal.svelte";
+    import LocalRuntimeLink from "./LocalRuntimeLink.svelte";
     import { isDesktopRuntime } from "$lib/firebaseSettings";
     import { writeProgressStorageItem } from "$lib/progressBackup";
 
@@ -260,6 +261,9 @@
     // Docker image status for the selected language
     let imageStatus: "unknown" | "present" | "absent" = "unknown";
     let isDockerRunning = true;
+    /** Running on a local runtime plugin: the debugger still needs Docker. */
+    let localEngine = false;
+    let installedRuntime: { id: string; enabled: boolean } | null = null;
     let isCheckingDocker = false;
     let showDockerSettings = false;
     let isDesktopMode = browser && isDesktopRuntime();
@@ -353,6 +357,8 @@
             if (!res.ok) throw new Error("status request failed");
             const body = await res.json();
             isDockerRunning = body.docker !== false;
+            localEngine = body.local === true;
+            installedRuntime = body.runtime ?? null;
             imageStatus = body.present ? "present" : "absent";
             imageName = body.image || "";
 
@@ -1103,6 +1109,7 @@
                             style="margin-left: 0.5rem;">Configure</button
                         >
                     {/if}
+                    <LocalRuntimeLink {language} runtime={installedRuntime} />
                 </div>
             {:else}
                 <Tooltip
@@ -1221,11 +1228,14 @@
                 </span>
                 <div style="display:flex;align-items:center;gap:8px;margin-right:20px;">
                     {#if isDebugSupported(language)}
-                        <Tooltip text={debugBreakpoints.length === 0 ? "No breakpoint selected" : "Run in Debug mode"}>
+                        {#if localEngine && debugBreakpoints.length > 0}
+                            <span class="debug-local-note">Debugging needs Docker for now</span>
+                        {/if}
+                        <Tooltip text={localEngine ? "Debugging runs on Docker only for now: switch the engine to Docker to debug" : debugBreakpoints.length === 0 ? "No breakpoint selected" : "Run in Debug mode"}>
                             <button
                                 class="btn btn-debug"
                                 on:click={handleDebugRun}
-                                disabled={isLoading || !!debugJobId || debugBreakpoints.length === 0}
+                                disabled={localEngine || isLoading || !!debugJobId || debugBreakpoints.length === 0}
                                 aria-label="Debug"
                             >
                                 Debug
@@ -1717,5 +1727,10 @@
     }
     .repl-input:disabled {
         opacity: 0.5;
+    }
+    .debug-local-note {
+        font-size: 0.8rem;
+        color: var(--color-text-secondary);
+        white-space: nowrap;
     }
 </style>

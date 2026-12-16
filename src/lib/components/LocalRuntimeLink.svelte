@@ -1,0 +1,48 @@
+<script lang="ts">
+    /**
+     * Shown next to "Docker engine not detected": points to the language's
+     * runtime plugin (Explore, highlighted) or, when it is installed but set
+     * to Docker, switches to it (same as choosing Local in the engine dropdown).
+     */
+    import { LOCAL_RUNTIME_PLUGINS, exploreRuntimeUrl } from '$lib/localRuntimes';
+    import { showAlert } from '$lib/dialogs';
+
+    export let language: string;
+    /** `runtime` from /api/image/status, when a runtime plugin is installed. */
+    export let runtime: { id: string; enabled: boolean } | null = null;
+
+    $: pluginId = LOCAL_RUNTIME_PLUGINS[language];
+
+    async function useLocal() {
+        if (!runtime) return;
+        try {
+            const res = await fetch('/api/plugins', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'enable', id: runtime.id })
+            });
+            if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+            window.dispatchEvent(new CustomEvent('cojudge:engine-changed', { detail: { language } }));
+        } catch (e: any) {
+            void showAlert(`Could not switch to the local runtime: ${e?.message ?? e}`, { title: 'Engine not changed' });
+        }
+    }
+</script>
+
+{#if runtime && !runtime.enabled}
+    <button class="link-btn" on:click={useLocal} style="margin-left: 0.5rem;" title="Run {language} with the installed local runtime instead of Docker">Use local runtime</button>
+{:else if !runtime && pluginId}
+    <a class="link-btn" href={exploreRuntimeUrl(pluginId)} style="margin-left: 0.5rem;" title="Optionally install a local runtime to run {language} without Docker">Run without Docker</a>
+{/if}
+
+<style>
+    /* Same look as the panels' .link-btn (their styles are component-scoped). */
+    .link-btn {
+        background: none;
+        border: none;
+        color: var(--color-text-secondary);
+        text-decoration: underline;
+        cursor: pointer;
+        padding: 0;
+    }
+</style>
