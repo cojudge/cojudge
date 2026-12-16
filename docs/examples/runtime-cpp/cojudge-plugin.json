@@ -4,6 +4,7 @@
   "version": "0.17.1",
   "description": "Compile and run C++ without Docker, using Zig as a self-contained Clang toolchain. Checking answers also needs the grader (runtime-java), installed alongside. Requires Cojudge 0.13.0 or newer.",
   "homepage": "https://ziglang.org",
+  "minCojudge": "0.13.0",
   "kind": "runtime",
   "language": "cpp",
   "requires": [

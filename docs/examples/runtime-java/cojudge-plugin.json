@@ -4,6 +4,7 @@
   "version": "25.0.5",
   "description": "Eclipse Temurin JDK 25: run and judge Java without Docker. Requires Cojudge 0.13.0 or newer (older versions install it but keep using Docker).",
   "homepage": "https://adoptium.net",
+  "minCojudge": "0.13.0",
   "kind": "runtime",
   "language": "java",
   "downloads": {

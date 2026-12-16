@@ -4,6 +4,7 @@
   "version": "3.11.18",
   "description": "Run Python without Docker, using a portable CPython 3.11 build (python-build-standalone). Checking answers also needs the grader (runtime-java), installed alongside. Requires Cojudge 0.13.0 or newer.",
   "homepage": "https://github.com/astral-sh/python-build-standalone",
+  "minCojudge": "0.13.0",
   "kind": "runtime",
   "language": "python",
   "requires": [
