@@ -9,6 +9,7 @@
     import SaveStatus from "./SaveStatus.svelte";
     import GameModeTimer from "./GameModeTimer.svelte";
     import DockerSettingsModal from "./DockerSettingsModal.svelte";
+    import HoverCopy from "./HoverCopy.svelte";
     import LocalRuntimeLink from "./LocalRuntimeLink.svelte";
     import { showAlert } from "$lib/dialogs";
     import userStore from "$lib/stores/userStore";
@@ -1498,16 +1499,18 @@
                         {#each Object.entries(activeTestCase) as [key, value]}
                             {#if problem.params.find((x: any) => x.name === key)}
                                 <label for={key}>{key} =</label>
-                                <textarea
-                                    id={key}
-                                    rows={isStdio ? 6 : 1}
-                                    {...{ autocorrect: "off" }}
-                                    autocapitalize="off"
-                                    autocomplete="off"
-                                    spellcheck="false"
-                                    on:input={(e) => updateCaseValue(key, e)}
-                                    >{stringifyForTextarea(value)}</textarea
-                                >
+                                <HoverCopy text={stringifyForTextarea(value)} label="Copy {key}">
+                                    <textarea
+                                        id={key}
+                                        rows={isStdio ? 6 : 1}
+                                        {...{ autocorrect: "off" }}
+                                        autocapitalize="off"
+                                        autocomplete="off"
+                                        spellcheck="false"
+                                        on:input={(e) => updateCaseValue(key, e)}
+                                        >{stringifyForTextarea(value)}</textarea
+                                    >
+                                </HoverCopy>
                                 {#if problem.params.find((x: any) => x.name === key)?.visualizeType}
                                     <div class="viz-wrap">
                                         <Visualization
@@ -1558,10 +1561,11 @@
                             {#each Object.entries(activeTestCase) as [key, value]}
                                 {#if problem.params.find((x: any) => x.name === key)}
                                     <label for={key}>{key} =</label>
-                                    <pre
-                                        class="result-output">{stringifyForDisplay(
+                                    <HoverCopy text={stringifyForDisplay( value, )}>
+                                        <pre class="result-output">{stringifyForDisplay(
                                             value,
                                         )}</pre>
+                                    </HoverCopy>
                                     {#if problem.params.find((x: any) => x.name === key)?.visualizeType}
                                         <div class="viz-wrap">
                                             <Visualization
@@ -1583,17 +1587,20 @@
                         <span class="result-title">Your Answer</span>
                         {#if activeTestCase.error}
                             <span class="result-status error">Error</span>
-                            <pre
-                                class="result-output error">{activeTestCase.error}</pre>
+                            <HoverCopy text={activeTestCase.error}>
+                                <pre class="result-output error">{activeTestCase.error}</pre>
+                            </HoverCopy>
                         {:else}
                             <span class="result-status"></span>
-                            <pre
-                                class="result-output">{activeTestCase.output}</pre>
+                            <HoverCopy text={activeTestCase.output}>
+                                <pre class="result-output">{activeTestCase.output}</pre>
+                            </HoverCopy>
                         {/if}
                         {#if activeTestCase.correctAnswer}
                             <span class="result-title">Correct Answer</span>
-                            <pre
-                                class="result-output">{activeTestCase.correctAnswer}</pre>
+                            <HoverCopy text={activeTestCase.correctAnswer}>
+                                <pre class="result-output">{activeTestCase.correctAnswer}</pre>
+                            </HoverCopy>
                         {/if}
                     </div>
                 {/if}
@@ -1625,8 +1632,10 @@
                 {#if activeTestCase}
                     <div class="result-item">
                         <span class="result-title">Console</span>
-                        <pre class="result-output">{activeTestCase.logs ||
+                        <HoverCopy text={activeTestCase.logs || ""}>
+                            <pre class="result-output">{activeTestCase.logs ||
                                 ""}</pre>
+                        </HoverCopy>
                     </div>
                 {/if}
             </div>
@@ -1646,8 +1655,8 @@
                                 {#if submissionFailure.testCase[p.name] !== undefined}
                                     <div class="kv-row">
                                         <div>{p.name}:</div>
-                                        <pre
-                                            class="result-output">{isStdio
+                                        <HoverCopy text={isStdio ? stringifyForDisplay(submissionFailure.testCase[p.name]) : (JSON.stringify(submissionFailure.testCase[p.name]) ?? "")}>
+                                            <pre class="result-output">{isStdio
                                                 ? stringifyForDisplay(submissionFailure.testCase[p.name])
                                                 : truncateForDisplay(
                                                       JSON.stringify(
@@ -1656,6 +1665,7 @@
                                                           ],
                                                       ) ?? "",
                                                   )}</pre>
+                                        </HoverCopy>
                                     </div>
                                 {/if}
                             {/each}
@@ -1681,18 +1691,21 @@
                                 {#if getCrashHint(submissionFailure.error)}
                                     <pre class="result-output hint">{getCrashHint(submissionFailure.error)}</pre>
                                 {/if}
-                                <pre
-                                    class="result-output error">{submissionFailure.error}</pre>
+                                <HoverCopy text={submissionFailure.error}>
+                                    <pre class="result-output error">{submissionFailure.error}</pre>
+                                </HoverCopy>
                             {:else}
                                 <span class="result-status"></span>
-                                <pre
-                                    class="result-output">{submissionFailure.yourAnswer}</pre>
+                                <HoverCopy text={submissionFailure.yourAnswer}>
+                                    <pre class="result-output">{submissionFailure.yourAnswer}</pre>
+                                </HoverCopy>
                             {/if}
                         </div>
                         <div class="result-item">
                             <span class="result-title">Correct Answer</span>
-                            <pre
-                                class="result-output">{submissionFailure.expectedAnswer}</pre>
+                            <HoverCopy text={submissionFailure.expectedAnswer}>
+                                <pre class="result-output">{submissionFailure.expectedAnswer}</pre>
+                            </HoverCopy>
                         </div>
                     {/if}
                 </div>
@@ -1789,7 +1802,9 @@
                 {#if debugState.error}
                     <div class="result-item">
                         <span class="result-status error">Error</span>
-                        <pre class="result-output error">{debugState.error}</pre>
+                        <HoverCopy text={debugState.error}>
+                            <pre class="result-output error">{debugState.error}</pre>
+                        </HoverCopy>
                     </div>
                 {/if}
             </div>

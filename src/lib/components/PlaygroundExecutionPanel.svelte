@@ -7,6 +7,7 @@
     import Tooltip from "./Tooltip.svelte";
     import SaveStatus from "./SaveStatus.svelte";
     import DockerSettingsModal from "./DockerSettingsModal.svelte";
+    import HoverCopy from "./HoverCopy.svelte";
     import LocalRuntimeLink from "./LocalRuntimeLink.svelte";
     import { isDesktopRuntime } from "$lib/firebaseSettings";
     import { writeProgressStorageItem } from "$lib/progressBackup";
@@ -788,15 +789,17 @@
     >
         {#if activeTab === "input"}
             <div class="input-view">
-                <textarea
-                    class="stdin-input"
-                    rows="7"
-                    placeholder="Type program input here"
-                    aria-label="Program standard input"
-                    value={stdin}
-                    on:input={handleStdinInput}
-                    spellcheck="false"
-                ></textarea>
+                <HoverCopy text={stdin} label="Copy input">
+                    <textarea
+                        class="stdin-input"
+                        rows="7"
+                        placeholder="Type program input here"
+                        aria-label="Program standard input"
+                        value={stdin}
+                        on:input={handleStdinInput}
+                        spellcheck="false"
+                    ></textarea>
+                </HoverCopy>
             </div>
         {:else if debugState && activeTab === "console"}
             <div class="debug-view repl-view">
@@ -982,7 +985,9 @@
                 {#if debugState.error}
                     <div class="result-item">
                         <span class="result-status error">Error</span>
-                        <pre class="result-output error">{debugState.error}</pre>
+                        <HoverCopy text={debugState.error}>
+                            <pre class="result-output error">{debugState.error}</pre>
+                        </HoverCopy>
                     </div>
                 {/if}
             </div>
@@ -991,18 +996,24 @@
                 {#if error}
                     <div class="result-item">
                         <span class="result-status error">Error</span>
-                        <pre class="result-output error">{error}</pre>
+                        <HoverCopy text={error}>
+                            <pre class="result-output error">{error}</pre>
+                        </HoverCopy>
                     </div>
                 {/if}
                 {#if output}
                     <div class="result-item">
-                        <pre class="result-output">{output}</pre>
+                        <HoverCopy text={output}>
+                            <pre class="result-output">{output}</pre>
+                        </HoverCopy>
                     </div>
                 {/if}
                 {#if logs}
                     <div class="result-item">
                         <span class="result-title">Console</span>
-                        <pre class="result-output">{logs}</pre>
+                        <HoverCopy text={logs}>
+                            <pre class="result-output">{logs}</pre>
+                        </HoverCopy>
                     </div>
                 {/if}
                 {#if !error && !output && !logs && !isLoading}
