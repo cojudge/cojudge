@@ -8,12 +8,14 @@ import tar from 'tar-stream';
 import { resolveProblemFile } from "$lib/server/contentPaths";
 import { ProgramRunner, RunnerCrashError } from "./ProgramRunner";
 import ContainerPool from "./ContainerPool";
+import { LocalWorkspace } from "./LocalWorkspace";
 import { cojudgeContainerLabels } from "$lib/server/containerSession";
 
 const docker = new Dockerode();
 
 export class PythonRunner extends ProgramRunner {
     private container: Dockerode.Container | null = null;
+    private local: LocalWorkspace | null = null;
     private prepared = false;
 
     constructor(problemId: string, testCases: any[], code: string) {
@@ -30,6 +32,28 @@ export class PythonRunner extends ProgramRunner {
                 ? generatePythonInteractiveRunner(problemData.functionName, this.testCases, interactive)
                 : generatePythonRunner(problemData.functionName, problemData.params, this.testCases, problemData.checkGraphClone);
 
+            const files: Record<string, string> = {
+                'ListNode.py': pythonListNodeClass,
+                'TreeNode.py': pythonTreeNodeClass,
+                'GraphNode.py': pythonGraphNodeClass
+            };
+            if (problemData.classProblem) {
+                const className = problemData.classProblem.userClassName || 'MedianFinder';
+                const operations = extractOperations(this.testCases, className);
+                files[`${className}.py`] = this.code;
+                files['Solution.py'] = generatePythonClassSolution(className, problemData.params, problemData.outputType, operations);
+            } else {
+                files['Solution.py'] = this.code;
+            }
+            files['main.py'] = runnerCode;
+
+            this.local = await LocalWorkspace.forLanguage('python');
+            if (this.local) {
+                await this.local.writeFiles(files);
+                this.prepared = true;
+                return;
+            }
+
             this.container = await ContainerPool.acquire(pythonImage);
             if (!this.container) {
                 await ensureImageAvailable(docker, pythonImage);
@@ -44,25 +68,17 @@ export class PythonRunner extends ProgramRunner {
             }
 
             const pack = tar.pack();
-            pack.entry({ name: 'ListNode.py' }, Buffer.from(pythonListNodeClass));
-            pack.entry({ name: 'TreeNode.py' }, Buffer.from(pythonTreeNodeClass));
-            pack.entry({ name: 'GraphNode.py' }, Buffer.from(pythonGraphNodeClass));
-            if (problemData.classProblem) {
-                const className = problemData.classProblem.userClassName || 'MedianFinder';
-                const operations = extractOperations(this.testCases, className);
-                const wrapperCode = generatePythonClassSolution(className, problemData.params, problemData.outputType, operations);
-                pack.entry({ name: `${className}.py` }, Buffer.from(this.code));
-                pack.entry({ name: 'Solution.py' }, Buffer.from(wrapperCode));
-            } else {
-                pack.entry({ name: 'Solution.py' }, Buffer.from(this.code));
-            }
-            pack.entry({ name: 'main.py' }, Buffer.from(runnerCode));
+            for (const [name, content] of Object.entries(files)) pack.entry({ name }, Buffer.from(content));
             pack.finalize();
             await this.container.putArchive(pack as any, { path: '/app' });
 
             await ProgramRunner.ensureTimeInstalled(this.container);
             this.prepared = true;
         } catch (e) {
+            if (this.local) {
+                await this.local.dispose();
+                this.local = null;
+            }
             if (this.container) {
                 await ContainerPool.markForCleanup(this.container);
                 this.container = null;
@@ -72,6 +88,7 @@ export class PythonRunner extends ProgramRunner {
     }
 
     async run(): Promise<string[]> {
+        if (this.prepared && this.local) return this.runLocal(this.local);
         if (!this.prepared || !this.container) throw new Error('PythonRunner: not prepared. Call compile() first.');
         try {
             const exec = await this.container.exec({
@@ -108,6 +125,24 @@ export class PythonRunner extends ProgramRunner {
                 await ContainerPool.release(pythonImage, this.container);
                 this.container = null;
             }
+            this.prepared = false;
+        }
+    }
+
+    private async runLocal(ws: LocalWorkspace): Promise<string[]> {
+        try {
+            const r = await ws.exec('python', ['-B', '-u', 'main.py'], Number(EXECUTION_TIMEOUT_SECONDS));
+            this.lastRunMetrics = { executionTimeMs: r.elapsedMs, memoryKB: 0 };
+            if (r.exitCode === LINUX_TIMEOUT_CODE) throw new Error(TIMEOUT_MESSAGE);
+            if (r.exitCode !== 0) throw new RunnerCrashError(r.stderr || r.stdout, r.stdout);
+            const stdout = this.parseInternalTiming(r.stdout);
+            return stdout.split('---\n').filter((res) => res.trim() !== '');
+        } catch (error: any) {
+            if (error && typeof error.partialStdout === 'string') throw error;
+            throw new Error(`${error}`);
+        } finally {
+            await ws.dispose();
+            this.local = null;
             this.prepared = false;
         }
     }

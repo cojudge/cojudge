@@ -1,0 +1,48 @@
+{
+  "id": "runtime-python",
+  "name": "Python runtime (CPython 3.11)",
+  "version": "3.11.18",
+  "description": "Run Python without Docker, using a portable CPython 3.11 build (python-build-standalone). Checking answers also needs the grader (runtime-java), installed alongside. Requires Cojudge 0.13.0 or newer.",
+  "homepage": "https://github.com/astral-sh/python-build-standalone",
+  "kind": "runtime",
+  "language": "python",
+  "requires": [
+    {
+      "id": "runtime-java",
+      "source": "cojudge/runtime-java",
+      "for": "grading answers"
+    }
+  ],
+  "downloads": {
+    "darwin-arm64": {
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.11.18%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz",
+      "sha256": "4532afc17efb9c01267f8ff8e691b5cbd7479e5dfa77c8987043c8d6124af2c8",
+      "bin": "python/bin"
+    },
+    "darwin-x64": {
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.11.18%2B20261215-x86_64-apple-darwin-install_only_stripped.tar.gz",
+      "sha256": "56b1ed9e7e9a6b70e827026058a0fdba5bbaab843df22d0da376a05a99feea15",
+      "bin": "python/bin"
+    },
+    "linux-arm64": {
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.11.18%2B20261215-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "sha256": "d7724ebe89a9e37ebd1e973f618c691dc434dd588994b41847215689a2e3bba0",
+      "bin": "python/bin"
+    },
+    "linux-x64": {
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.11.18%2B20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "sha256": "5f30d27b1b62ad31d6a229d8da25a8d331fecde5ee64f8aef0ed53be0dadd0a3",
+      "bin": "python/bin"
+    },
+    "win32-arm64": {
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.11.18%2B20261215-aarch64-pc-windows-msvc-install_only_stripped.tar.gz",
+      "sha256": "f4ae5677af32e6f636cfd6d28ec94a1a813c31b2d0761c0c717547a5efd7ad0e",
+      "bin": "python"
+    },
+    "win32-x64": {
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.11.18%2B20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+      "sha256": "6d08094757f2f7a0dc7bd6f64bdbd4cab2210c4ba203344cd496b1d506c0379e",
+      "bin": "python"
+    }
+  }
+}

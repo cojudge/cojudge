@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, onDestroy, tick } from 'svelte';
+	import { page } from '$app/state';
 	import { invalidateAll } from '$app/navigation';
 	import { showConfirm } from '$lib/dialogs';
 
@@ -18,6 +19,7 @@
 		source: string;
 		version: string;
 		problems?: number;
+		kind?: "problems" | "runtime";
 	};
 	/** Background install job from GET /api/plugins (`install` field). */
 	type InstallJob = {
@@ -43,7 +45,8 @@
 		plugin?: { id: string; name: string; version: string };
 	};
 
-	let tab = $state<'installed' | 'explore'>('installed');
+	// From the URL on the first render (also server-side), so a link to Explore never flashes the Installed tab.
+	let tab = $state<'installed' | 'explore'>(page.url.searchParams.get('tab') === 'explore' ? 'explore' : 'installed');
 	let installed = $state<Installed[]>([]);
 	let catalog = $state<CatalogEntry[]>([]);
 	let catalogError = $state('');
@@ -297,9 +300,34 @@
 		if (!catalogLoaded) void load(true);
 	}
 
+	/** `?highlight=<id>`: scroll to that card and flash it once (links from the editor). */
+	let highlightId = $state('');
+	let flashId = $state('');
+
+	async function flashCard(id: string) {
+		await tick();
+		const el = document.querySelector(`[data-plugin-id="${CSS.escape(id)}"]`);
+		if (!el) return;
+		el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+		flashId = id;
+		setTimeout(() => {
+			if (flashId === id) flashId = '';
+		}, 1600);
+	}
+
+	$effect(() => {
+		if (highlightId && catalogLoaded && tab === 'explore') {
+			const id = highlightId;
+			highlightId = '';
+			void flashCard(id);
+		}
+	});
+
 	onMount(() => {
 		void load();
-		if (new URLSearchParams(location.search).get('tab') === 'explore') openExplore();
+		const params = new URLSearchParams(location.search);
+		highlightId = params.get('highlight') ?? '';
+		if (tab === 'explore') openExplore();
 	});
 </script>
 
@@ -342,7 +370,7 @@
 		<a class="back" href="/">← Problems</a>
 		<h1>Plugins</h1>
 		<p class="sub">
-			Problem packs add problems and courses. Installed packs work offline.
+			Problem packs add problems and courses; runtimes run Java, C++ and Python without Docker. Installed plugins work offline.
 			{#if pluginsDir}<span class="dir">Folder: <code>{pluginsDir}</code></span>{/if}
 		</p>
 	</header>
@@ -431,12 +459,12 @@
 		<ul class="cards">
 			{#each catalog as e (e.id)}
 				{@const mine = installedById.get(e.id)}
-				<li class="card">
+				<li class="card" class:flash={flashId === e.id} data-plugin-id={e.id}>
 					<div class="meta">
 						<h2>{e.name} {#if e.version}<span class="ver">v{e.version}</span>{/if}</h2>
 						<p>{e.description}</p>
 						<p class="src">
-							<code>{e.id}</code> · {e.source}{#if e.problems} · {e.problems} problems{/if}
+							<code>{e.id}</code> · {e.source}{#if e.problems} · {e.problems} problems{/if}{#if e.kind === 'runtime'} · runtime (runs without Docker){/if}
 						</p>
 						{#if runningJob && !mine && isInstallingSource(e.source)}
 							{@render cardProgress(runningJob)}
@@ -712,5 +740,18 @@
 		border: 1px solid var(--color-border);
 		border-radius: var(--border-radius-sm);
 		padding: 0.4rem 0.6rem;
+	}
+	.card.flash {
+		animation: card-flash 1.6s ease-out;
+	}
+	@keyframes card-flash {
+		0%,
+		40% {
+			border-color: var(--color-primary, #e8873a);
+			box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary, #e8873a) 35%, transparent);
+		}
+		100% {
+			box-shadow: 0 0 0 0 transparent;
+		}
 	}
 </style>

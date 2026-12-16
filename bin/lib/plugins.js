@@ -102,7 +102,7 @@ export function validateManifest(m) {
 // `bin` is the archive-relative directory holding the executables.
 // ---------------------------------------------------------------------------
 
-export const RUNTIME_LANGUAGES = ["java", "cpp"];
+export const RUNTIME_LANGUAGES = ["java", "cpp", "python"];
 const MAX_RUNTIME_ARCHIVE = 1024 * 1024 * 1024;
 export const RUNTIME_DIR = "runtime";
 
@@ -577,7 +577,12 @@ async function stagePlugin(srcRoot, destRoot, { signal, onProgress } = {}) {
  */
 export async function install(src, { log = () => {}, signal, onProgress } = {}) {
   const parsed = parseSource(src);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cojudge-plugin-"));
+  // Stage next to the destination (same filesystem): the final swap is then
+  // a rename, not a copy of a several-hundred-MB runtime, and symlinks in
+  // toolchains (python/bin/python3 -> python3.11) stay relative. Dot-names
+  // are never valid plugin ids, so listInstalled() ignores this folder.
+  fs.mkdirSync(getPluginsDir(), { recursive: true });
+  const tmp = fs.mkdtempSync(path.join(getPluginsDir(), ".staging-"));
   try {
     throwIfAborted(signal);
     let srcRoot;
@@ -623,7 +628,9 @@ export async function install(src, { log = () => {}, signal, onProgress } = {}) 
     try {
       fs.renameSync(staged, dest);
     } catch {
-      fs.cpSync(staged, dest, { recursive: true }); // cross-device tmp
+      // Keep symlinks as-is: by default cpSync rewrites relative links to
+      // absolute paths into the staging dir, which is deleted below.
+      fs.cpSync(staged, dest, { recursive: true, verbatimSymlinks: true });
     }
     writeState(manifest.id, {
       source: canonicalSource(parsed),
@@ -675,6 +682,15 @@ async function installRequirements(manifest, { log, signal, onProgress }) {
 export function runtimeEnv(language, pluginDir, binDir) {
   const env = { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH || ""}` };
   if (language === "java") env.JAVA_HOME = path.dirname(binDir);
+  if (language === "python") {
+    // UTF-8 pipes on every OS (Windows defaults to the ANSI code page) and
+    // no __pycache__ litter in workspaces.
+    env.PYTHONIOENCODING = "utf-8";
+    env.PYTHONUTF8 = "1";
+    env.PYTHONDONTWRITEBYTECODE = "1";
+    delete env.PYTHONHOME;
+    delete env.PYTHONPATH;
+  }
   if (language === "cpp") {
     // Zig builds libc++ once into this cache; keep it inside the plugin so
     // uninstalling removes it and runs share it.

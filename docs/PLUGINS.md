@@ -82,7 +82,7 @@ A runtime plugin ships no problems. It pins a toolchain build per platform,
 which is downloaded, sha256-verified and unpacked into
 `~/cojudge/plugins/<id>/runtime/` at install time. While it is enabled, that
 language compiles and runs as local processes instead of in Docker (problems,
-stdio problems, checkers and the Playground; not the debugger). Disable it to go back to Docker. Supported: `java`, `cpp`.
+stdio problems, checkers and the Playground; not the debugger). Disable it to go back to Docker. Supported: `java`, `cpp`, `python`.
 
 ```json
 {
@@ -115,9 +115,17 @@ stdio problems, checkers and the Playground; not the debugger). Disable it to go
   Cojudge adds a `<bits/stdc++.h>` shim to the include path, and install
   runs a one-time warm-up compile (Zig builds libc++, ~30s) into
   `<plugin>/cache`.
-- Archives may be `.tar.gz`, `.tar.xz` or `.zip`.
+- Python uses a portable CPython 3.11 build (python-build-standalone),
+  the same minor version as the Docker image.
+- Archives may be `.tar.gz`, `.tar.xz` or `.zip`; they are unpacked inside
+  the plugins folder so toolchain symlinks stay intact.
+- The debugger still needs Docker; in local mode the Debug button is
+  disabled with a note.
+- When Docker is not detected, the editor links to the language's runtime
+  in Explore ("Run without Docker", highlighted) or, if it is installed but
+  switched off, offers "Use local runtime".
 - Try it from a checkout: `cojudge plugin install ./docs/examples/runtime-java`
-  (or `./docs/examples/runtime-cpp`)
+  (or `./docs/examples/runtime-cpp`, `./docs/examples/runtime-python`)
   (Eclipse Temurin JDK 25, ~130 MB download).
 - Switch per language with the engine dropdown next to the editor's
   language picker (Local JDK / Docker); it enables/disables the plugin.
