@@ -2230,10 +2230,7 @@
                     </span>
                 {/if}
                 {#if isDebugSupported(language) && !isStdio}
-                    {#if localEngine && debugBreakpoints.length > 0}
-                        <span class="debug-local-note">Debugging needs Docker for now</span>
-                    {/if}
-                    <Tooltip text={localEngine ? "Debugging runs on Docker only for now: switch the engine to Docker to debug" : debugBreakpoints.length === 0 ? "No breakpoint selected" : "Run in Debug mode"}>
+                    <Tooltip text={localEngine ? "Debugging needs Docker for now" : debugBreakpoints.length === 0 ? "No breakpoint selected" : "Run in Debug mode"}>
                         <button
                             class="btn btn-debug"
                             on:click={handleDebugRun}
@@ -2881,10 +2878,5 @@
     }
     .repl-input:disabled {
         opacity: 0.5;
-    }
-    .debug-local-note {
-        font-size: 0.8rem;
-        color: var(--color-text-secondary);
-        white-space: nowrap;
     }
 </style>
