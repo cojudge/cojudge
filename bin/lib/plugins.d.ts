@@ -9,6 +9,7 @@ export interface PluginManifest {
 	/** Runtime plugins only. */
 	language?: string;
 	downloads?: Record<string, { url: string; sha256: string; bin: string }>;
+	requires?: { id: string; source: string; for: string }[];
 }
 export interface InstalledPlugin extends PluginManifest {
 	dir: string;
@@ -47,7 +48,8 @@ export function cojudgeVersion(): string | null;
 export function compareVersions(a: string, b: string): number;
 export function assertCompatible(manifest: PluginManifest, current?: string | null): void;
 export function runtimeBinDir(language: string): string | null;
-export function runtimePlugin(language: string): { id: string; name: string; enabled: boolean; bin: string } | null;
+export function runtimePlugin(language: string): { id: string; name: string; enabled: boolean; bin: string; dir: string } | null;
+export function runtimeEnv(language: string, pluginDir: string, binDir: string): NodeJS.ProcessEnv;
 export function validId(id: unknown): boolean;
 export function validateManifest(m: unknown): PluginManifest;
 export function listInstalled(): InstalledPlugin[];

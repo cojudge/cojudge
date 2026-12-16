@@ -7,6 +7,7 @@ import { isTranscriptKind } from './utils/interactiveUtil';
 import { ensureImageAvailable, EXECUTION_TIMEOUT_SECONDS, LINUX_TIMEOUT_CODE, TIMEOUT_MESSAGE, type Param } from './utils/util';
 import ContainerPool from './runners/ContainerPool';
 import { LocalWorkspace } from './runners/LocalWorkspace';
+import { GRADER_MISSING_MESSAGE, graderStatus } from './server/grader';
 import { cojudgeContainerLabels } from './server/containerSession';
 
 const docker = new Dockerode();
@@ -82,6 +83,8 @@ export function prepareMarker(problemId: string, functionName: string, params: P
 
             let container = await ContainerPool.acquire(javaImage);
             if (!container) {
+                const g = await graderStatus();
+                if (g === 'missing' || g === 'disabled') throw new Error(GRADER_MISSING_MESSAGE);
                 await ensureImageAvailable(docker, javaImage);
                 container = await docker.createContainer({
                     Image: javaImage,

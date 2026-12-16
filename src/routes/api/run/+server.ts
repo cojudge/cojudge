@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import fs from 'fs/promises';
+import { GRADER_MISSING_MESSAGE } from '$lib/server/grader';
 import { getMarkerResponses, prepareMarker, type PreparedMarker } from '../../../lib/markerRunner';
 import { ensureUserContentSeeded, resolveProblemFile } from '$lib/server/contentPaths';
 import { ProgramRunner } from '$lib/runners/ProgramRunner';
@@ -164,7 +165,9 @@ async function judgeRawResults(rawResults: string[], testCases: any[], problemDa
                 problemData.outputType,
                 preparedMarker
             );
-        } catch {
+        } catch (e: any) {
+            // No grader at all is not a wrong answer: surface it as the run error.
+            if (e?.message === GRADER_MISSING_MESSAGE) throw e;
             markerResponses = testCases.map(() => ({
                 actualAnswer: '',
                 correctAnswer: '',

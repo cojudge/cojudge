@@ -16,7 +16,7 @@
  */
 import { getInstalled, install, upgrade } from './plugins';
 
-export type PluginInstallPhase = 'resolve' | 'download' | 'extract' | 'stage' | 'installing' | 'done';
+export type PluginInstallPhase = 'resolve' | 'download' | 'extract' | 'stage' | 'installing' | 'prepare' | 'requires' | 'done';
 
 export interface PluginInstallProgress {
 	phase: PluginInstallPhase;
@@ -30,6 +30,10 @@ export interface PluginInstallProgress {
 	current?: number;
 	/** Stage only: 'problems' | 'courses'. */
 	section?: string;
+	/** Set while a required plugin (e.g. the Java grader for C++) installs. */
+	dependency?: string;
+	/** Requires only: the plugin about to be installed. */
+	id?: string;
 }
 
 export interface PluginInstallPlugin {

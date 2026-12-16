@@ -9,6 +9,7 @@
     import SaveStatus from "./SaveStatus.svelte";
     import GameModeTimer from "./GameModeTimer.svelte";
     import DockerSettingsModal from "./DockerSettingsModal.svelte";
+    import { showAlert } from "$lib/dialogs";
     import userStore from "$lib/stores/userStore";
     import { isDesktopRuntime } from "$lib/firebaseSettings";
     import { isDebugSupported, type ProgrammingLanguage } from "$lib/utils/util";
@@ -57,6 +58,10 @@
     // Docker image status for the selected language
     let imageStatus: "unknown" | "present" | "absent" = "unknown";
     let isDockerRunning = true;
+    /** Where answers get checked when this language runs on a local runtime. */
+    let grader: "local" | "docker" | "disabled" | "missing" | null = null;
+    let graderPlugin: { id: string; source: string } | null = null;
+    let graderInstalling = false;
     let isCheckingDocker = false;
     let showDockerSettings = false;
     let isDesktopMode = browser && isDesktopRuntime();
@@ -232,6 +237,56 @@
         return () => window.removeEventListener('cojudge:engine-changed', onEngineChanged);
     });
 
+    async function enableGrader() {
+        if (!graderPlugin) return;
+        try {
+            const res = await fetch("/api/plugins", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "enable", id: graderPlugin.id }),
+            });
+            if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+            window.dispatchEvent(new CustomEvent("cojudge:engine-changed", { detail: { language: "java" } }));
+        } catch (e: any) {
+            void showAlert(`Could not turn on the grader: ${e?.message ?? e}`, { title: "Grader unchanged" });
+        }
+    }
+
+    async function installGrader() {
+        if (!graderPlugin || graderInstalling) return;
+        graderInstalling = true;
+        try {
+            const res = await fetch("/api/plugins", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "install", source: graderPlugin.source }),
+            });
+            if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+            // Poll until the grader is usable, then the Run/Submit buttons return.
+            let polls = 0;
+            const poll = setInterval(async () => {
+                // Give up after ~10 minutes (e.g. the install failed): offer the button again.
+                if (++polls > 150) {
+                    clearInterval(poll);
+                    graderInstalling = false;
+                    return;
+                }
+                try {
+                    const st = await (await fetch(`/api/image/status?language=${encodeURIComponent(language)}`)).json();
+                    if (st.grader === "missing") return;
+                    grader = st.grader ?? null;
+                } catch {
+                    return;
+                }
+                clearInterval(poll);
+                graderInstalling = false;
+            }, 4000);
+        } catch (e: any) {
+            graderInstalling = false;
+            void showAlert(`Could not start the grader install: ${e?.message ?? e}`, { title: "Grader not installed" });
+        }
+    }
+
     async function refreshImageStatus() {
         if (isCheckingDocker) return;
         isCheckingDocker = true;
@@ -243,6 +298,8 @@
             if (!res.ok) throw new Error("status request failed");
             const body = await res.json();
             isDockerRunning = body.docker !== false;
+            grader = body.grader ?? null;
+            graderPlugin = body.graderPlugin ?? null;
             imageStatus = body.present ? "present" : "absent";
             imageName = body.image || "";
 
@@ -1989,6 +2046,20 @@
                         />
                     </svg>
                     Checking Docker...
+                </div>
+            {:else if grader === "disabled" && graderPlugin}
+                <div class="docker-error-msg">
+                    The grader is set to Docker.
+                    <button class="link-btn" on:click={enableGrader} style="margin-left: 0.5rem;" title="Grade answers with the local Java runtime">Use local grader</button>
+                </div>
+            {:else if grader === "missing" && graderPlugin}
+                <div class="docker-error-msg">
+                    {#if graderInstalling}
+                        Installing the grader… <a class="link-btn" href="/plugins" style="margin-left: 0.5rem;">See progress</a>
+                    {:else}
+                        Checking answers needs the grader (~130 MB).
+                        <button class="link-btn" on:click={installGrader} style="margin-left: 0.5rem;" title="Installs the Java runtime used to check answers">Install grader</button>
+                    {/if}
                 </div>
             {:else if !isDockerRunning}
                 <div class="docker-error-msg">
