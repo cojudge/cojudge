@@ -226,6 +226,12 @@
     });
 
     // Image status helpers
+    onMount(() => {
+        const onEngineChanged = () => refreshImageStatus();
+        window.addEventListener('cojudge:engine-changed', onEngineChanged);
+        return () => window.removeEventListener('cojudge:engine-changed', onEngineChanged);
+    });
+
     async function refreshImageStatus() {
         if (isCheckingDocker) return;
         isCheckingDocker = true;

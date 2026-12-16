@@ -29,6 +29,7 @@ export interface CatalogEntry {
 	source: string;
 	version: string;
 	problems?: number;
+	kind?: 'problems' | 'runtime';
 }
 export interface IdOpts {
 	userProblemsDir: string;
@@ -42,7 +43,11 @@ export function getPluginsDir(): string;
 export const RUNTIME_LANGUAGES: string[];
 export const RUNTIME_DIR: string;
 export function platformKey(): string;
+export function cojudgeVersion(): string | null;
+export function compareVersions(a: string, b: string): number;
+export function assertCompatible(manifest: PluginManifest, current?: string | null): void;
 export function runtimeBinDir(language: string): string | null;
+export function runtimePlugin(language: string): { id: string; name: string; enabled: boolean; bin: string } | null;
 export function validId(id: unknown): boolean;
 export function validateManifest(m: unknown): PluginManifest;
 export function listInstalled(): InstalledPlugin[];

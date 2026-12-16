@@ -62,12 +62,7 @@ Examples:
 
   const ext = path.extname(filename);
   const lang = getLangFromExt(ext);
-  let isStdio = false;
-  try {
-    const metadata = JSON.parse(fs.readFileSync(path.join(problemsPath, "metadata.json"), "utf8"));
-    isStdio = metadata.mode === "stdio";
-  } catch {}
-  ensureExecutor(lang, { localCapable: !isStdio });
+  ensureExecutor(lang);
   let code = "";
   try {
     code = fs.readFileSync(filename, "utf8");
@@ -105,6 +100,12 @@ Examples:
     }
   } catch (e) {
   }
+
+  let isStdio = false;
+  try {
+    const metadata = JSON.parse(fs.readFileSync(path.join(problemsPath, "metadata.json"), "utf8"));
+    isStdio = metadata.mode === "stdio";
+  } catch {}
 
   console.log(`Submitting '${slug}' with ${filename}...`);
 

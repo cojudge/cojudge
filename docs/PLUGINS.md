@@ -81,8 +81,8 @@ release, and open a PR adding your pack to
 A runtime plugin ships no problems. It pins a toolchain build per platform,
 which is downloaded, sha256-verified and unpacked into
 `~/cojudge/plugins/<id>/runtime/` at install time. While it is enabled, that
-language compiles and runs as local processes instead of in Docker (grading
-included). Disable it to go back to Docker. Only `java` is supported so far.
+language compiles and runs as local processes instead of in Docker (problems,
+stdio problems, checkers and the Playground; not the debugger). Disable it to go back to Docker. Only `java` is supported so far.
 
 ```json
 {
@@ -107,6 +107,12 @@ included). Disable it to go back to Docker. Only `java` is supported so far.
   `unzip` elsewhere.
 - Try it from a checkout: `cojudge plugin install ./docs/examples/runtime-java`
   (Eclipse Temurin JDK 25, ~130 MB download).
+- Switch per language with the engine dropdown next to the editor's
+  language picker (Local JDK / Docker); it enables/disables the plugin.
+- Compatibility: `minCojudge` is enforced from 0.13.0 on. Older versions
+  ignore `kind`, so they install a runtime plugin as an empty pack and keep
+  using Docker; list runtime plugins in the catalog's `runtimes` array
+  (not `plugins`) so older Explore tabs never offer them.
 - Local runs are **not sandboxed**: code runs as your user with only the
   time limit enforced. The memory metric is not reported.
 

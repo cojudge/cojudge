@@ -43,7 +43,7 @@ export class LocalWorkspace {
      * workspace. A timeout kills the whole process tree and reports
      * LINUX_TIMEOUT_CODE, matching the `timeout` exit code Docker runs use.
      */
-    exec(tool: string, args: string[], timeoutSec: number): Promise<LocalExecResult> {
+    exec(tool: string, args: string[], timeoutSec: number, stdin: string = ''): Promise<LocalExecResult> {
         const exe = path.join(this.binDir, process.platform === 'win32' ? `${tool}.exe` : tool);
         const javaHome = path.dirname(this.binDir);
         const env = {
@@ -56,7 +56,7 @@ export class LocalWorkspace {
             const child = spawn(exe, args, {
                 cwd: this.dir,
                 env,
-                stdio: ['ignore', 'pipe', 'pipe'],
+                stdio: ['pipe', 'pipe', 'pipe'],
                 // Own process group on POSIX so a timeout can kill grandchildren too.
                 detached: process.platform !== 'win32',
                 windowsHide: true
@@ -74,6 +74,9 @@ export class LocalWorkspace {
                 if (errBytes < MAX_OUTPUT_BYTES) err.push(d);
                 errBytes += d.length;
             });
+            // A program that exits without reading stdin closes the pipe: ignore EPIPE.
+            child.stdin.on('error', () => {});
+            child.stdin.end(stdin);
             const timer = setTimeout(() => {
                 timedOut = true;
                 killTree(child.pid);

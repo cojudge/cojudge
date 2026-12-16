@@ -26,6 +26,7 @@ import crypto from "crypto";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { fileURLToPath } from "url";
 
 export const MANIFEST = "cojudge-plugin.json";
 export const STATE = "install.json";
@@ -209,18 +210,29 @@ async function stageRuntime(manifest, staged, { log = () => {}, signal, onProgre
 }
 
 /**
- * Bin directory of the enabled runtime plugin for `language`, or null.
- * Skips installs whose runtime is missing (e.g. copied from another OS).
+ * The installed runtime plugin for `language` usable on this platform
+ * (enabled or not): { id, name, enabled, bin }, or null. Skips installs whose
+ * runtime is missing (e.g. a plugins dir copied from another OS).
  */
-export function runtimeBinDir(language) {
+export function runtimePlugin(language) {
+  let fallback = null;
   for (const p of listInstalled()) {
-    if (!p.enabled || p.kind !== "runtime" || p.language !== language) continue;
+    if (p.kind !== "runtime" || p.language !== language) continue;
     const state = readJson(path.join(p.dir, STATE)) || {};
     if (state.platform !== platformKey() || !safeRelPath(state.runtimeBin)) continue;
     const bin = path.join(p.dir, RUNTIME_DIR, state.runtimeBin);
-    if (fs.existsSync(bin)) return bin;
+    if (!fs.existsSync(bin)) continue;
+    const entry = { id: p.id, name: p.name, enabled: p.enabled, bin };
+    if (p.enabled) return entry;
+    fallback = fallback || entry;
   }
-  return null;
+  return fallback;
+}
+
+/** Bin directory of the enabled runtime plugin for `language`, or null. */
+export function runtimeBinDir(language) {
+  const p = runtimePlugin(language);
+  return p && p.enabled ? p.bin : null;
 }
 
 function readJson(file) {
@@ -286,6 +298,47 @@ export function uninstall(id) {
   if (!fs.existsSync(dir)) throw new Error(`Plugin '${id}' is not installed`);
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   return { id };
+}
+
+let cachedVersion;
+/**
+ * Running Cojudge version from package.json (next to bin/ in a checkout or
+ * the packaged app; the server's cwd otherwise), or null when unknown.
+ */
+export function cojudgeVersion() {
+  if (cachedVersion !== undefined) return cachedVersion;
+  cachedVersion = null;
+  const candidates = [];
+  try {
+    candidates.push(fileURLToPath(new URL("../../package.json", import.meta.url)));
+  } catch {}
+  candidates.push(path.join(process.cwd(), "package.json"));
+  for (const file of candidates) {
+    const pkg = readJson(file);
+    if (pkg && pkg.name === "cojudge" && typeof pkg.version === "string") {
+      cachedVersion = pkg.version;
+      break;
+    }
+  }
+  return cachedVersion;
+}
+
+/** Compare dotted numeric versions (prerelease/build suffixes ignored). */
+export function compareVersions(a, b) {
+  const pa = String(a).split(/[-+]/)[0].split(".").map((n) => parseInt(n, 10) || 0);
+  const pb = String(b).split(/[-+]/)[0].split(".").map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d < 0 ? -1 : 1;
+  }
+  return 0;
+}
+
+/** Throw when the manifest needs a newer Cojudge than this one. */
+export function assertCompatible(manifest, current = cojudgeVersion()) {
+  if (manifest.minCojudge && current && compareVersions(current, manifest.minCojudge) < 0) {
+    throw new Error(`${manifest.name} needs Cojudge ${manifest.minCojudge} or newer (this is ${current}). Update Cojudge first.`);
+  }
 }
 
 /** Parse an install source. Returns {kind:'github', owner, repo, ref} or {kind:'local', path}. */
@@ -527,6 +580,7 @@ export async function install(src, { log = () => {}, signal, onProgress } = {}) 
     }
     throwIfAborted(signal);
     const manifest = validateManifest(readJson(path.join(srcRoot, MANIFEST)));
+    assertCompatible(manifest);
     const staged = path.join(tmp, "staged");
     await stagePlugin(srcRoot, staged, { signal, onProgress });
     const runtimeBin = manifest.kind === "runtime"
@@ -584,6 +638,9 @@ export async function fetchCatalog() {
     if (!data) throw new Error(`Could not read plugin index ${url}`);
   }
   const list = Array.isArray(data) ? data : Array.isArray(data && data.plugins) ? data.plugins : [];
+  // Runtime plugins live in a separate array older versions do not read
+  // (they would install them as empty packs and keep using Docker).
+  if (data && Array.isArray(data.runtimes)) list.push(...data.runtimes.map((e) => ({ ...e, kind: "runtime" })));
   const out = [];
   for (const e of list) {
     if (!e || !validId(e.id) || typeof e.source !== "string") continue;
@@ -594,6 +651,7 @@ export async function fetchCatalog() {
       source: e.source,
       version: typeof e.version === "string" ? e.version : "",
       problems: typeof e.problems === "number" ? e.problems : undefined,
+      kind: e.kind === "runtime" ? "runtime" : "problems",
     });
   }
   return out;

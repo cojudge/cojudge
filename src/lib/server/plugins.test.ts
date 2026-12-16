@@ -329,7 +329,7 @@ describe('plugins', () => {
 			id: 'runtime-java', name: 'Java runtime', version: '25.0.5', kind: 'runtime', language: 'java',
 			downloads: { [plugins.platformKey()]: { url: 'https://example.test/jdk.tar.gz', sha256: sum, bin: 'jdk-x/bin' } }
 		});
-		const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(bytes));
+		const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(new Uint8Array(bytes)));
 
 		await writeJson(path.join(src, 'cojudge-plugin.json'), manifest('0'.repeat(64)));
 		await expect(plugins.install(src)).rejects.toThrow(/checksum mismatch/);
@@ -356,5 +356,16 @@ describe('plugins', () => {
 		expect(() => validateManifest({ ...base, downloads: { 'linux-x64': { ...dl, bin: '../../etc' } } })).toThrow(/relative/);
 		expect(() => validateManifest({ ...base, downloads: { 'linux-x64': { ...dl, sha256: 'nope' } } })).toThrow(/sha256/);
 		expect(validateManifest({ id: 'p', name: 'p', version: '1.0.0' }).kind).toBe('problems');
+	});
+
+	it('refuses plugins that need a newer Cojudge', async () => {
+		const { assertCompatible, compareVersions } = await import('./plugins');
+		expect(compareVersions('0.12.1', '0.13.0')).toBe(-1);
+		expect(compareVersions('0.13.0', '0.13')).toBe(0);
+		expect(compareVersions('1.0.0', '0.99.9')).toBe(1);
+		const m = { id: 'x', name: 'X', version: '1.0.0', description: '', kind: 'problems' as const, minCojudge: '0.13.0' };
+		expect(() => assertCompatible(m, '0.12.1')).toThrow(/needs Cojudge 0.13.0/);
+		expect(() => assertCompatible(m, '0.13.0')).not.toThrow();
+		expect(() => assertCompatible(m, null)).not.toThrow();
 	});
 });

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import EngineSelect from '$lib/components/EngineSelect.svelte';
     let copiedExampleKey: string | null = null;
     let copiedExampleTimer: ReturnType<typeof setTimeout> | undefined;
     async function copyExample(key: string, text: string) {
@@ -877,8 +878,12 @@
         }
     }
 
-    // Refresh image status on mount and when language changes
-    onMount(refreshImageStatus);
+    // Refresh image status on mount, when language changes, and when the engine is switched
+    onMount(() => {
+        refreshImageStatus();
+        window.addEventListener('cojudge:engine-changed', refreshImageStatus);
+        return () => window.removeEventListener('cojudge:engine-changed', refreshImageStatus);
+    });
     let lastLanguageChecked: string | null = null;
     $: if (language && language !== lastLanguageChecked) {
         lastLanguageChecked = language;
@@ -1391,7 +1396,11 @@
                         </div>
                     {/if}
                 </div>
-                <div style="font-size:0.85rem;color:var(--color-text-secondary);">{activeTab?.type === 'whiteboard' ? 'Whiteboard' : (imageName || language.toUpperCase())}</div>
+                {#if activeTab?.type === 'whiteboard'}
+                    <div style="font-size:0.85rem;color:var(--color-text-secondary);">Whiteboard</div>
+                {:else}
+                    <EngineSelect {language} fallback={imageName || language.toUpperCase()} />
+                {/if}
             </div>
         </div>
 

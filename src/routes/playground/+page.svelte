@@ -1,4 +1,5 @@
 <script lang="ts">
+    import EngineSelect from '$lib/components/EngineSelect.svelte';
     import { page } from '$app/stores';
     import PlaygroundExecutionPanel from '$lib/components/PlaygroundExecutionPanel.svelte';
     import CloudSyncModal from '$lib/components/CloudSyncModal.svelte';
@@ -7542,6 +7543,9 @@ echo "hello\\n";`,
                         <option value="plaintext">Plaintext</option>
                         <option value="markdown">Markdown</option>
                     </select>
+                    {#if language !== 'plaintext' && language !== 'markdown'}
+                        <EngineSelect {language} />
+                    {/if}
                 </div>
                 {#if language === 'markdown'}
                     <div class="markdown-mode-switch" role="group" aria-label="Markdown view mode">

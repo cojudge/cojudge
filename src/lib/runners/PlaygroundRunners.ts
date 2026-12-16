@@ -1,12 +1,13 @@
 import { cppImage } from "$lib/utils/cppUtil";
 import { csharpImage } from "$lib/utils/csharpUtil";
 import { goImage } from "$lib/utils/goUtil";
-import { JAVAC, javaImage } from "$lib/utils/javaUtil";
+import { JAVAC, LOCAL_JAVAC_ARGS, LOCAL_JAVA_ARGS, javaImage } from "$lib/utils/javaUtil";
 import { phpImage } from "$lib/utils/phpUtil";
 import { pythonImage } from "$lib/utils/pythonUtil";
 import { rustImage } from "$lib/utils/rustUtil";
 import { tsImage } from "$lib/utils/tsUtil";
-import { ensureImageAvailable, EXECUTION_TIMEOUT_SECONDS, TIMEOUT_MESSAGE } from "$lib/utils/util";
+import { ensureImageAvailable, EXECUTION_TIMEOUT_SECONDS, LINUX_TIMEOUT_CODE, TIMEOUT_MESSAGE } from "$lib/utils/util";
+import { LocalWorkspace } from "./LocalWorkspace";
 import Dockerode from "dockerode";
 import tar from 'tar-stream';
 import ContainerPool from "./ContainerPool";
@@ -27,6 +28,10 @@ export abstract class PlaygroundRunner {
     protected readonly code: string;
     protected abstract readonly image: string;
     protected container: Dockerode.Container | null = null;
+    /** Set by subclasses that compiled into a local runtime workspace instead of Docker. */
+    protected local: LocalWorkspace | null = null;
+    /** Executable + args for local runs; stdin is piped in. */
+    protected localRun: { tool: string; args: string[] } | null = null;
 
     constructor(code: string) {
         this.code = code;
@@ -44,6 +49,11 @@ export abstract class PlaygroundRunner {
      * finish() (or dispose() on error) when done.
      */
     async runCase(stdin: string = '', timeoutSeconds: number = Number(EXECUTION_TIMEOUT_SECONDS)): Promise<RunCaseResult> {
+        if (this.local && this.localRun) {
+            const r = await this.local.exec(this.localRun.tool, this.localRun.args, Math.max(0.1, timeoutSeconds), stdin ?? '');
+            const timedOut = r.exitCode === LINUX_TIMEOUT_CODE;
+            return { output: r.stdout, logs: r.stderr, exitCode: r.exitCode, timedOut, timeMs: r.elapsedMs };
+        }
         if (!this.container) throw new Error('Container not initialized');
         await this.stageStdin(stdin);
         // Fractional seconds are fine for coreutils timeout.
@@ -101,6 +111,7 @@ export abstract class PlaygroundRunner {
 
     /** Write extra files into /app (e.g. checker inputs). */
     async stageFiles(files: Record<string, string>): Promise<void> {
+        if (this.local) return this.local.writeFiles(files);
         if (!this.container) throw new Error('Container not initialized');
         const pack = tar.pack();
         for (const [name, content] of Object.entries(files)) pack.entry({ name }, Buffer.from(content));
@@ -110,6 +121,7 @@ export abstract class PlaygroundRunner {
 
     /** Return the held container to the pool (it is cleaned on release). */
     protected async releaseContainer(): Promise<void> {
+        await this.disposeLocal();
         if (!this.container) return;
         const container = this.container;
         this.container = null;
@@ -122,10 +134,17 @@ export abstract class PlaygroundRunner {
      * No-op after a normal run, timeout or compile error.
      */
     async dispose(): Promise<void> {
+        await this.disposeLocal();
         if (!this.container) return;
         const container = this.container;
         this.container = null;
         await ContainerPool.markForCleanup(container);
+    }
+
+    private async disposeLocal(): Promise<void> {
+        const ws = this.local;
+        this.local = null;
+        if (ws) await ws.dispose();
     }
 }
 
@@ -133,6 +152,18 @@ export class PlaygroundJavaRunner extends PlaygroundRunner {
     protected readonly image = javaImage;
 
     async compile(): Promise<void> {
+        const local = await LocalWorkspace.forLanguage('java');
+        if (local) {
+            this.local = local;
+            this.localRun = { tool: 'java', args: [...LOCAL_JAVA_ARGS, 'Main'] };
+            await local.writeFiles({ 'Main.java': this.code });
+            const r = await local.exec('javac', [...LOCAL_JAVAC_ARGS, 'Main.java'], Number(EXECUTION_TIMEOUT_SECONDS));
+            if (r.exitCode !== 0) {
+                await this.dispose();
+                throw new Error(r.exitCode === LINUX_TIMEOUT_CODE ? TIMEOUT_MESSAGE : `Compilation failed:\n${r.stderr || r.stdout}`);
+            }
+            return;
+        }
         this.container = await ContainerPool.acquire(javaImage);
         if (!this.container) {
             await ensureImageAvailable(docker, javaImage);

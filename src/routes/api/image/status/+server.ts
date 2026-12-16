@@ -7,7 +7,7 @@ import { phpImage } from '$lib/utils/phpUtil';
 import { pythonImage } from '$lib/utils/pythonUtil';
 import { tsImage } from '$lib/utils/tsUtil';
 import { getPullStatus } from '$lib/server/imagePuller';
-import { runtimeBinDir } from '$lib/server/plugins';
+import { runtimePlugin } from '$lib/server/plugins';
 import { json } from '@sveltejs/kit';
 import Dockerode from 'dockerode';
 import type { RequestHandler } from './$types';
@@ -32,24 +32,26 @@ export const GET: RequestHandler = async ({ url }) => {
     if (!mapping) {
         return json({ error: `Unsupported language: ${language}` }, { status: 400 });
     }
-    // A runtime plugin runs this language locally: no Docker or image needed.
-    if (runtimeBinDir(language)) {
-        return json({ present: true, docker: true, local: true, image: 'local runtime', language: mapping.language, pulling: false });
+    // An installed runtime plugin offers a choice of engine; enabled = local.
+    const rt = runtimePlugin(language);
+    const runtime = rt ? { runtime: { id: rt.id, name: rt.name, enabled: rt.enabled } } : {};
+    if (rt?.enabled) {
+        return json({ present: true, docker: true, local: true, image: rt.name, language: mapping.language, pulling: false, ...runtime });
     }
     const pullStatus = getPullStatus(language);
     try {
         await docker.getImage(mapping.image).inspect();
-        return json({ present: true, docker: true, image: mapping.image, language: mapping.language, pulling: !!pullStatus, ...pullStatus });
+        return json({ present: true, docker: true, image: mapping.image, language: mapping.language, pulling: !!pullStatus, ...pullStatus, ...runtime });
     } catch (err: any) {
         const notFound = err?.statusCode === 404 || /no such image/i.test(String(err?.message ?? ''));
         if (notFound) {
-            return json({ present: false, docker: true, image: mapping.image, language: mapping.language, pulling: !!pullStatus, ...pullStatus });
+            return json({ present: false, docker: true, image: mapping.image, language: mapping.language, pulling: !!pullStatus, ...pullStatus, ...runtime });
         }
         
         // Check if it's a connection error (docker not running)
         const isDockerError = err.code === 'ECONNREFUSED' || err.code === 'ENOENT' || err.message?.includes('connect');
         if (isDockerError) {
-             return json({ docker: false, present: false, error: 'Docker daemon not found' }, { status: 200 });
+             return json({ docker: false, present: false, error: 'Docker daemon not found', ...runtime }, { status: 200 });
         }
 
         return json({ error: 'Failed to check image status', docker: true, pulling: !!pullStatus, ...pullStatus }, { status: 500 });

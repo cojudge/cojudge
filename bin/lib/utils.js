@@ -108,18 +108,13 @@ export function isDockerRunning() {
   }
 }
 
-/**
- * Exit unless `lang` can run: locally via an enabled runtime plugin (only
- * for judge paths that support it, i.e. function-mode problems) or in Docker.
- */
-export function ensureExecutor(lang, { localCapable = true } = {}) {
-  if (localCapable && runtimeBinDir(lang)) return "local";
+/** Exit unless `lang` can run: locally via an enabled runtime plugin, or in Docker. */
+export function ensureExecutor(lang) {
+  if (runtimeBinDir(lang)) return "local";
   if (isDockerRunning()) return "docker";
   console.error("\x1b[31mError: Docker engine not detected. Please ensure Docker is running.\x1b[0m");
-  if (lang === "java" && localCapable && !runtimeBinDir(lang)) {
+  if (lang === "java") {
     console.error("Or run Java without Docker: \x1b[36mcojudge plugin install runtime-java\x1b[0m");
-  } else if (runtimeBinDir(lang)) {
-    console.error(`The ${lang} runtime plugin does not cover this mode (playground / stdio problems) yet.`);
   }
   process.exit(1);
 }
