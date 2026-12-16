@@ -681,6 +681,12 @@ async function installRequirements(manifest, { log, signal, onProgress }) {
 /** Environment for running a runtime plugin's tools (shared by warm-up and runs). */
 export function runtimeEnv(language, pluginDir, binDir) {
   const env = { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH || ""}` };
+  // Keep host toolchain settings out of plugin runs so local results match
+  // Docker: JVM option hooks and classpath, extra C/C++ include/library dirs.
+  for (const k of [
+    "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "CLASSPATH",
+    "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH",
+  ]) delete env[k];
   if (language === "java") env.JAVA_HOME = path.dirname(binDir);
   if (language === "python") {
     // UTF-8 pipes on every OS (Windows defaults to the ANSI code page) and
@@ -688,6 +694,8 @@ export function runtimeEnv(language, pluginDir, binDir) {
     env.PYTHONIOENCODING = "utf-8";
     env.PYTHONUTF8 = "1";
     env.PYTHONDONTWRITEBYTECODE = "1";
+    // Ignore the host's ~/.local site-packages (pip install --user).
+    env.PYTHONNOUSERSITE = "1";
     delete env.PYTHONHOME;
     delete env.PYTHONPATH;
   }
