@@ -29,7 +29,7 @@
 
 - **Honest practice.** Nothing to reach for when a problem gets hard: no AI, no hints tab, no solutions forum (until you open the reference solution yourself).
 - **Works anywhere.** On a plane, on a train, on a locked-down network, or with Wi-Fi off on purpose. Everything runs on your machine.
-- **A real judge.** 151 built-in problems (plus more from [problem packs](https://github.com/cojudge/plugins)) with sample tests, hidden tests and reference solutions, judged in Docker sandboxes, with a step debugger and a visualizer. All problems are tested for all programming languages we support
+- **A real judge.** 151 built-in problems (plus more from [problem packs](https://github.com/cojudge/plugins)) with sample tests, hidden tests and reference solutions, judged in Docker sandboxes, with a step debugger and a visualizer. Optionally you can install [local runtimes](https://github.com/cojudge/plugins) for Java/C++/Python to solve problems without Docker. All problems are tested for all programming languages we support
 - **Free and open source.** MIT-licensed. Your code and progress stay local.
 
 
@@ -118,7 +118,7 @@ You also need [Docker](https://docs.docker.com/get-docker/) running to judge cod
 ## Requirements
 
 - Node.js (v18+) and npm for CLI or source installs; desktop releases bundle Node.js
-- Docker (installed and running, only required while judging)
+- Docker (installed and running, only required while judging) (Optional for Java/C++/Python as you can use [runtime plugins](https://github.com/cojudge/plugins) instead)
 
 ## Quickstart
 
