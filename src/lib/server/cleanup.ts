@@ -89,7 +89,9 @@ async function cleanupContainers() {
                 }
             }
         }
-    } catch (err) {
+    } catch (err: any) {
+        // No Docker at all (e.g. Java-only via a runtime plugin): nothing to clean.
+        if (err?.code === 'ENOENT' || err?.code === 'ECONNREFUSED') return;
         console.error('Error in container cleanup cron:', err);
     }
 }

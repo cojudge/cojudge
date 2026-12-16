@@ -2,6 +2,7 @@ import { execSync, exec } from "child_process";
 import { fileURLToPath } from "url";
 import path from "path";
 import fs from "fs";
+import { runtimeBinDir } from "./plugins.js";
 
 export const rootDir = process.env.COJUDGE_ROOT
   ? path.resolve(process.env.COJUDGE_ROOT)
@@ -105,6 +106,22 @@ export function isDockerRunning() {
   } catch (e) {
     return false;
   }
+}
+
+/**
+ * Exit unless `lang` can run: locally via an enabled runtime plugin (only
+ * for judge paths that support it, i.e. function-mode problems) or in Docker.
+ */
+export function ensureExecutor(lang, { localCapable = true } = {}) {
+  if (localCapable && runtimeBinDir(lang)) return "local";
+  if (isDockerRunning()) return "docker";
+  console.error("\x1b[31mError: Docker engine not detected. Please ensure Docker is running.\x1b[0m");
+  if (lang === "java" && localCapable && !runtimeBinDir(lang)) {
+    console.error("Or run Java without Docker: \x1b[36mcojudge plugin install runtime-java\x1b[0m");
+  } else if (runtimeBinDir(lang)) {
+    console.error(`The ${lang} runtime plugin does not cover this mode (playground / stdio problems) yet.`);
+  }
+  process.exit(1);
 }
 
 export function printVersion(dir) {

@@ -1,6 +1,6 @@
 import path from "path";
 import fs from "fs";
-import { getPIDs, getLangFromExt, isDockerRunning } from "../utils.js";
+import { getPIDs, getLangFromExt, ensureExecutor } from "../utils.js";
 import { startServer } from "../server.js";
 import { markProblem } from "../progress.js";
 import {
@@ -11,13 +11,6 @@ import {
 
 export async function handleSubmit(argsToUse, PORT) {
   ensureUserContentSeededSync();
-  if (!isDockerRunning()) {
-    console.error(
-      "\x1b[31mError: Docker engine not detected. Please ensure Docker is running.\x1b[0m",
-    );
-    process.exit(1);
-  }
-
   let slug = argsToUse[1];
   try {
     slug = resolveProblemArgSync(slug);
@@ -69,6 +62,12 @@ Examples:
 
   const ext = path.extname(filename);
   const lang = getLangFromExt(ext);
+  let isStdio = false;
+  try {
+    const metadata = JSON.parse(fs.readFileSync(path.join(problemsPath, "metadata.json"), "utf8"));
+    isStdio = metadata.mode === "stdio";
+  } catch {}
+  ensureExecutor(lang, { localCapable: !isStdio });
   let code = "";
   try {
     code = fs.readFileSync(filename, "utf8");
@@ -106,12 +105,6 @@ Examples:
     }
   } catch (e) {
   }
-
-  let isStdio = false;
-  try {
-    const metadata = JSON.parse(fs.readFileSync(path.join(problemsPath, "metadata.json"), "utf8"));
-    isStdio = metadata.mode === "stdio";
-  } catch {}
 
   console.log(`Submitting '${slug}' with ${filename}...`);
 

@@ -22,6 +22,7 @@
  * Lookup precedence: user edits in ~/cojudge > enabled plugins (by id) > bundled.
  */
 import { spawn, spawnSync } from "child_process";
+import crypto from "crypto";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -57,14 +58,169 @@ export function validateManifest(m) {
   if (typeof m.version !== "string" || !/^\d+\.\d+\.\d+([-+][\w.]+)?$/.test(m.version)) {
     throw new Error(`${MANIFEST}: version must be semver (e.g. 1.0.0)`);
   }
-  return {
+  const kind = m.kind === undefined ? "problems" : m.kind;
+  if (kind !== "problems" && kind !== "runtime") {
+    throw new Error(`${MANIFEST}: kind must be "problems" or "runtime"`);
+  }
+  const out = {
     id: m.id,
     name: m.name.trim().slice(0, 120),
     version: m.version,
     description: typeof m.description === "string" ? m.description.slice(0, 1000) : "",
     minCojudge: typeof m.minCojudge === "string" ? m.minCojudge : undefined,
     homepage: typeof m.homepage === "string" ? m.homepage : undefined,
+    kind,
   };
+  if (kind === "runtime") {
+    if (!RUNTIME_LANGUAGES.includes(m.language)) {
+      throw new Error(`${MANIFEST}: runtime language must be one of ${RUNTIME_LANGUAGES.join(", ")}`);
+    }
+    out.language = m.language;
+    out.downloads = validateDownloads(m.downloads);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Runtime plugins
+//
+// A runtime plugin ships no problems: its manifest pins a toolchain build per
+// platform, which is downloaded (sha256-verified) and unpacked into
+// `<plugin>/runtime/` at install time, so code runs locally without Docker:
+//   { "kind": "runtime", "language": "java",
+//     "downloads": { "<process.platform>-<process.arch>":
+//                      { "url": "https://...", "sha256": "<hex>", "bin": "jdk-25/bin" } } }
+// `bin` is the archive-relative directory holding the executables.
+// ---------------------------------------------------------------------------
+
+export const RUNTIME_LANGUAGES = ["java"];
+const MAX_RUNTIME_ARCHIVE = 1024 * 1024 * 1024;
+export const RUNTIME_DIR = "runtime";
+
+export function platformKey() {
+  return `${process.platform}-${process.arch}`;
+}
+
+function safeRelPath(p) {
+  if (typeof p !== "string" || !p || path.isAbsolute(p) || /^[A-Za-z]:/.test(p)) return false;
+  return !p.split(/[\\/]+/).some((seg) => seg === "..");
+}
+
+function validateDownloads(d) {
+  if (!d || typeof d !== "object" || Array.isArray(d)) {
+    throw new Error(`${MANIFEST}: runtime plugins need a downloads object`);
+  }
+  const out = {};
+  for (const [key, v] of Object.entries(d)) {
+    if (!/^[a-z0-9]+-[a-z0-9]+$/.test(key)) throw new Error(`${MANIFEST}: invalid platform key ${key}`);
+    if (!v || typeof v.url !== "string" || !/^https:\/\//.test(v.url)) {
+      throw new Error(`${MANIFEST}: downloads.${key}.url must be an https URL`);
+    }
+    if (typeof v.sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(v.sha256)) {
+      throw new Error(`${MANIFEST}: downloads.${key}.sha256 must be a hex sha256`);
+    }
+    if (!safeRelPath(v.bin)) throw new Error(`${MANIFEST}: downloads.${key}.bin must be a relative path`);
+    out[key] = { url: v.url, sha256: v.sha256.toLowerCase(), bin: v.bin };
+  }
+  if (!Object.keys(out).length) throw new Error(`${MANIFEST}: downloads is empty`);
+  return out;
+}
+
+/**
+ * Stream a toolchain archive to `file`, hashing as it goes. Never sends the
+ * GitHub token: these URLs point at third-party hosts (or release assets).
+ */
+async function downloadVerified(url, sha256, file, { signal, onProgress } = {}) {
+  const res = await fetch(url, { headers: { "User-Agent": "cojudge-plugin-installer" }, redirect: "follow", signal });
+  if (!res.ok || !res.body) throw new Error(`Runtime download failed (HTTP ${res.status})`);
+  const total = Number(res.headers?.get("content-length")) || undefined;
+  if (total && total > MAX_RUNTIME_ARCHIVE) throw new Error("Runtime archive too large");
+  const hash = crypto.createHash("sha256");
+  const out = fs.createWriteStream(file);
+  const reader = res.body.getReader();
+  let received = 0;
+  try {
+    for (;;) {
+      throwIfAborted(signal);
+      const { done, value } = await reader.read();
+      if (done) break;
+      received += value.byteLength;
+      if (received > MAX_RUNTIME_ARCHIVE) throw new Error("Runtime archive too large");
+      hash.update(value);
+      if (!out.write(value)) await new Promise((r) => out.once("drain", r));
+      onProgress?.({ phase: "download", received, total, fraction: total ? received / total : undefined });
+    }
+  } catch (e) {
+    reader.cancel().catch(() => {});
+    out.destroy();
+    throw e;
+  }
+  await new Promise((resolve, reject) => out.end((err) => (err ? reject(err) : resolve())));
+  const got = hash.digest("hex");
+  if (got !== sha256) throw new Error(`Runtime checksum mismatch (expected ${sha256}, got ${got})`);
+}
+
+/** Unpack .tar.gz with tar, .zip with tar (bsdtar ships with Windows 10+) or unzip elsewhere. */
+function extractArchive(file, out, signal) {
+  const isZip = /\.zip$/i.test(file);
+  const [cmd, args] = isZip && process.platform !== "win32"
+    ? ["unzip", ["-q", file, "-d", out]]
+    : ["tar", [isZip ? "-xf" : "-xzf", file, "-C", out]];
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    child.stderr.on("data", (d) => (stderr += d));
+    const onAbort = () => child.kill("SIGTERM");
+    signal?.addEventListener("abort", onAbort, { once: true });
+    child.on("error", (err) => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(err);
+    });
+    child.on("close", (code) => {
+      signal?.removeEventListener("abort", onAbort);
+      if (signal?.aborted) reject(cancelledError());
+      else if (code !== 0) reject(new Error(`Unpacking the runtime failed${stderr.trim() ? `: ${stderr.trim()}` : ""}`));
+      else resolve();
+    });
+  });
+}
+
+/** Download + unpack this platform's toolchain into `<staged>/runtime/`. */
+async function stageRuntime(manifest, staged, { log = () => {}, signal, onProgress } = {}) {
+  const key = platformKey();
+  const dl = manifest.downloads[key];
+  if (!dl) {
+    throw new Error(`${manifest.name} has no build for this platform (${key}); available: ${Object.keys(manifest.downloads).join(", ")}`);
+  }
+  const archive = path.join(staged, "..", `runtime-${path.basename(new URL(dl.url).pathname)}`);
+  log(`Downloading ${manifest.name} for ${key}...`);
+  await downloadVerified(dl.url, dl.sha256, archive, { signal, onProgress });
+  throwIfAborted(signal);
+  const dest = path.join(staged, RUNTIME_DIR);
+  fs.mkdirSync(dest, { recursive: true });
+  onProgress?.({ phase: "extract" });
+  await extractArchive(archive, dest, signal);
+  fs.rmSync(archive, { force: true });
+  const bin = path.resolve(dest, dl.bin);
+  if (!bin.startsWith(path.resolve(dest) + path.sep) || !fs.existsSync(bin)) {
+    throw new Error(`Runtime archive has no ${dl.bin} directory`);
+  }
+  return dl.bin;
+}
+
+/**
+ * Bin directory of the enabled runtime plugin for `language`, or null.
+ * Skips installs whose runtime is missing (e.g. copied from another OS).
+ */
+export function runtimeBinDir(language) {
+  for (const p of listInstalled()) {
+    if (!p.enabled || p.kind !== "runtime" || p.language !== language) continue;
+    const state = readJson(path.join(p.dir, STATE)) || {};
+    if (state.platform !== platformKey() || !safeRelPath(state.runtimeBin)) continue;
+    const bin = path.join(p.dir, RUNTIME_DIR, state.runtimeBin);
+    if (fs.existsSync(bin)) return bin;
+  }
+  return null;
 }
 
 function readJson(file) {
@@ -373,6 +529,9 @@ export async function install(src, { log = () => {}, signal, onProgress } = {}) 
     const manifest = validateManifest(readJson(path.join(srcRoot, MANIFEST)));
     const staged = path.join(tmp, "staged");
     await stagePlugin(srcRoot, staged, { signal, onProgress });
+    const runtimeBin = manifest.kind === "runtime"
+      ? await stageRuntime(manifest, staged, { log, signal, onProgress })
+      : undefined;
 
     throwIfAborted(signal);
     onProgress?.({ phase: "installing" });
@@ -391,6 +550,7 @@ export async function install(src, { log = () => {}, signal, onProgress } = {}) 
       version: manifest.version,
       enabled: prev ? prev.enabled !== false : true,
       installedAt: Date.now(),
+      ...(runtimeBin ? { runtimeBin, platform: platformKey() } : {}),
     });
     const installed = getInstalled(manifest.id);
     onProgress?.({ phase: "done", fraction: 1 });

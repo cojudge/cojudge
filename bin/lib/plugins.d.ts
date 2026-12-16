@@ -5,6 +5,10 @@ export interface PluginManifest {
 	description: string;
 	minCojudge?: string;
 	homepage?: string;
+	kind: 'problems' | 'runtime';
+	/** Runtime plugins only. */
+	language?: string;
+	downloads?: Record<string, { url: string; sha256: string; bin: string }>;
 }
 export interface InstalledPlugin extends PluginManifest {
 	dir: string;
@@ -35,6 +39,10 @@ export const MANIFEST: string;
 export const STATE: string;
 export const DEFAULT_INDEX_URL: string;
 export function getPluginsDir(): string;
+export const RUNTIME_LANGUAGES: string[];
+export const RUNTIME_DIR: string;
+export function platformKey(): string;
+export function runtimeBinDir(language: string): string | null;
 export function validId(id: unknown): boolean;
 export function validateManifest(m: unknown): PluginManifest;
 export function listInstalled(): InstalledPlugin[];

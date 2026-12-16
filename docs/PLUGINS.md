@@ -76,6 +76,40 @@ or edit the installed copy directly. Verify each problem with
 release, and open a PR adding your pack to
 [`cojudge/plugins`](https://github.com/cojudge/plugins).
 
+## Runtime plugins (run code without Docker)
+
+A runtime plugin ships no problems. It pins a toolchain build per platform,
+which is downloaded, sha256-verified and unpacked into
+`~/cojudge/plugins/<id>/runtime/` at install time. While it is enabled, that
+language compiles and runs as local processes instead of in Docker (grading
+included). Disable it to go back to Docker. Only `java` is supported so far.
+
+```json
+{
+  "id": "runtime-java",
+  "name": "Java runtime (Temurin 25)",
+  "version": "25.0.5",
+  "kind": "runtime",
+  "language": "java",
+  "downloads": {
+    "linux-x64": { "url": "https://.../OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz", "sha256": "<hex>", "bin": "jdk-25.0.5.1+2/bin" },
+    "win32-x64": { "url": "https://.../OpenJDK25U-jdk_x64_windows_hotspot_25.0.5.1_2.zip", "sha256": "<hex>", "bin": "jdk-25.0.5.1+2/bin" },
+    "darwin-arm64": { "url": "https://...", "sha256": "<hex>", "bin": "jdk-25.0.5.1+2/Contents/Home/bin" }
+  }
+}
+```
+
+- Keys are `<process.platform>-<process.arch>`; installing on a platform
+  without an entry fails with the list of supported ones.
+- `url` must be https; `sha256` is required and checked before unpacking;
+  `bin` is the archive-relative folder holding `javac`/`java`.
+- `.tar.gz` unpacks with `tar`; `.zip` with `tar` on Windows (bsdtar) and
+  `unzip` elsewhere.
+- Try it from a checkout: `cojudge plugin install ./docs/examples/runtime-java`
+  (Eclipse Temurin JDK 25, ~130 MB download).
+- Local runs are **not sandboxed**: code runs as your user with only the
+  time limit enforced. The memory metric is not reported.
+
 ## Problem ids and slug conflicts
 
 Different packs can ship the same slug (`two-sum`) without clobbering each

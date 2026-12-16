@@ -1,4 +1,4 @@
-import { JAVAC, generateJavaRunner, generateJavaRunnerWithMarker, generateJavaClassSolution, generateJavaInteractiveRunner, generateJavaInteractiveRunnerWithMarker, javaJudgeClass, javaImage, javaListNodeClass, javaTreeNodeClass, javaGraphNodeClass } from "$lib/utils/javaUtil";
+import { JAVAC, LOCAL_JAVAC_ARGS, LOCAL_JAVA_ARGS, generateJavaRunner, generateJavaRunnerWithMarker, generateJavaClassSolution, generateJavaInteractiveRunner, generateJavaInteractiveRunnerWithMarker, javaJudgeClass, javaImage, javaListNodeClass, javaTreeNodeClass, javaGraphNodeClass } from "$lib/utils/javaUtil";
 import { getInteractive, judgeFileForKind } from "$lib/utils/interactiveUtil";
 import { extractOperations } from "$lib/utils/util";
 import { ensureImageAvailable, EXECUTION_TIMEOUT_SECONDS, LINUX_TIMEOUT_CODE, TIMEOUT_MESSAGE } from "$lib/utils/util";
@@ -8,11 +8,13 @@ import tar from 'tar-stream';
 import { resolveProblemFile } from "$lib/server/contentPaths";
 import { ProgramRunner, RunnerCrashError } from "./ProgramRunner";
 import ContainerPool from "./ContainerPool";
+import { LocalWorkspace } from "./LocalWorkspace";
 import { cojudgeContainerLabels } from "$lib/server/containerSession";
 const docker = new Dockerode();
 
 export class JavaRunner extends ProgramRunner {
     private container: Dockerode.Container | null = null;
+    private local: LocalWorkspace | null = null;
     private compiled = false;
     private useMarker = false;
 
@@ -59,6 +61,38 @@ export class JavaRunner extends ProgramRunner {
                 }
             }
 
+            const files: Record<string, string> = {
+                'ListNode.java': javaListNodeClass,
+                'TreeNode.java': javaTreeNodeClass,
+                'GraphNode.java': javaGraphNodeClass
+            };
+            if (getInteractive(problemData)) {
+                const kind = problemData.interactive?.kind ?? 'guess-word';
+                files[judgeFileForKind(kind, 'java')!] = javaJudgeClass(kind);
+            }
+            if (hasMarker) {
+                files['Marker.java'] = await fs.readFile(markerPath, 'utf-8');
+            }
+            if (problemData.classProblem) {
+                const className = problemData.classProblem.userClassName || 'MedianFinder';
+                const operations = extractOperations(this.testCases, className);
+                files[`${className}.java`] = this.code;
+                files['Solution.java'] = generateJavaClassSolution(className, problemData.params, problemData.outputType, operations);
+            } else {
+                files['Solution.java'] = this.code;
+            }
+            files['Main.java'] = runnerCode;
+
+            this.local = await LocalWorkspace.forLanguage('java');
+            if (this.local) {
+                await this.local.writeFiles(files);
+                const r = await this.local.exec('javac', [...LOCAL_JAVAC_ARGS, ...(await this.local.listFiles('.java'))], Number(EXECUTION_TIMEOUT_SECONDS));
+                if (r.exitCode === LINUX_TIMEOUT_CODE) throw new Error(TIMEOUT_MESSAGE);
+                if (r.exitCode !== 0) throw new Error(r.stderr || r.stdout);
+                this.compiled = true;
+                return;
+            }
+
             this.container = await ContainerPool.acquire(javaImage);
             if (!this.container) {
                 await ensureImageAvailable(docker, javaImage);
@@ -73,27 +107,7 @@ export class JavaRunner extends ProgramRunner {
             }
 
             const pack = tar.pack();
-            pack.entry({ name: 'ListNode.java' }, Buffer.from(javaListNodeClass));
-            pack.entry({ name: 'TreeNode.java' }, Buffer.from(javaTreeNodeClass));
-            pack.entry({ name: 'GraphNode.java' }, Buffer.from(javaGraphNodeClass));
-            if (getInteractive(problemData)) {
-                const kind = problemData.interactive?.kind ?? 'guess-word';
-                pack.entry({ name: judgeFileForKind(kind, 'java')! }, Buffer.from(javaJudgeClass(kind)));
-            }
-            if (hasMarker) {
-                const markerCode = await fs.readFile(markerPath, 'utf-8');
-                pack.entry({ name: 'Marker.java' }, Buffer.from(markerCode));
-            }
-            if (problemData.classProblem) {
-                const className = problemData.classProblem.userClassName || 'MedianFinder';
-                const operations = extractOperations(this.testCases, className);
-                const wrapperCode = generateJavaClassSolution(className, problemData.params, problemData.outputType, operations);
-                pack.entry({ name: `${className}.java` }, Buffer.from(this.code));
-                pack.entry({ name: 'Solution.java' }, Buffer.from(wrapperCode));
-            } else {
-                pack.entry({ name: 'Solution.java' }, Buffer.from(this.code));
-            }
-            pack.entry({ name: 'Main.java' }, Buffer.from(runnerCode));
+            for (const [name, content] of Object.entries(files)) pack.entry({ name }, Buffer.from(content));
             pack.finalize();
             await this.container.putArchive(pack as any, { path: '/app' });
 
@@ -125,13 +139,19 @@ export class JavaRunner extends ProgramRunner {
             }
             this.compiled = true;
         } catch (e) {
-            await ContainerPool.markForCleanup(this.container!);
+            if (this.local) {
+                await this.local.dispose();
+                this.local = null;
+            } else if (this.container) {
+                await ContainerPool.markForCleanup(this.container);
+            }
             this.container = null;
             throw e;
         }
     }
 
     async run(): Promise<string[]> {
+        if (this.compiled && this.local) return this.runLocal(this.local);
         if (!this.compiled || !this.container) throw new Error('JavaRunner: not compiled. Call compile() first.');
         try {
             const exec = await this.container.exec({
@@ -170,6 +190,24 @@ export class JavaRunner extends ProgramRunner {
                 await ContainerPool.release(javaImage, this.container);
                 this.container = null;
             }
+            this.compiled = false;
+        }
+    }
+
+    private async runLocal(ws: LocalWorkspace): Promise<string[]> {
+        try {
+            const r = await ws.exec('java', [...LOCAL_JAVA_ARGS, 'Main'], Number(EXECUTION_TIMEOUT_SECONDS));
+            this.lastRunMetrics = { executionTimeMs: r.elapsedMs, memoryKB: 0 };
+            if (r.exitCode === LINUX_TIMEOUT_CODE) throw new Error(TIMEOUT_MESSAGE);
+            if (r.exitCode !== 0) throw new RunnerCrashError(r.stderr || r.stdout, r.stdout);
+            const stdout = this.parseInternalTiming(r.stdout);
+            return stdout.split('---\n').filter(res => res.trim() !== '');
+        } catch (error: any) {
+            if (error && typeof error.partialStdout === 'string') throw error;
+            throw new Error(`${error}`);
+        } finally {
+            await ws.dispose();
+            this.local = null;
             this.compiled = false;
         }
     }

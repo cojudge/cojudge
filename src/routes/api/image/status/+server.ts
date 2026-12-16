@@ -7,6 +7,7 @@ import { phpImage } from '$lib/utils/phpUtil';
 import { pythonImage } from '$lib/utils/pythonUtil';
 import { tsImage } from '$lib/utils/tsUtil';
 import { getPullStatus } from '$lib/server/imagePuller';
+import { runtimeBinDir } from '$lib/server/plugins';
 import { json } from '@sveltejs/kit';
 import Dockerode from 'dockerode';
 import type { RequestHandler } from './$types';
@@ -30,6 +31,10 @@ export const GET: RequestHandler = async ({ url }) => {
     const mapping = imageForLanguage(language);
     if (!mapping) {
         return json({ error: `Unsupported language: ${language}` }, { status: 400 });
+    }
+    // A runtime plugin runs this language locally: no Docker or image needed.
+    if (runtimeBinDir(language)) {
+        return json({ present: true, docker: true, local: true, image: 'local runtime', language: mapping.language, pulling: false });
     }
     const pullStatus = getPullStatus(language);
     try {
