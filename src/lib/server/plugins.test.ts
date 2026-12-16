@@ -412,3 +412,21 @@ describe('plugins', () => {
 		expect((globalThis.fetch as any).mock.calls.length).toBe(calls + 1);
 	});
 });
+
+describe('runtimeEnv', () => {
+	it('strips host toolchain settings and user site-packages', async () => {
+		const { runtimeEnv } = await import('../../../bin/lib/plugins.js');
+		const keys = ['JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS', 'CLASSPATH', 'CPATH', 'C_INCLUDE_PATH', 'CPLUS_INCLUDE_PATH', 'LIBRARY_PATH'];
+		for (const k of keys) vi.stubEnv(k, 'host');
+		try {
+			for (const lang of ['java', 'cpp', 'python']) {
+				const env = runtimeEnv(lang, '/p', '/p/bin');
+				for (const k of keys) expect(env[k], `${lang} ${k}`).toBeUndefined();
+				expect(env.PATH?.startsWith('/p/bin')).toBe(true);
+			}
+			expect(runtimeEnv('python', '/p', '/p/bin').PYTHONNOUSERSITE).toBe('1');
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+});
