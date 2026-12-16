@@ -6,6 +6,7 @@
      */
     import { LOCAL_RUNTIME_PLUGINS, exploreRuntimeUrl } from '$lib/localRuntimes';
     import { showAlert } from '$lib/dialogs';
+    import { goto } from '$app/navigation';
 
     export let language: string;
     /** `runtime` from /api/image/status, when a runtime plugin is installed. */
@@ -32,7 +33,8 @@
 {#if runtime && !runtime.enabled}
     <button class="link-btn" on:click={useLocal} style="margin-left: 0.5rem;" title="Run {language} with the installed local runtime instead of Docker">Use local runtime</button>
 {:else if !runtime && pluginId}
-    <a class="link-btn" href={exploreRuntimeUrl(pluginId)} style="margin-left: 0.5rem;" title="Optionally install a local runtime to run {language} without Docker">Run without Docker</a>
+    <!-- A button, not a link: same look as "Check again" / "Configure" next to it. -->
+    <button class="link-btn" on:click={() => goto(exploreRuntimeUrl(pluginId))} style="margin-left: 0.5rem;" title="Optionally install a local runtime to run {language} without Docker">Run without Docker</button>
 {/if}
 
 <style>

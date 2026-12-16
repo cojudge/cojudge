@@ -8,6 +8,10 @@ jobs:
   verify:
     timeout-minutes: 30
     runs-on: ubuntu-latest
+    env:
+      # Fixed location so the fallback runtime below is found no matter which
+      # content dir the verify scripts use.
+      COJUDGE_PLUGINS_DIR: /tmp/cojudge-plugins
     steps:
       - uses: actions/checkout@v4
 
@@ -25,8 +29,18 @@ jobs:
       - name: Build application
         run: npm run build
 
-      - name: Pull Java runtime image
-        run: docker pull alpine/java:22-jdk
+      # Anonymous Docker Hub pulls from shared runners get throttled (429 /
+      # "authentication required"). Retry, then fall back to the Java runtime
+      # plugin (downloaded from GitHub), which judges without Docker.
+      - name: Java runtime (Docker image, or runtime plugin fallback)
+        run: |
+          for i in 1 2 3; do
+            if docker pull alpine/java:22-jdk; then exit 0; fi
+            echo "docker pull failed (attempt $i); retrying in $((i * 15))s"
+            sleep $((i * 15))
+          done
+          echo "::warning::Docker Hub unavailable; verifying with the local Java runtime plugin instead"
+          node bin/cojudge plugin install cojudge/runtime-java
 
       - name: Verify test coverage counts
         run: node scripts/verify-test-counts.js
