@@ -82,7 +82,7 @@ A runtime plugin ships no problems. It pins a toolchain build per platform,
 which is downloaded, sha256-verified and unpacked into
 `~/cojudge/plugins/<id>/runtime/` at install time. While it is enabled, that
 language compiles and runs as local processes instead of in Docker (problems,
-stdio problems, checkers and the Playground; not the debugger). Disable it to go back to Docker. Only `java` is supported so far.
+stdio problems, checkers and the Playground; not the debugger). Disable it to go back to Docker. Supported: `java`, `cpp`.
 
 ```json
 {
@@ -105,7 +105,19 @@ stdio problems, checkers and the Playground; not the debugger). Disable it to go
   `bin` is the archive-relative folder holding `javac`/`java`.
 - `.tar.gz` unpacks with `tar`; `.zip` with `tar` on Windows (bsdtar) and
   `unzip` elsewhere.
+- `requires` lists runtime plugins installed alongside (`{ id, source, for }`).
+  `runtime-cpp` requires `runtime-java`: problem Markers, checkers and
+  reference solutions are Java, so Java is the *grader* for every language.
+  If it is missing, the editor offers "Install grader" (or "Use local
+  grader" when it is installed but switched to Docker); the Playground
+  never needs it.
+- C++ uses Zig (`zig c++`, Clang + libc++, one archive per platform).
+  Cojudge adds a `<bits/stdc++.h>` shim to the include path, and install
+  runs a one-time warm-up compile (Zig builds libc++, ~30s) into
+  `<plugin>/cache`.
+- Archives may be `.tar.gz`, `.tar.xz` or `.zip`.
 - Try it from a checkout: `cojudge plugin install ./docs/examples/runtime-java`
+  (or `./docs/examples/runtime-cpp`)
   (Eclipse Temurin JDK 25, ~130 MB download).
 - Switch per language with the engine dropdown next to the editor's
   language picker (Local JDK / Docker); it enables/disables the plugin.

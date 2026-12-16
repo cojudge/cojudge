@@ -368,4 +368,47 @@ describe('plugins', () => {
 		expect(() => assertCompatible(m, '0.13.0')).not.toThrow();
 		expect(() => assertCompatible(m, null)).not.toThrow();
 	});
+
+	it('installs runtime requirements alongside and survives a failed warm-up', async () => {
+		const plugins = await import('./plugins');
+		const { createHash } = await import('node:crypto');
+		const pack = async (top: string, exe: string, name: string) => {
+			const build = path.join(tmp, `build-${top}`);
+			await fs.mkdir(path.join(build, top, 'bin'), { recursive: true });
+			await fs.writeFile(path.join(build, top, 'bin', exe), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+			const file = path.join(tmp, name);
+			execFileSync('tar', [name.endsWith('.xz') ? '-cJf' : '-czf', file, '-C', build, top]);
+			const bytes = await fs.readFile(file);
+			return { bytes, sha256: createHash('sha256').update(bytes).digest('hex') };
+		};
+		const jdk = await pack('jdk-x', 'javac', 'jdk.tar.gz');
+		const zig = await pack('zig-x', 'zig', 'zig.tar.xz');
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: any) =>
+			new Response(new Uint8Array(String(url).includes('zig') ? zig.bytes : jdk.bytes)));
+
+		const javaSrc = path.join(tmp, 'src', 'runtime-java');
+		await writeJson(path.join(javaSrc, 'cojudge-plugin.json'), {
+			id: 'runtime-java', name: 'Java', version: '1.0.0', kind: 'runtime', language: 'java',
+			downloads: { [plugins.platformKey()]: { url: 'https://x.test/jdk.tar.gz', sha256: jdk.sha256, bin: 'jdk-x/bin' } }
+		});
+		const cppSrc = path.join(tmp, 'src', 'runtime-cpp');
+		await writeJson(path.join(cppSrc, 'cojudge-plugin.json'), {
+			id: 'runtime-cpp', name: 'C++', version: '1.0.0', kind: 'runtime', language: 'cpp',
+			requires: [{ id: 'runtime-java', source: javaSrc, for: 'grading' }],
+			downloads: { [plugins.platformKey()]: { url: 'https://x.test/zig.tar.xz', sha256: zig.sha256, bin: 'zig-x/bin' } }
+		});
+
+		const logs: string[] = [];
+		await plugins.install(cppSrc, { log: (m: string) => logs.push(m) } as any);
+		// .tar.xz unpacked, the grader came along, and the fake zig's failing warm-up only warned.
+		expect(plugins.runtimeBinDir('cpp')).toMatch(/zig-x[\\/]bin$/);
+		expect(plugins.runtimeBinDir('java')).toMatch(/jdk-x[\\/]bin$/);
+		expect(logs.some((l) => /warm-up failed/.test(l))).toBe(true);
+		expect(logs.some((l) => /also needs runtime-java/.test(l))).toBe(true);
+
+		// Already installed requirements are left alone (no second download).
+		const calls = (globalThis.fetch as any).mock.calls.length;
+		await plugins.install(cppSrc);
+		expect((globalThis.fetch as any).mock.calls.length).toBe(calls + 1);
+	});
 });

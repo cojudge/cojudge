@@ -5,6 +5,79 @@ import { env } from '$env/dynamic/private';
 
 export const cppImage = env.COJUDGE_CPP_IMAGE || 'gcc:13';
 
+/**
+ * Local (runtime plugin) C++ toolchain: `zig c++` (Clang + libc++). libc++
+ * has no GCC <bits/stdc++.h>, which competitive code relies on, so every
+ * local compile gets this shim on its include path.
+ */
+export const CPP_LOCAL_INCLUDE_DIR = 'cojudge_include';
+export const CPP_STDCXX_SHIM = `// Cojudge shim: GCC's <bits/stdc++.h> for Clang/libc++ (zig c++).
+#pragma once
+#include <cassert>
+#include <cctype>
+#include <cerrno>
+#include <cfloat>
+#include <climits>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <bitset>
+#include <chrono>
+#include <complex>
+#include <deque>
+#include <exception>
+#include <functional>
+#include <iomanip>
+#include <iostream>
+#include <istream>
+#include <iterator>
+#include <limits>
+#include <list>
+#include <map>
+#include <memory>
+#include <numeric>
+#include <optional>
+#include <ostream>
+#include <queue>
+#include <random>
+#include <regex>
+#include <set>
+#include <sstream>
+#include <stack>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <type_traits>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <variant>
+#include <vector>
+#if __cplusplus >= 202002L
+#include <bit>
+#include <numbers>
+#include <ranges>
+#include <span>
+#endif
+`;
+
+/** `zig c++` arguments compiling `source` to `output` (no shell). */
+export function localCppCompileArgs(source: string, output: string): string[] {
+    return ['c++', '-std=c++17', '-O2', '-I', CPP_LOCAL_INCLUDE_DIR, '-o', output, source];
+}
+
+/** Files every local C++ workspace needs besides the sources. */
+export function localCppSupportFiles(): Record<string, string> {
+    return { [`${CPP_LOCAL_INCLUDE_DIR}/bits/stdc++.h`]: CPP_STDCXX_SHIM };
+}
+
 export const cppListNodeClass = `
 struct ListNode {
     int val;
@@ -1302,7 +1375,12 @@ export function generateCppRunner(functionName: string, params: Param[], testCas
 
     const crashHandlerCode = `
 #include <signal.h>
+#include <cstdlib>
+#if __has_include(<execinfo.h>)
 #include <execinfo.h>
+#include <unistd.h>
+#define COJUDGE_HAS_BACKTRACE 1
+#endif
 #include <iostream>
 #include <chrono>
 
@@ -1312,10 +1390,12 @@ static void crash_handler(int sig) {
     else if (sig == SIGFPE) std::cerr << " (SIGFPE - divide by zero or arithmetic error)";
     else if (sig == SIGABRT) std::cerr << " (SIGABRT - abort)";
     std::cerr << std::endl;
+#ifdef COJUDGE_HAS_BACKTRACE
     void* array[16];
     size_t size = backtrace(array, 16);
     std::cerr << "Backtrace:" << std::endl;
     backtrace_symbols_fd(array, size, STDERR_FILENO);
+#endif
     _exit(1);
 }
 `;
@@ -1408,15 +1488,22 @@ export function generateCppInteractiveRunner(functionName: string, testCases: an
 
     const crashHandlerCode = `
 #include <signal.h>
+#include <cstdlib>
+#if __has_include(<execinfo.h>)
 #include <execinfo.h>
+#include <unistd.h>
+#define COJUDGE_HAS_BACKTRACE 1
+#endif
 #include <iostream>
 #include <chrono>
 
 static void crash_handler(int sig) {
     std::cerr << "Crash: signal " << sig << std::endl;
+#ifdef COJUDGE_HAS_BACKTRACE
     void* array[16];
     size_t size = backtrace(array, 16);
     backtrace_symbols_fd(array, size, STDERR_FILENO);
+#endif
     _exit(1);
 }
 `;
@@ -1616,15 +1703,22 @@ export function generateCppJudgeRunner(functionName: string, testCases: any[], i
 
     const crashHandlerCode = `
 #include <signal.h>
+#include <cstdlib>
+#if __has_include(<execinfo.h>)
 #include <execinfo.h>
+#include <unistd.h>
+#define COJUDGE_HAS_BACKTRACE 1
+#endif
 #include <iostream>
 #include <chrono>
 
 static void crash_handler(int sig) {
     std::cerr << "Crash: signal " << sig << std::endl;
+#ifdef COJUDGE_HAS_BACKTRACE
     void* array[16];
     size_t size = backtrace(array, 16);
     backtrace_symbols_fd(array, size, STDERR_FILENO);
+#endif
     _exit(1);
 }
 `;

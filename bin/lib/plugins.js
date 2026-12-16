@@ -78,6 +78,7 @@ export function validateManifest(m) {
     }
     out.language = m.language;
     out.downloads = validateDownloads(m.downloads);
+    out.requires = validateRequires(m.requires);
   }
   return out;
 }
@@ -94,7 +95,7 @@ export function validateManifest(m) {
 // `bin` is the archive-relative directory holding the executables.
 // ---------------------------------------------------------------------------
 
-export const RUNTIME_LANGUAGES = ["java"];
+export const RUNTIME_LANGUAGES = ["java", "cpp"];
 const MAX_RUNTIME_ARCHIVE = 1024 * 1024 * 1024;
 export const RUNTIME_DIR = "runtime";
 
@@ -105,6 +106,21 @@ export function platformKey() {
 function safeRelPath(p) {
   if (typeof p !== "string" || !p || path.isAbsolute(p) || /^[A-Za-z]:/.test(p)) return false;
   return !p.split(/[\\/]+/).some((seg) => seg === "..");
+}
+
+/**
+ * Other runtime plugins this one relies on, installed alongside it:
+ *   "requires": [{ "id": "runtime-java", "source": "cojudge/runtime-java", "for": "grading" }]
+ */
+function validateRequires(r) {
+  if (r === undefined) return [];
+  if (!Array.isArray(r)) throw new Error(`${MANIFEST}: requires must be an array`);
+  return r.map((e, i) => {
+    if (!e || !validId(e.id) || typeof e.source !== "string") {
+      throw new Error(`${MANIFEST}: requires[${i}] needs an id and a source`);
+    }
+    return { id: e.id, source: e.source, for: typeof e.for === "string" ? e.for.slice(0, 200) : "" };
+  });
 }
 
 function validateDownloads(d) {
@@ -161,12 +177,15 @@ async function downloadVerified(url, sha256, file, { signal, onProgress } = {}) 
   if (got !== sha256) throw new Error(`Runtime checksum mismatch (expected ${sha256}, got ${got})`);
 }
 
-/** Unpack .tar.gz with tar, .zip with tar (bsdtar ships with Windows 10+) or unzip elsewhere. */
+/**
+ * Unpack an archive: .zip with unzip (tar on Windows, whose bsdtar reads zip),
+ * anything else (.tar.gz, .tar.xz) with `tar -xf`, which detects compression.
+ */
 function extractArchive(file, out, signal) {
   const isZip = /\.zip$/i.test(file);
   const [cmd, args] = isZip && process.platform !== "win32"
     ? ["unzip", ["-q", file, "-d", out]]
-    : ["tar", [isZip ? "-xf" : "-xzf", file, "-C", out]];
+    : ["tar", ["-xf", file, "-C", out]];
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { stdio: ["ignore", "ignore", "pipe"] });
     let stderr = "";
@@ -222,7 +241,7 @@ export function runtimePlugin(language) {
     if (state.platform !== platformKey() || !safeRelPath(state.runtimeBin)) continue;
     const bin = path.join(p.dir, RUNTIME_DIR, state.runtimeBin);
     if (!fs.existsSync(bin)) continue;
-    const entry = { id: p.id, name: p.name, enabled: p.enabled, bin };
+    const entry = { id: p.id, name: p.name, enabled: p.enabled, bin, dir: p.dir };
     if (p.enabled) return entry;
     fallback = fallback || entry;
   }
@@ -606,6 +625,10 @@ export async function install(src, { log = () => {}, signal, onProgress } = {}) 
       installedAt: Date.now(),
       ...(runtimeBin ? { runtimeBin, platform: platformKey() } : {}),
     });
+    if (manifest.kind === "runtime") {
+      await warmUpRuntime(manifest.language, dest, { log, signal, onProgress });
+      await installRequirements(manifest, { log, signal, onProgress });
+    }
     const installed = getInstalled(manifest.id);
     onProgress?.({ phase: "done", fraction: 1 });
     return installed;
@@ -614,6 +637,82 @@ export async function install(src, { log = () => {}, signal, onProgress } = {}) 
     throw e;
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Install missing `requires` (e.g. C++ needs the Java grader). A failure here
+ * is reported but does not undo the main install: the UI offers the missing
+ * piece again where it is needed.
+ */
+async function installRequirements(manifest, { log, signal, onProgress }) {
+  for (const req of manifest.requires || []) {
+    if (getInstalled(req.id)) continue;
+    throwIfAborted(signal);
+    log(`${manifest.name} also needs ${req.id}${req.for ? ` (${req.for})` : ""}; installing it...`);
+    onProgress?.({ phase: "requires", id: req.id });
+    try {
+      await install(req.source, {
+        log,
+        signal,
+        onProgress: (e) => onProgress?.({ ...e, dependency: req.id }),
+      });
+    } catch (e) {
+      if (signal?.aborted || e?.name === "AbortError") throw e;
+      log(`Warning: could not install ${req.id}: ${e?.message || e}. Install it later with \`cojudge plugin install ${req.source}\`.`);
+    }
+  }
+}
+
+/** Environment for running a runtime plugin's tools (shared by warm-up and runs). */
+export function runtimeEnv(language, pluginDir, binDir) {
+  const env = { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH || ""}` };
+  if (language === "java") env.JAVA_HOME = path.dirname(binDir);
+  if (language === "cpp") {
+    // Zig builds libc++ once into this cache; keep it inside the plugin so
+    // uninstalling removes it and runs share it.
+    env.ZIG_GLOBAL_CACHE_DIR = path.join(pluginDir, "cache");
+    env.ZIG_LOCAL_CACHE_DIR = path.join(pluginDir, "cache");
+  }
+  return env;
+}
+
+/**
+ * One-time work so the user's first run is not slow: Zig compiles libc++ on
+ * first use (~30s+), so build a hello world now. Failure is logged only.
+ */
+async function warmUpRuntime(language, dir, { log, signal, onProgress }) {
+  if (language !== "cpp") return;
+  const state = readJson(path.join(dir, STATE)) || {};
+  const bin = path.join(dir, RUNTIME_DIR, state.runtimeBin || "");
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "cojudge-warmup-"));
+  log("Preparing the C++ compiler (one-time, may take a minute)...");
+  onProgress?.({ phase: "prepare" });
+  try {
+    fs.writeFileSync(path.join(work, "main.cpp"), "#include <iostream>\n#include <vector>\n#include <string>\nint main(){ std::vector<std::string> v{\"ok\"}; std::cout << v[0] << std::endl; }\n");
+    const exe = path.join(bin, process.platform === "win32" ? "zig.exe" : "zig");
+    const out = process.platform === "win32" ? "main.exe" : "main";
+    await new Promise((resolve, reject) => {
+      const child = spawn(exe, ["c++", "-std=c++17", "-O2", "-o", out, "main.cpp"], {
+        cwd: work, env: runtimeEnv(language, dir, bin), stdio: ["ignore", "ignore", "pipe"], windowsHide: true,
+      });
+      let stderr = "";
+      child.stderr.on("data", (d) => (stderr += d));
+      const onAbort = () => child.kill("SIGTERM");
+      signal?.addEventListener("abort", onAbort, { once: true });
+      child.on("error", reject);
+      child.on("close", (code) => {
+        signal?.removeEventListener("abort", onAbort);
+        if (signal?.aborted) reject(cancelledError());
+        else if (code !== 0) reject(new Error(stderr.trim() || `exit ${code}`));
+        else resolve();
+      });
+    });
+  } catch (e) {
+    if (signal?.aborted || e?.name === "AbortError") throw e;
+    log(`Warning: compiler warm-up failed (the first run will be slower): ${e?.message || e}`);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
   }
 }
 

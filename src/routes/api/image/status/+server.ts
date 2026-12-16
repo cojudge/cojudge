@@ -8,6 +8,7 @@ import { pythonImage } from '$lib/utils/pythonUtil';
 import { tsImage } from '$lib/utils/tsUtil';
 import { getPullStatus } from '$lib/server/imagePuller';
 import { runtimePlugin } from '$lib/server/plugins';
+import { GRADER_PLUGIN, graderStatus } from '$lib/server/grader';
 import { json } from '@sveltejs/kit';
 import Dockerode from 'dockerode';
 import type { RequestHandler } from './$types';
@@ -36,7 +37,9 @@ export const GET: RequestHandler = async ({ url }) => {
     const rt = runtimePlugin(language);
     const runtime = rt ? { runtime: { id: rt.id, name: rt.name, enabled: rt.enabled } } : {};
     if (rt?.enabled) {
-        return json({ present: true, docker: true, local: true, image: rt.name, language: mapping.language, pulling: false, ...runtime });
+        // Non-Java languages are still graded by Java Markers: report where.
+        const grader = language === 'java' ? 'local' : await graderStatus();
+        return json({ present: true, docker: true, local: true, image: rt.name, language: mapping.language, pulling: false, grader, graderPlugin: GRADER_PLUGIN, ...runtime });
     }
     const pullStatus = getPullStatus(language);
     try {

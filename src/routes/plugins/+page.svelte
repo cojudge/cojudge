@@ -29,6 +29,8 @@
 		status: 'running' | 'succeeded' | 'failed' | 'cancelled';
 		progress: {
 			phase: string;
+			dependency?: string;
+			id?: string;
 			received?: number;
 			total?: number;
 			fraction?: number;
@@ -250,6 +252,11 @@
 
 	function progressLabel(job: InstallJob): string {
 		const p = job.progress;
+		const label = phaseLabel(p);
+		return p.dependency && p.phase !== 'done' ? `Also installing ${p.dependency}: ${label}` : label;
+	}
+
+	function phaseLabel(p: InstallJob['progress']): string {
 		switch (p.phase) {
 			case 'resolve':
 				return 'Looking up latest release…';
@@ -267,6 +274,10 @@
 			}
 			case 'installing':
 				return 'Finishing…';
+			case 'prepare':
+				return 'Preparing compiler (one-time, up to a minute)…';
+			case 'requires':
+				return `Installing ${p.id ?? 'required plugin'}…`;
 			case 'done':
 				return 'Done';
 			default:

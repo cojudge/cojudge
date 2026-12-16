@@ -1,4 +1,4 @@
-import { cppImage, cppListNodeClass, cppTreeNodeClass, cppGraphNodeClass, generateCppRunner, generateCppInteractiveRunner, generateCppClassSolution } from "$lib/utils/cppUtil";
+import { cppImage, localCppCompileArgs, localCppSupportFiles, cppListNodeClass, cppTreeNodeClass, cppGraphNodeClass, generateCppRunner, generateCppInteractiveRunner, generateCppClassSolution } from "$lib/utils/cppUtil";
 import { getInteractive } from "$lib/utils/interactiveUtil";
 import { extractOperations } from "$lib/utils/util";
 import { ensureImageAvailable, EXECUTION_TIMEOUT_SECONDS, LINUX_TIMEOUT_CODE, TIMEOUT_MESSAGE } from "$lib/utils/util";
@@ -8,12 +8,14 @@ import tar from 'tar-stream';
 import { resolveProblemFile } from "$lib/server/contentPaths";
 import { ProgramRunner, RunnerCrashError } from "./ProgramRunner";
 import ContainerPool from "./ContainerPool";
+import { LocalWorkspace } from "./LocalWorkspace";
 import { cojudgeContainerLabels } from "$lib/server/containerSession";
 
 const docker = new Dockerode();
 
 export class CppRunner extends ProgramRunner {
     private container: Dockerode.Container | null = null;
+    private local: LocalWorkspace | null = null;
     private compiled = false;
 
     constructor(problemId: string, testCases: any[], code: string) {
@@ -30,6 +32,32 @@ export class CppRunner extends ProgramRunner {
                 ? generateCppInteractiveRunner(problemData.functionName, this.testCases, interactive)
                 : generateCppRunner(problemData.functionName, problemData.params, this.testCases, problemData.checkGraphClone);
 
+            const files: Record<string, string> = {
+                'ListNode.cpp': cppListNodeClass,
+                'TreeNode.cpp': cppTreeNodeClass,
+                'GraphNode.cpp': cppGraphNodeClass
+            };
+            if (problemData.classProblem) {
+                const className = problemData.classProblem.userClassName || 'MedianFinder';
+                const operations = extractOperations(this.testCases, className);
+                files[`${className}.cpp`] = this.code;
+                files['Solution.cpp'] = generateCppClassSolution(className, problemData.params, problemData.outputType, operations);
+            } else {
+                files['Solution.cpp'] = this.code;
+            }
+            files['Main.cpp'] = runnerCode;
+
+            this.local = await LocalWorkspace.forLanguage('cpp');
+            if (this.local) {
+                await this.local.writeFiles({ ...localCppSupportFiles(), ...files });
+                // Generous limit: a first compile without warm-up builds libc++.
+                const r = await this.local.exec('zig', localCppCompileArgs('Main.cpp', LocalWorkspace.exeName('main')), Number(EXECUTION_TIMEOUT_SECONDS) * 4);
+                if (r.exitCode === LINUX_TIMEOUT_CODE) throw new Error(TIMEOUT_MESSAGE);
+                if (r.exitCode !== 0) throw new Error(r.stderr || r.stdout);
+                this.compiled = true;
+                return;
+            }
+
             this.container = await ContainerPool.acquire(cppImage);
             if (!this.container) {
                 await ensureImageAvailable(docker, cppImage);
@@ -44,21 +72,7 @@ export class CppRunner extends ProgramRunner {
             }
 
             const pack = tar.pack();
-            pack.entry({ name: 'ListNode.cpp' }, Buffer.from(cppListNodeClass));
-            pack.entry({ name: 'TreeNode.cpp' }, Buffer.from(cppTreeNodeClass));
-            pack.entry({ name: 'GraphNode.cpp' }, Buffer.from(cppGraphNodeClass));
-            if (problemData.classProblem) {
-                const className = problemData.classProblem.userClassName || 'MedianFinder';
-                const operations = extractOperations(this.testCases, className);
-                const wrapperCode = generateCppClassSolution(className, problemData.params, problemData.outputType, operations);
-                const userCode = this.code;
-                pack.entry({ name: `${className}.cpp` }, Buffer.from(userCode));
-                pack.entry({ name: 'Solution.cpp' }, Buffer.from(wrapperCode));
-            } else {
-                const solutionCode = this.code;
-                pack.entry({ name: 'Solution.cpp' }, Buffer.from(solutionCode));
-            }
-            pack.entry({ name: 'Main.cpp' }, Buffer.from(runnerCode));
+            for (const [name, content] of Object.entries(files)) pack.entry({ name }, Buffer.from(content));
             pack.finalize();
             await this.container.putArchive(pack as any, { path: '/app' });
 
@@ -86,6 +100,10 @@ export class CppRunner extends ProgramRunner {
             if (inspect.ExitCode !== 0) throw new Error(stderr || stdout);
             this.compiled = true;
         } catch (e) {
+            if (this.local) {
+                await this.local.dispose();
+                this.local = null;
+            }
             if (this.container) {
                 await ContainerPool.markForCleanup(this.container);
                 this.container = null;
@@ -95,6 +113,7 @@ export class CppRunner extends ProgramRunner {
     }
 
     async run(): Promise<string[]> {
+        if (this.compiled && this.local) return this.runLocal(this.local);
         if (!this.container || !this.compiled) {
             throw new Error('CppRunner: not compiled. Call compile() first.');
         }
@@ -128,6 +147,21 @@ export class CppRunner extends ProgramRunner {
                 await ContainerPool.release(cppImage, this.container);
                 this.container = null;
             }
+            this.compiled = false;
+        }
+    }
+
+    private async runLocal(ws: LocalWorkspace): Promise<string[]> {
+        try {
+            const r = await ws.execProgram(LocalWorkspace.exeName('main'), [], Number(EXECUTION_TIMEOUT_SECONDS));
+            this.lastRunMetrics = { executionTimeMs: r.elapsedMs, memoryKB: 0 };
+            if (r.exitCode === LINUX_TIMEOUT_CODE) throw new Error(TIMEOUT_MESSAGE);
+            if (r.exitCode !== 0) throw new RunnerCrashError(r.stderr || r.stdout, r.stdout);
+            const stdout = this.parseInternalTiming(r.stdout);
+            return stdout.split('---\n').filter((res) => res.trim() !== '');
+        } finally {
+            await ws.dispose();
+            this.local = null;
             this.compiled = false;
         }
     }

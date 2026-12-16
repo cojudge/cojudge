@@ -2,7 +2,7 @@ import { spawn } from 'child_process';
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
-import { runtimeBinDir } from '$lib/server/plugins';
+import { runtimeEnv, runtimePlugin } from '$lib/server/plugins';
 import { LINUX_TIMEOUT_CODE } from '$lib/utils/util';
 
 /** Cap per stream so a runaway print loop cannot exhaust server memory. */
@@ -17,21 +17,33 @@ export type LocalExecResult = { exitCode: number; stdout: string; stderr: string
  * trade-off for not needing Docker on a single-user offline judge.
  */
 export class LocalWorkspace {
-    private constructor(readonly dir: string, private readonly binDir: string) {}
+    private constructor(
+        readonly dir: string,
+        private readonly binDir: string,
+        private readonly env: NodeJS.ProcessEnv
+    ) {}
 
-    /** Workspace for `language`, or null when no runtime plugin provides it. */
+    /** Workspace for `language`, or null when no enabled runtime plugin provides it. */
     static async forLanguage(language: string): Promise<LocalWorkspace | null> {
-        const binDir = runtimeBinDir(language);
-        if (!binDir) return null;
+        const rt = runtimePlugin(language);
+        if (!rt || !rt.enabled) return null;
         const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cojudge-run-'));
-        return new LocalWorkspace(dir, binDir);
+        return new LocalWorkspace(dir, rt.bin, runtimeEnv(language, rt.dir, rt.bin));
     }
 
+    /** Write files; names may contain `/` for subfolders but never leave the workspace. */
     async writeFiles(files: Record<string, string>): Promise<void> {
-        await Promise.all(Object.entries(files).map(([name, content]) => {
-            if (name !== path.basename(name)) throw new Error(`Invalid workspace file name: ${name}`);
-            return fs.writeFile(path.join(this.dir, name), content, 'utf8');
+        await Promise.all(Object.entries(files).map(async ([name, content]) => {
+            const target = path.resolve(this.dir, name);
+            if (!target.startsWith(path.resolve(this.dir) + path.sep)) throw new Error(`Invalid workspace file name: ${name}`);
+            await fs.mkdir(path.dirname(target), { recursive: true });
+            await fs.writeFile(target, content, 'utf8');
         }));
+    }
+
+    /** Platform file name of an executable built in the workspace (`main` -> `main.exe` on Windows). */
+    static exeName(base: string): string {
+        return process.platform === 'win32' ? `${base}.exe` : base;
     }
 
     async listFiles(ext: string): Promise<string[]> {
@@ -44,13 +56,16 @@ export class LocalWorkspace {
      * LINUX_TIMEOUT_CODE, matching the `timeout` exit code Docker runs use.
      */
     exec(tool: string, args: string[], timeoutSec: number, stdin: string = ''): Promise<LocalExecResult> {
-        const exe = path.join(this.binDir, process.platform === 'win32' ? `${tool}.exe` : tool);
-        const javaHome = path.dirname(this.binDir);
-        const env = {
-            ...process.env,
-            JAVA_HOME: javaHome,
-            PATH: `${this.binDir}${path.delimiter}${process.env.PATH ?? ''}`
-        };
+        return this.spawnIn(path.join(this.binDir, LocalWorkspace.exeName(tool)), args, timeoutSec, stdin);
+    }
+
+    /** Run a program built in the workspace (e.g. the compiled C++ binary). */
+    execProgram(file: string, args: string[], timeoutSec: number, stdin: string = ''): Promise<LocalExecResult> {
+        return this.spawnIn(path.join(this.dir, file), args, timeoutSec, stdin);
+    }
+
+    private spawnIn(exe: string, args: string[], timeoutSec: number, stdin: string): Promise<LocalExecResult> {
+        const env = this.env;
         const started = Date.now();
         return new Promise((resolve, reject) => {
             const child = spawn(exe, args, {

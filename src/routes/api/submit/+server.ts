@@ -3,6 +3,7 @@ import type { RequestHandler } from './$types';
 import fs from 'fs/promises';
 import vm from 'vm';
 import { ensureUserContentSeeded, resolveProblemFile } from '$lib/server/contentPaths';
+import { GRADER_MISSING_MESSAGE } from '$lib/server/grader';
 import { getMarkerResponses, prepareMarker, type PreparedMarker } from '../../../lib/markerRunner';
 import { ProgramRunner } from '$lib/runners/ProgramRunner';
 import { JavaRunner } from '$lib/runners/JavaRunner';
@@ -246,7 +247,9 @@ async function executeSubmit(problemId: string, language: string, code: string, 
                     preparedMarker
                 );
                 preparedMarker = null;
-            } catch (e) {
+            } catch (e: any) {
+                // No grader at all is not a wrong answer: surface it as the run error.
+                if (e?.message === GRADER_MISSING_MESSAGE) throw e;
                 markerResponses = testCases.map((_, i) => ({
                     actualAnswer: parsed[i]?.output ?? '',
                     correctAnswer: parsed[i]?.output ?? '',

@@ -1,4 +1,4 @@
-import { cppImage } from "$lib/utils/cppUtil";
+import { cppImage, localCppCompileArgs, localCppSupportFiles } from "$lib/utils/cppUtil";
 import { csharpImage } from "$lib/utils/csharpUtil";
 import { goImage } from "$lib/utils/goUtil";
 import { JAVAC, LOCAL_JAVAC_ARGS, LOCAL_JAVA_ARGS, javaImage } from "$lib/utils/javaUtil";
@@ -30,8 +30,11 @@ export abstract class PlaygroundRunner {
     protected container: Dockerode.Container | null = null;
     /** Set by subclasses that compiled into a local runtime workspace instead of Docker. */
     protected local: LocalWorkspace | null = null;
-    /** Executable + args for local runs; stdin is piped in. */
-    protected localRun: { tool: string; args: string[] } | null = null;
+    /**
+     * What a local run executes; stdin is piped in. `tool` is a runtime
+     * executable (e.g. java), `program` a file built in the workspace.
+     */
+    protected localRun: { tool?: string; program?: string; args: string[] } | null = null;
 
     constructor(code: string) {
         this.code = code;
@@ -50,7 +53,11 @@ export abstract class PlaygroundRunner {
      */
     async runCase(stdin: string = '', timeoutSeconds: number = Number(EXECUTION_TIMEOUT_SECONDS)): Promise<RunCaseResult> {
         if (this.local && this.localRun) {
-            const r = await this.local.exec(this.localRun.tool, this.localRun.args, Math.max(0.1, timeoutSeconds), stdin ?? '');
+            const limit = Math.max(0.1, timeoutSeconds);
+            const { tool, program, args } = this.localRun;
+            const r = program
+                ? await this.local.execProgram(program, args, limit, stdin ?? '')
+                : await this.local.exec(tool!, args, limit, stdin ?? '');
             const timedOut = r.exitCode === LINUX_TIMEOUT_CODE;
             return { output: r.stdout, logs: r.stderr, exitCode: r.exitCode, timedOut, timeMs: r.elapsedMs };
         }
@@ -242,6 +249,19 @@ export class PlaygroundCppRunner extends PlaygroundRunner {
     protected readonly image = cppImage;
 
     async compile(): Promise<void> {
+        const local = await LocalWorkspace.forLanguage('cpp');
+        if (local) {
+            this.local = local;
+            const exe = LocalWorkspace.exeName('main');
+            this.localRun = { program: exe, args: [] };
+            await local.writeFiles({ ...localCppSupportFiles(), 'main.cpp': this.code });
+            const r = await local.exec('zig', localCppCompileArgs('main.cpp', exe), Number(EXECUTION_TIMEOUT_SECONDS) * 4);
+            if (r.exitCode !== 0) {
+                await this.dispose();
+                throw new Error(r.exitCode === LINUX_TIMEOUT_CODE ? TIMEOUT_MESSAGE : `Compilation failed:\n${r.stderr || r.stdout}`);
+            }
+            return;
+        }
         this.container = await ContainerPool.acquire(cppImage);
         if (!this.container) {
             await ensureImageAvailable(docker, cppImage);
