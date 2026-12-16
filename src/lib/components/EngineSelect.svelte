@@ -70,14 +70,14 @@
 {/if}
 
 <style>
+    /* Same rules as #language-select so the two read as a pair. */
     .engine-select {
         background: var(--color-bg);
         color: var(--color-text);
         border: 1px solid var(--color-border);
         border-radius: 6px;
-        padding: 4px 6px;
+        padding: 6px 8px;
         font-family: inherit;
-        font-size: 0.85rem;
     }
     .engine-label {
         font-size: 0.85rem;

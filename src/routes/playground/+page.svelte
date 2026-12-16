@@ -7509,6 +7509,11 @@ echo "hello\\n";`,
                     <span style="font-size:0.9rem;color:var(--color-text-secondary);">Whiteboard</span>
                 {:else}
                 <div style="display:flex;align-items:center;gap:var(--spacing-1);">
+                    <!-- Left of the label: the header is right-aligned, so the
+                         Language select stays put when this one comes and goes. -->
+                    {#if language !== 'plaintext' && language !== 'markdown'}
+                        <span style="margin-right:var(--spacing-2);"><EngineSelect {language} /></span>
+                    {/if}
                     <label for="language-select" style="font-size:0.9rem;color:var(--color-text-secondary);margin-right:4px;">Language</label>
                     <select
                         id="language-select"
@@ -7543,9 +7548,6 @@ echo "hello\\n";`,
                         <option value="plaintext">Plaintext</option>
                         <option value="markdown">Markdown</option>
                     </select>
-                    {#if language !== 'plaintext' && language !== 'markdown'}
-                        <EngineSelect {language} />
-                    {/if}
                 </div>
                 {#if language === 'markdown'}
                     <div class="markdown-mode-switch" role="group" aria-label="Markdown view mode">
