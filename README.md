@@ -29,7 +29,7 @@
 
 - **Honest practice.** Nothing to reach for when a problem gets hard: no AI, no hints tab, no solutions forum (until you open the reference solution yourself).
 - **Works anywhere.** On a plane, on a train, on a locked-down network, or with Wi-Fi off on purpose. Everything runs on your machine.
-- **A real judge.** 151 built-in problems (plus more from [problem packs](https://github.com/cojudge/plugins)) with sample tests, hidden tests and reference solutions, judged in Docker sandboxes, with a step debugger and a visualizer. All problems are tested for all programming languages we support
+- **A real judge.** 151 built-in problems (plus more from [problem packs](https://github.com/cojudge/plugins)) with sample tests, hidden tests and reference solutions, judged in Docker sandboxes or, for Java, C++ and Python, with optional local runtimes that need no Docker, plus a step debugger and a visualizer. All problems are tested for all programming languages we support
 - **Free and open source.** MIT-licensed. Your code and progress stay local.
 
 
@@ -39,7 +39,7 @@
 <tr>
 <td width="40%" valign="middle">
 <h3>Problem view</h3>
-Statement, examples and hints on the left; an editor for 8 languages on the right. Run the sample tests or submit against the hidden ones, judged in a Docker sandbox on your machine.
+Statement, examples and hints on the left; an editor for 8 languages on the right. Run the sample tests or submit against the hidden ones, judged on your machine in a Docker sandbox or with a local runtime.
 </td>
 <td width="60%">
 <img src="screenshots/problem.png" alt="Problem view" width="100%" />
@@ -96,7 +96,7 @@ Windows (PowerShell)
 irm https://raw.githubusercontent.com/cojudge/cojudge/main/install-desktop.ps1 | iex
 ```
 
-You also need [Docker](https://docs.docker.com/get-docker/) running to judge code. Browsing problems works without it. Don't have Docker? Try [cojudge.cloud](https://cojudge.cloud) first. More options (CLI-only, from source, containerized) are in [Quickstart](#quickstart).
+To judge code you need either [Docker](https://docs.docker.com/get-docker/) running, or **no Docker at all** for Java, C++ and Python: install their [local runtimes](#local-runtimes-no-docker) from the in-app Plugins page (Explore). Browsing problems works without either. More options (CLI-only, from source, containerized) are in [Quickstart](#quickstart).
 
 ## Highlights
 
@@ -107,6 +107,7 @@ You also need [Docker](https://docs.docker.com/get-docker/) running to judge cod
 - **Custom test cases**: add your own inputs and compare the expected output with yours
 - **Dynamic judging**: each problem can use custom `isCorrect(output)` logic, so any valid answer passes, not just one exact string
 - **Docker sandboxes**: consistent, isolated runs on every machine
+- **No Docker? Local runtimes** for Java, C++ and Python: one-click plugins that download a pinned JDK, C++ compiler or Python and judge without Docker ([details](#local-runtimes-no-docker))
 - **Desktop app and CLI**: native app for macOS, Windows and Linux, plus `cojudge init / run / submit` from your own editor
 - **Code playground**: run snippets in any of the 8 languages without a problem
 - **Progress tracking** and browser-like tabs for your solutions, stored locally
@@ -118,14 +119,14 @@ You also need [Docker](https://docs.docker.com/get-docker/) running to judge cod
 ## Requirements
 
 - Node.js (v18+) and npm for CLI or source installs; desktop releases bundle Node.js
-- Docker (installed and running, only required while judging)
+- To judge code, either Docker (installed and running) or the [local runtimes](#local-runtimes-no-docker) for Java, C++ and Python (no Docker needed)
 
 ## Quickstart
 
 ### 1. Installation
 
 #### Desktop app
-Desktop builds bundle Node.js; Docker is only required when running, submitting, or debugging code. After installing the app, open the homepage menu and choose **CLI** to put `cojudge` on your PATH (no separate Node.js install).
+Desktop builds bundle Node.js. Running, submitting and debugging code need Docker, except Java, C++ and Python with [local runtimes](#local-runtimes-no-docker) (the debugger still needs Docker). After installing the app, open the homepage menu and choose **CLI** to put `cojudge` on your PATH (no separate Node.js install).
 
 - **macOS / Linux** (recommended, no Gatekeeper `xattr` needed):
   ```bash
@@ -177,9 +178,9 @@ cojudge
 | `cojudge` | Start server & open browser |
 | `cojudge <slug> <file>` | Open specific problem in browser with local file |
 | `cojudge init <slug> [--lang <lang>] [--output <filename>]` | Initialize a problem file with starter code with filename. Fall back to, for example `solution.rs`, if `filename` is not provided |
-| `cojudge run <slug> <file>` | Run sample tests for a problem from CLI (require running Docker) |
-| `cojudge submit <slug> <file>`| Submit code for a problem from CLI (require running Docker) |
-| `cojudge run <file>` | Run a playground file from CLI (require running Docker) |
+| `cojudge run <slug> <file>` | Run sample tests for a problem from CLI (needs Docker or a local runtime) |
+| `cojudge submit <slug> <file>`| Submit code for a problem from CLI (needs Docker or a local runtime) |
+| `cojudge run <file>` | Run a playground file from CLI (needs Docker or a local runtime) |
 | `cojudge list` | List all available problem slugs |
 | `cojudge plugin search [keyword]` | Browse the problem-pack catalog |
 | `cojudge plugin install <id\|owner/repo>` | Install a problem pack (catalog id, GitHub repo, URL or local folder) |
@@ -199,7 +200,7 @@ cojudge
 | `cojudge version` | Same as `--version` |
 | `cojudge -h, --help` | Show help message |
 
-**Note:** You can browse problems and organize solutions without Docker. Docker is only required when you actually want to `Run` or `Submit` code, either from the web UI or CLI.
+**Note:** You can browse problems and organize solutions without Docker. To `Run` or `Submit` code (web UI or CLI) you need Docker, or a [local runtime](#local-runtimes-no-docker) for Java, C++ or Python.
 
 ### Manual Global Installation (If you prefer)
 If you'd rather install it globally via NPM and have the necessary permissions:
@@ -238,7 +239,7 @@ This builds a local image named `cojudge` and runs it, mapping the host Docker s
 
 ## Desktop Apps
 
-Cojudge can also run as a native Tauri application on macOS, Windows, and Linux. The application bundles its Node.js backend, problems, and courses, so users do not need to install Node.js. Docker is still required when running or debugging code.
+Cojudge can also run as a native Tauri application on macOS, Windows, and Linux. The application bundles its Node.js backend, problems, and courses, so users do not need to install Node.js. Running code needs Docker or, for Java, C++ and Python, a [local runtime](#local-runtimes-no-docker); debugging needs Docker.
 
 See [`docs/DESKTOP.md`](docs/DESKTOP.md) for development, DMG, signing, and notarization instructions.
 
@@ -258,6 +259,22 @@ npm install
 ```bash
 npm run dev
 ```
+
+## Local runtimes (no Docker)
+
+Java, C++ and Python can run and be judged **without Docker**. Install the runtime from the in-app **Plugins** page (Explore tab), or from the CLI:
+
+```bash
+cojudge plugin install runtime-java     # Eclipse Temurin JDK 25 (~130 MB)
+cojudge plugin install runtime-cpp      # Zig 0.17.1 as a self-contained Clang/libc++ toolchain (~55 MB)
+cojudge plugin install runtime-python   # portable CPython 3.11 (~25 MB)
+```
+
+- Nothing needs to be installed on the computer first: each plugin downloads a pinned, checksum-verified build (no system Java, compiler, Xcode or Python required).
+- Problems are graded by Java, so the C++ and Python runtimes install `runtime-java` (the "grader") alongside. The Playground doesn't need it.
+- Switch per language between **Local** and **Docker** with the engine dropdown next to the editor's language picker, or `cojudge plugin enable|disable <id>`.
+- Limits: local runs are not sandboxed (time limit only), the memory metric isn't reported, and the debugger still needs Docker. The other languages (TypeScript, Rust, C#, Go, PHP) still use Docker.
+- Requires Cojudge 0.13.0 or newer. Format and details: [`docs/PLUGINS.md`](docs/PLUGINS.md#runtime-plugins-run-code-without-docker).
 
 ## Problem packs (plugins)
 
@@ -300,7 +317,7 @@ Some test cases and reference marker solutions were AI‑assisted and human‑re
 
 This is a more complicated process but it is definitely doable.
 
-1. For starter you need to create a new class that extends class `ProgramRunner.ts` (e.g. `JavascriptRunner.ts`) and implement your own `abstract compile()` and `abstract run()`. It's expected that all runtimes will be executed via [Dockerode](https://github.com/apocas/dockerode)
+1. For starter you need to create a new class that extends class `ProgramRunner.ts` (e.g. `JavascriptRunner.ts`) and implement your own `abstract compile()` and `abstract run()`. Runtimes execute via [Dockerode](https://github.com/apocas/dockerode); a language can additionally support Docker-free runs through a runtime plugin and `LocalWorkspace` (see Java, C++ and Python, and [`docs/PLUGINS.md`](docs/PLUGINS.md#runtime-plugins-run-code-without-docker))
 
 2. Implement all the `displayOutput({inputType})` and `to_{inputType}()` methods on your custom utilitiy class (e.g. `javascriptUtil.ts`)
 
