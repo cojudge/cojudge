@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
+	import { showConfirm } from '$lib/dialogs';
 
 	type Installed = {
 		id: string;
@@ -402,7 +403,7 @@
 						<button
 							class="danger"
 							disabled={isBusy}
-							onclick={() => confirm(`Uninstall ${p.name}? Your progress is kept.`) && act('uninstall', { id: p.id }, `Uninstalled ${p.name}`)}
+							onclick={async () => (await showConfirm(`Uninstall ${p.name}? Your progress is kept.`, { title: 'Uninstall plugin?', confirmLabel: 'Uninstall', tone: 'danger' })) && act('uninstall', { id: p.id }, `Uninstalled ${p.name}`)}
 						>
 							Uninstall
 						</button>

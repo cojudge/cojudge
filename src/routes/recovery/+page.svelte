@@ -9,6 +9,7 @@
 	import { PASTED_IMAGES_KEY, getAllPastedImages } from '$lib/utils/imageStore';
 	import { isDesktopRuntime } from '$lib/firebaseSettings';
 	import { onMount } from 'svelte';
+	import { showConfirm } from '$lib/dialogs';
 
 	// Safe-mode storage inspector. Deliberately dependency-light: no Monaco,
 	// no whiteboard, no execution panels. Everything runs client-side against
@@ -134,8 +135,8 @@
 		}
 	}
 
-	function deleteFile(slug: string, fileId: string, fileName: string) {
-		if (!confirm(`Delete "${fileName}" and all of its language variants? This cannot be undone.`)) return;
+	async function deleteFile(slug: string, fileId: string, fileName: string) {
+		if (!(await showConfirm(`Delete "${fileName}" and all of its language variants? This cannot be undone.`, { title: 'Delete file?', confirmLabel: 'Delete', tone: 'danger' }))) return;
 		try {
 			const files = readFiles();
 			const entries = JSON.parse(files[slug] ?? '[]') as Array<Record<string, unknown>>;
@@ -148,8 +149,8 @@
 		}
 	}
 
-	function dropPlayground() {
-		if (!confirm('Delete the ENTIRE playground workspace? Your problem solutions are kept. This cannot be undone.')) return;
+	async function dropPlayground() {
+		if (!(await showConfirm('Delete the ENTIRE playground workspace? Your problem solutions are kept. This cannot be undone.', { title: 'Delete playground?', confirmLabel: 'Delete', tone: 'danger' }))) return;
 		try {
 			const files = readFiles();
 			delete files.playground;
