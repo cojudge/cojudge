@@ -98,7 +98,8 @@ fn reveal_window(window: &tauri::WebviewWindow) {
         if let Some(splash) = &splash {
             if splash.is_maximized().unwrap_or(false) {
                 let _ = window.maximize();
-            } else if let (Ok(position), Ok(size)) = (splash.outer_position(), splash.inner_size()) {
+            } else if let (Ok(position), Ok(size)) = (splash.outer_position(), splash.inner_size())
+            {
                 let _ = window.set_size(size);
                 let _ = window.set_position(position);
             }
@@ -120,13 +121,73 @@ fn show_splash(app: &tauri::AppHandle) {
         WebviewUrl::App("splash.html".into()),
     )
     .title("Cojudge")
-    .inner_size(1400.0, 900.0)
+    .inner_size(initial_window_size(app).0, initial_window_size(app).1)
     .min_inner_size(300.0, 300.0)
     .center()
     .build()
     {
         eprintln!("failed to show the splash window: {error}");
     }
+}
+
+/// Hosts Firebase Auth loads in hidden iframes (the `__/auth/iframe` page on
+/// the project's authDomain, and the Google APIs it pulls in). WebKitGTK reports
+/// subframe navigations to `on_navigation`, so without this they would be sent
+/// to the system browser on every launch and sign-in/sync would break.
+/// The authDomain is user-configurable, so allow any Firebase-hosted domain.
+fn loads_in_webview(url: &tauri::Url) -> bool {
+    if url.scheme() != "https" {
+        return false;
+    }
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    const GOOGLE_HOSTS: [&str; 5] = [
+        "apis.google.com",
+        "accounts.google.com",
+        "www.google.com",
+        "securetoken.googleapis.com",
+        "identitytoolkit.googleapis.com",
+    ];
+    GOOGLE_HOSTS.contains(&host)
+        || [".firebaseapp.com", ".web.app"]
+            .iter()
+            .any(|suffix| host.len() > suffix.len() && host.ends_with(suffix))
+}
+
+/// Default window size, clamped to 90% of the monitor work area.
+fn initial_window_size(app: &tauri::AppHandle) -> (f64, f64) {
+    let monitor = app
+        .get_webview_window(SPLASH_WINDOW_LABEL)
+        .and_then(|window| window.current_monitor().ok().flatten())
+        .or_else(|| app.primary_monitor().ok().flatten());
+    match monitor {
+        Some(monitor) => {
+            let area = monitor
+                .work_area()
+                .size
+                .to_logical::<f64>(monitor.scale_factor());
+            clamp_window_size(area.width, area.height)
+        }
+        None => (DEFAULT_WIDTH, DEFAULT_HEIGHT),
+    }
+}
+
+const DEFAULT_WIDTH: f64 = 1400.0;
+const DEFAULT_HEIGHT: f64 = 900.0;
+
+fn clamp_window_size(work_width: f64, work_height: f64) -> (f64, f64) {
+    let fit = |default: f64, available: f64| {
+        if available > 0.0 {
+            default.min((available * 0.9).floor()).max(300.0)
+        } else {
+            default
+        }
+    };
+    (
+        fit(DEFAULT_WIDTH, work_width),
+        fit(DEFAULT_HEIGHT, work_height),
+    )
 }
 
 fn create_window(app: &tauri::AppHandle, url: tauri::Url) -> tauri::Result<()> {
@@ -142,9 +203,10 @@ fn create_window(app: &tauri::AppHandle, url: tauri::Url) -> tauri::Result<()> {
     // the backend renders the home page.
     let behind_splash = app.get_webview_window(SPLASH_WINDOW_LABEL).is_some();
 
+    let (width, height) = initial_window_size(app);
     let window = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
         .title("Cojudge")
-        .inner_size(1400.0, 900.0)
+        .inner_size(width, height)
         .min_inner_size(300.0, 300.0)
         .center()
         .visible(!behind_splash)
@@ -160,7 +222,7 @@ fn create_window(app: &tauri::AppHandle, url: tauri::Url) -> tauri::Result<()> {
         // Whiteboard provides its own canvas zoom handling.
         .zoom_hotkeys_enabled(!cfg!(target_os = "macos"))
         .on_navigation(move |url| {
-            if url.origin().ascii_serialization() == allowed_origin {
+            if url.origin().ascii_serialization() == allowed_origin || loads_in_webview(url) {
                 true
             } else {
                 open_external(&navigation_app, url);
@@ -724,6 +786,14 @@ fn docker_host() -> Option<String> {
         candidates.push(path);
     }
     candidates.push(PathBuf::from("/var/run/docker.sock"));
+    // Podman's Docker-compatible API (rootless first, then rootful).
+    #[cfg(target_os = "linux")]
+    {
+        if let Some(runtime_dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+            candidates.push(PathBuf::from(runtime_dir).join("podman/podman.sock"));
+        }
+        candidates.push(PathBuf::from("/run/podman/podman.sock"));
+    }
 
     candidates
         .into_iter()
@@ -1008,4 +1078,43 @@ fn main() {
         tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit => shutdown_backend(app),
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn allowed(url: &str) -> bool {
+        loads_in_webview(&tauri::Url::parse(url).unwrap())
+    }
+
+    #[test]
+    fn firebase_auth_frames_load_in_the_webview() {
+        assert!(allowed("https://cojudge-4c7c9.firebaseapp.com/__/auth/iframe?apiKey=x&parent=http%3A%2F%2Fcojudge.localhost%3A5376"));
+        assert!(allowed("https://my-project.web.app/__/auth/handler"));
+        assert!(allowed("https://apis.google.com/js/api.js"));
+        assert!(allowed("https://accounts.google.com/o/oauth2/iframe"));
+        assert!(allowed(
+            "https://identitytoolkit.googleapis.com/v1/accounts"
+        ));
+    }
+
+    #[test]
+    fn user_links_still_open_externally() {
+        assert!(!allowed("https://github.com/cojudge/cojudge"));
+        assert!(!allowed("https://firebaseapp.com/"));
+        assert!(!allowed("https://evilfirebaseapp.com/"));
+        assert!(!allowed("https://firebaseapp.com.evil.example/"));
+        assert!(!allowed("http://cojudge-4c7c9.firebaseapp.com/"));
+        assert!(!allowed("https://google.com/search?q=x"));
+        assert!(!allowed("mailto:a@b.c"));
+    }
+
+    #[test]
+    fn window_size_fits_small_screens() {
+        assert_eq!(clamp_window_size(1920.0, 1080.0), (1400.0, 900.0));
+        assert_eq!(clamp_window_size(1366.0, 728.0), (1229.0, 655.0));
+        assert_eq!(clamp_window_size(1280.0, 800.0), (1152.0, 720.0));
+        assert_eq!(clamp_window_size(0.0, 0.0), (1400.0, 900.0));
+    }
 }

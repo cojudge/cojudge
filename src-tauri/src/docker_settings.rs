@@ -48,6 +48,10 @@ fn options() -> Vec<RuntimeOption> {
             id: "rootless",
             label: "Docker Engine (rootless)",
         });
+        options.push(RuntimeOption {
+            id: "podman",
+            label: "Podman",
+        });
     }
     options
 }
@@ -211,6 +215,19 @@ fn runtime_host(selected: &str) -> Result<Option<String>, String> {
         "orbstack" => home_socket(".orbstack/run/docker.sock"),
         "colima" => home_socket(".colima/default/docker.sock"),
         "engine" => Ok(Some("unix:///var/run/docker.sock".into())),
+        "podman" => Ok(Some(match std::env::var_os("XDG_RUNTIME_DIR") {
+            // Rootless Podman unless only the rootful socket exists.
+            Some(dir)
+                if PathBuf::from(&dir).join("podman/podman.sock").exists()
+                    || !Path::new("/run/podman/podman.sock").exists() =>
+            {
+                format!(
+                    "unix://{}",
+                    PathBuf::from(dir).join("podman/podman.sock").display()
+                )
+            }
+            _ => "unix:///run/podman/podman.sock".into(),
+        })),
         "rootless" => {
             let dir = std::env::var_os("XDG_RUNTIME_DIR")
                 .ok_or("XDG_RUNTIME_DIR is unavailable for rootless Docker")?;
@@ -277,6 +294,7 @@ mod tests {
         assert_eq!(ids.contains(&"colima"), cfg!(target_os = "macos"));
         assert_eq!(ids.contains(&"engine"), cfg!(target_os = "linux"));
         assert_eq!(ids.contains(&"rootless"), cfg!(target_os = "linux"));
+        assert_eq!(ids.contains(&"podman"), cfg!(target_os = "linux"));
     }
 
     #[cfg(target_os = "macos")]
@@ -293,5 +311,26 @@ mod tests {
                 Some(format!("unix://{}", home.join(suffix).display()))
             );
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn explicit_linux_runtimes_resolve_to_distinct_sockets_without_probing() {
+        assert_eq!(
+            runtime_host("engine").unwrap(),
+            Some("unix:///var/run/docker.sock".into())
+        );
+        let podman = runtime_host("podman").unwrap().unwrap();
+        assert!(podman.ends_with("podman/podman.sock"), "{podman}");
+        if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+            assert_eq!(
+                runtime_host("rootless").unwrap(),
+                Some(format!(
+                    "unix://{}",
+                    PathBuf::from(dir).join("docker.sock").display()
+                ))
+            );
+        }
+        assert_ne!(runtime_host("rootless").ok().flatten(), Some(podman));
     }
 }

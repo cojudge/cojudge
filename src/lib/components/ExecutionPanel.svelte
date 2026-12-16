@@ -2362,8 +2362,12 @@
 
     .buttons {
         display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
         align-items: center;
         gap: var(--spacing-2);
+        min-width: 0;
+        margin-left: auto;
     }
     .layout-toggles {
         display: flex;
@@ -2374,6 +2378,8 @@
         display: flex;
         flex-shrink: 0;
         margin-top: auto;
+        flex-wrap: wrap;
+        row-gap: var(--spacing-2);
         justify-content: space-between;
         align-items: center;
         padding: var(--spacing-2) var(--spacing-3);
@@ -2425,6 +2431,8 @@
         cursor: pointer;
         transition: all 0.2s ease-in-out;
         margin-left: var(--spacing-2);
+        flex-shrink: 0;
+        white-space: nowrap;
     }
     .btn:hover {
         transform: translateY(-2px);
@@ -2466,6 +2474,7 @@
     }
     .metrics {
         display: inline-flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 12px;
         margin-left: 12px;
