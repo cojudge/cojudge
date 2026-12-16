@@ -311,4 +311,61 @@ describe('plugins', () => {
 		await fs.symlink('/etc/passwd', path.join(dir, 'problems', 'p', 'statement.md'));
 		await expect(plugins.install(dir)).rejects.toThrow(/symlink/);
 	});
+
+	it('installs a runtime plugin: downloads, verifies and unpacks this platform\'s build', async () => {
+		const plugins = await import('./plugins');
+		const { createHash } = await import('node:crypto');
+		// Fake toolchain archive: jdk-x/bin/javac
+		const build = path.join(tmp, 'build');
+		await fs.mkdir(path.join(build, 'jdk-x', 'bin'), { recursive: true });
+		await fs.writeFile(path.join(build, 'jdk-x', 'bin', 'javac'), '#!/bin/sh\n');
+		const tgz = path.join(tmp, 'jdk.tar.gz');
+		execFileSync('tar', ['-czf', tgz, '-C', build, 'jdk-x']);
+		const bytes = await fs.readFile(tgz);
+		const sha256 = createHash('sha256').update(bytes).digest('hex');
+
+		const src = path.join(tmp, 'src', 'runtime-java');
+		const manifest = (sum: string) => ({
+			id: 'runtime-java', name: 'Java runtime', version: '25.0.5', kind: 'runtime', language: 'java',
+			downloads: { [plugins.platformKey()]: { url: 'https://example.test/jdk.tar.gz', sha256: sum, bin: 'jdk-x/bin' } }
+		});
+		const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(new Uint8Array(bytes)));
+
+		await writeJson(path.join(src, 'cojudge-plugin.json'), manifest('0'.repeat(64)));
+		await expect(plugins.install(src)).rejects.toThrow(/checksum mismatch/);
+		expect(plugins.runtimeBinDir('java')).toBeNull();
+
+		await writeJson(path.join(src, 'cojudge-plugin.json'), manifest(sha256));
+		const installed = await plugins.install(src);
+		expect(installed?.kind).toBe('runtime');
+		expect(fetchMock).toHaveBeenCalledWith('https://example.test/jdk.tar.gz', expect.anything());
+		const bin = plugins.runtimeBinDir('java');
+		expect(bin).toBe(path.join(plugins.getPluginsDir(), 'runtime-java', 'runtime', 'jdk-x', 'bin'));
+
+		plugins.setEnabled('runtime-java', false);
+		expect(plugins.runtimeBinDir('java')).toBeNull();
+	});
+
+	it('rejects malformed runtime manifests', async () => {
+		const { validateManifest } = await import('./plugins');
+		const base = { id: 'rt', name: 'rt', version: '1.0.0', kind: 'runtime', language: 'java' };
+		const dl = { url: 'https://x.test/a.tgz', sha256: 'a'.repeat(64), bin: 'jdk/bin' };
+		expect(() => validateManifest({ ...base, kind: 'weird' })).toThrow(/kind/);
+		expect(() => validateManifest({ ...base, language: 'cobol', downloads: { 'linux-x64': dl } })).toThrow(/needs a newer Cojudge.*not cobol/);
+		expect(() => validateManifest({ ...base, downloads: { 'linux-x64': { ...dl, url: 'http://x.test/a' } } })).toThrow(/https/);
+		expect(() => validateManifest({ ...base, downloads: { 'linux-x64': { ...dl, bin: '../../etc' } } })).toThrow(/relative/);
+		expect(() => validateManifest({ ...base, downloads: { 'linux-x64': { ...dl, sha256: 'nope' } } })).toThrow(/sha256/);
+		expect(validateManifest({ id: 'p', name: 'p', version: '1.0.0' }).kind).toBe('problems');
+	});
+
+	it('refuses plugins that need a newer Cojudge', async () => {
+		const { assertCompatible, compareVersions } = await import('./plugins');
+		expect(compareVersions('0.12.1', '0.13.0')).toBe(-1);
+		expect(compareVersions('0.13.0', '0.13')).toBe(0);
+		expect(compareVersions('1.0.0', '0.99.9')).toBe(1);
+		const m = { id: 'x', name: 'X', version: '1.0.0', description: '', kind: 'problems' as const, minCojudge: '0.13.0' };
+		expect(() => assertCompatible(m, '0.12.1')).toThrow(/needs Cojudge 0.13.0/);
+		expect(() => assertCompatible(m, '0.13.0')).not.toThrow();
+		expect(() => assertCompatible(m, null)).not.toThrow();
+	});
 });

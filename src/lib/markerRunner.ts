@@ -2,10 +2,11 @@ import fs from 'fs/promises';
 import Dockerode from 'dockerode';
 import { resolveProblemFile } from './server/contentPaths';
 import tar from 'tar-stream';
-import { JAVAC, formatAndSplitJavaString, getDisplayFuncName, javaGetFullParam, javaHelperMethods, javaImage, javaListNodeClass, javaTreeNodeClass, javaGraphNodeClass } from './utils/javaUtil';
+import { JAVAC, LOCAL_JAVAC_ARGS, LOCAL_JAVA_ARGS, formatAndSplitJavaString, getDisplayFuncName, javaGetFullParam, javaHelperMethods, javaImage, javaListNodeClass, javaTreeNodeClass, javaGraphNodeClass } from './utils/javaUtil';
 import { isTranscriptKind } from './utils/interactiveUtil';
-import { ensureImageAvailable, LINUX_TIMEOUT_CODE, TIMEOUT_MESSAGE, type Param } from './utils/util';
+import { ensureImageAvailable, EXECUTION_TIMEOUT_SECONDS, LINUX_TIMEOUT_CODE, TIMEOUT_MESSAGE, type Param } from './utils/util';
 import ContainerPool from './runners/ContainerPool';
+import { LocalWorkspace } from './runners/LocalWorkspace';
 import { cojudgeContainerLabels } from './server/containerSession';
 
 const docker = new Dockerode();
@@ -32,24 +33,54 @@ export type PreparedMarker = {
     dispose(): void;
 };
 
-type MarkerBuild = { container: Dockerode.Container; cstderr: string };
+/**
+ * A compiled marker harness: either in a pooled Docker container or, when a
+ * Java runtime plugin is installed, in a local temp workspace.
+ */
+type MarkerBuild = {
+    cstderr: string;
+    /** Write the encoded outputs file and run `java Main` (15s cap). */
+    runJudge(encodedOutputs: string): Promise<{ exitCode: number | null; stdout: string; stderr: string }>;
+};
 
 export function prepareMarker(problemId: string, functionName: string, params: Param[], testCases: any, outputType: string): PreparedMarker {
     let settled = false;
-    let container: Dockerode.Container | null = null;
+    let cleanup: (() => Promise<void>) | null = null;
     const release = async () => {
-        if (container) {
-            const c = container;
-            container = null;
-            await ContainerPool.release(javaImage, c);
-        }
+        const fn = cleanup;
+        cleanup = null;
+        if (fn) await fn();
     };
     const build: Promise<MarkerBuild> = (async () => {
         try {
             const runner = await generateMarkerMain(problemId, functionName, params, testCases, outputType);
             const markerPath = await resolveProblemFile(problemId, 'Marker.java');
             const markerCode = await fs.readFile(markerPath, 'utf-8');
-            container = await ContainerPool.acquire(javaImage);
+            const files: Record<string, string> = {
+                'ListNode.java': javaListNodeClass,
+                'TreeNode.java': javaTreeNodeClass,
+                'GraphNode.java': javaGraphNodeClass,
+                'Marker.java': markerCode,
+                'Main.java': runner
+            };
+
+            const local = await LocalWorkspace.forLanguage('java');
+            if (local) {
+                cleanup = () => local.dispose();
+                await local.writeFiles(files);
+                const c = await local.exec('javac', [...LOCAL_JAVAC_ARGS, ...(await local.listFiles('.java'))], Number(EXECUTION_TIMEOUT_SECONDS));
+                if (c.exitCode === LINUX_TIMEOUT_CODE) throw new Error(TIMEOUT_MESSAGE);
+                if (c.exitCode !== 0) throw new Error(c.stderr || c.stdout);
+                return {
+                    cstderr: c.stderr,
+                    async runJudge(encoded: string) {
+                        await local.writeFiles({ [MARKER_OUTPUTS_FILE]: encoded });
+                        return local.exec('java', [...LOCAL_JAVA_ARGS, 'Main'], 15);
+                    }
+                };
+            }
+
+            let container = await ContainerPool.acquire(javaImage);
             if (!container) {
                 await ensureImageAvailable(docker, javaImage);
                 container = await docker.createContainer({
@@ -61,24 +92,31 @@ export function prepareMarker(problemId: string, functionName: string, params: P
                 });
                 await container.start();
             }
+            const c = container;
+            cleanup = () => ContainerPool.release(javaImage, c);
 
             const pack = tar.pack();
-            pack.entry({ name: 'ListNode.java' }, Buffer.from(javaListNodeClass));
-            pack.entry({ name: 'TreeNode.java' }, Buffer.from(javaTreeNodeClass));
-            pack.entry({ name: 'GraphNode.java' }, Buffer.from(javaGraphNodeClass));
-            pack.entry({ name: 'Marker.java' }, Buffer.from(markerCode));
-            pack.entry({ name: 'Main.java' }, Buffer.from(runner));
+            for (const [name, content] of Object.entries(files)) pack.entry({ name }, Buffer.from(content));
             pack.finalize();
-            await container.putArchive(pack as any, { path: '/app' });
+            await c.putArchive(pack as any, { path: '/app' });
 
-            const { exitCode, stdout: cstdout, stderr: cstderr } = await execCapture(container, ['/bin/sh', '-c', `${JAVAC} *.java`]);
+            const { exitCode, stdout: cstdout, stderr: cstderr } = await execCapture(c, ['/bin/sh', '-c', `${JAVAC} *.java`]);
             if (exitCode === LINUX_TIMEOUT_CODE) {
                 throw new Error(TIMEOUT_MESSAGE);
             }
             if (exitCode !== 0) {
                 throw new Error(cstderr || cstdout);
             }
-            return { container, cstderr };
+            return {
+                cstderr,
+                async runJudge(encoded: string) {
+                    const pack = tar.pack();
+                    pack.entry({ name: MARKER_OUTPUTS_FILE }, Buffer.from(encoded));
+                    pack.finalize();
+                    await c.putArchive(pack as any, { path: '/app' });
+                    return execCapture(c, ['timeout', '15', '/bin/sh', '-c', `java Main; __rc=$?; rm -f ${MARKER_OUTPUTS_FILE}; exit $__rc`]);
+                }
+            };
         } catch (e) {
             await release();
             throw e;
@@ -92,18 +130,14 @@ export function prepareMarker(problemId: string, functionName: string, params: P
             if (settled) throw new Error('PreparedMarker: already used');
             settled = true;
             try {
-                const { container: c, cstderr } = await build;
+                const { runJudge, cstderr } = await build;
                 const encoded = testCases.map((_: any, i: number) => {
                     let out: any = outputs[i] ?? '';
                     if (typeof out !== 'string') out = JSON.stringify(out);
                     return Buffer.from(out, 'utf8').toString('base64');
                 }).join('\n') + '\n';
-                const pack = tar.pack();
-                pack.entry({ name: MARKER_OUTPUTS_FILE }, Buffer.from(encoded));
-                pack.finalize();
-                await c.putArchive(pack as any, { path: '/app' });
 
-                const { exitCode, stdout: rstdout, stderr: rstderr } = await execCapture(c, ['timeout', '15', '/bin/sh', '-c', `java Main; __rc=$?; rm -f ${MARKER_OUTPUTS_FILE}; exit $__rc`]);
+                const { exitCode, stdout: rstdout, stderr: rstderr } = await runJudge(encoded);
                 if (exitCode === LINUX_TIMEOUT_CODE) {
                     throw new Error(TIMEOUT_MESSAGE);
                 }

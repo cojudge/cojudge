@@ -1,4 +1,5 @@
 <script lang="ts">
+    import EngineSelect from '$lib/components/EngineSelect.svelte';
     import { page } from '$app/stores';
     import PlaygroundExecutionPanel from '$lib/components/PlaygroundExecutionPanel.svelte';
     import CloudSyncModal from '$lib/components/CloudSyncModal.svelte';
@@ -7508,6 +7509,11 @@ echo "hello\\n";`,
                     <span style="font-size:0.9rem;color:var(--color-text-secondary);">Whiteboard</span>
                 {:else}
                 <div style="display:flex;align-items:center;gap:var(--spacing-1);">
+                    <!-- Left of the label: the header is right-aligned, so the
+                         Language select stays put when this one comes and goes. -->
+                    {#if language !== 'plaintext' && language !== 'markdown'}
+                        <span style="margin-right:var(--spacing-2);"><EngineSelect {language} /></span>
+                    {/if}
                     <label for="language-select" style="font-size:0.9rem;color:var(--color-text-secondary);margin-right:4px;">Language</label>
                     <select
                         id="language-select"

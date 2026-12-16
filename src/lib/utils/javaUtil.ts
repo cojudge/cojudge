@@ -13,6 +13,14 @@ export const javaImage = 'alpine/java:22-jdk';
  */
 export const JAVAC = 'javac -J-XX:TieredStopAtLevel=1 -J-XX:+UseSerialGC';
 
+/**
+ * Argument vectors for local (runtime plugin) runs, which spawn without a
+ * shell. Sources and stdout are pinned to UTF-8: on Windows a piped stdout
+ * otherwise uses the ANSI code page and mangles non-ASCII output.
+ */
+export const LOCAL_JAVAC_ARGS = ['-J-XX:TieredStopAtLevel=1', '-J-XX:+UseSerialGC', '-encoding', 'UTF-8'];
+export const LOCAL_JAVA_ARGS = ['-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8', '-Dfile.encoding=UTF-8'];
+
 // Master judge for interactive guess-word problems. The runner builds one
 // per test case from (secret, wordlist); user code calls master.guess(word).
 export const javaMasterClass = `

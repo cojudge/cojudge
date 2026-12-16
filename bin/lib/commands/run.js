@@ -1,6 +1,6 @@
 import path from "path";
 import fs from "fs";
-import { getPIDs, getLangFromExt, isDockerRunning } from "../utils.js";
+import { getPIDs, getLangFromExt, ensureExecutor } from "../utils.js";
 import { startServer } from "../server.js";
 import {
   ensureUserContentSeededSync,
@@ -75,13 +75,6 @@ export async function handleRun(argsToUse, PORT) {
   }
   if (inputFile) cleanedArgs = stripInputArgs(cleanedArgs);
 
-  if (!isDockerRunning()) {
-    console.error(
-      "\x1b[31mError: Docker engine not detected. Please ensure Docker is running.\x1b[0m",
-    );
-    process.exit(1);
-  }
-
   let slug = cleanedArgs[1];
   let filename = cleanedArgs[2];
 
@@ -147,6 +140,7 @@ export async function handleRun(argsToUse, PORT) {
 
   const ext = path.extname(filename);
   const lang = getLangFromExt(ext);
+  ensureExecutor(lang);
   let code = "";
   try {
     code = fs.readFileSync(filename, "utf8");
