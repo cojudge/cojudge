@@ -73,8 +73,15 @@ export function validateManifest(m) {
     kind,
   };
   if (kind === "runtime") {
+    if (typeof m.language !== "string" || !m.language) {
+      throw new Error(`${MANIFEST}: runtime plugins need a language`);
+    }
     if (!RUNTIME_LANGUAGES.includes(m.language)) {
-      throw new Error(`${MANIFEST}: runtime language must be one of ${RUNTIME_LANGUAGES.join(", ")}`);
+      // Most likely a newer plugin than this Cojudge understands.
+      const name = typeof m.name === "string" && m.name.trim() ? m.name.trim() : m.id;
+      throw new Error(
+        `${name} needs a newer Cojudge: this version can run ${RUNTIME_LANGUAGES.join(", ")} locally, not ${m.language}. Update Cojudge and try again.`,
+      );
     }
     out.language = m.language;
     out.downloads = validateDownloads(m.downloads);
