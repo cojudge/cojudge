@@ -884,6 +884,8 @@
 	}
 	.help {
 		position: relative;
+		/* Above the tabs and filters that come later in the page. */
+		z-index: 30;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
@@ -910,7 +912,9 @@
 		max-width: min(440px, 70vw);
 		padding: 0.6rem 0.75rem;
 		border-radius: var(--border-radius-sm);
-		background: var(--color-surface);
+		/* Some themes use a translucent surface: paint it over the opaque page
+		   background so the tabs below don't show through. */
+		background: linear-gradient(var(--color-surface), var(--color-surface)), var(--color-bg);
 		border: 1px solid var(--color-border);
 		box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
 		color: var(--color-text-secondary);
