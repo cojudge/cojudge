@@ -109,50 +109,58 @@
 	const visibleInstalled = $derived(tab === 'installed' ? (pageItems as Installed[]) : []);
 	const visibleCatalog = $derived(tab === 'explore' ? (pageItems as CatalogEntry[]) : []);
 
-	/** Change page from the pager at the bottom and bring the list's top back into view. */
-	async function goToPage(i: number) {
+	function goToPage(i: number) {
 		pageIndex = i;
-		await tick();
-		document.querySelector('.filters')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 	}
 
 	/**
-	 * How many cards fit between the top of the list and the bottom of the
-	 * window, leaving room for the pager (and the GitHub install row on
-	 * Explore). Card height is the average of the cards on screen.
+	 * The list area fills the height left between the filters and the pager
+	 * (the page is exactly one window tall), so its clientHeight is the room
+	 * for cards. Page size = that room / average card height; if a page of
+	 * taller-than-average cards still overflows, drop one.
 	 */
-	function fitPageSize() {
-		const list = document.querySelector<HTMLElement>('.cards');
-		if (!list) return;
+	let listArea = $state<HTMLElement | null>(null);
+
+	async function fitPageSize() {
+		const area = listArea;
+		const list = area?.querySelector<HTMLElement>('.cards');
+		if (!area || !list) return;
 		const cards = [...list.querySelectorAll<HTMLElement>(':scope > .card')];
+		if (cards.length === 0) return;
 		const gap = parseFloat(getComputedStyle(list).rowGap) || 12;
-		const cardH = cards.length ? cards.reduce((sum, c) => sum + c.offsetHeight, 0) / cards.length + gap : 130;
-		const top = list.getBoundingClientRect().top + window.scrollY;
-		// Pager (~52px incl. margin) plus the GitHub install row as rendered
-		// (it wraps on narrow screens), plus a little bottom breathing room.
-		const custom = document.querySelector<HTMLElement>('form.custom');
-		const reserved = 56 + (custom ? custom.offsetHeight + 20 : 0) + 24;
-		const next = Math.max(2, Math.floor((window.innerHeight - top - reserved + gap) / cardH));
-		if (next !== pageSize) {
-			const first = currentPage * pageSize;
-			pageSize = next;
-			pageIndex = Math.floor(first / next);
+		const cardH = cards.reduce((sum, c) => sum + c.offsetHeight, 0) / cards.length + gap;
+		setPageSize(Math.max(1, Math.floor((area.clientHeight + gap) / cardH)));
+		await tick();
+		while (pageSize > 1 && area.scrollHeight > area.clientHeight + 1) {
+			setPageSize(pageSize - 1);
+			await tick();
 		}
 	}
 
-	let resizeTimer: ReturnType<typeof setTimeout> | null = null;
-	function onResize() {
-		if (resizeTimer) clearTimeout(resizeTimer);
-		resizeTimer = setTimeout(fitPageSize, 100);
+	function setPageSize(next: number) {
+		if (next === pageSize) return;
+		const first = currentPage * pageSize;
+		pageSize = next;
+		pageIndex = Math.floor(first / next);
 	}
 
-	// Re-measure when the list's content changes (tab, catalog load, filters).
+	// Re-fit when the list area changes size (window resize, tab switch).
+	$effect(() => {
+		const area = listArea;
+		if (!area) return;
+		const ro = new ResizeObserver(() => void fitPageSize());
+		ro.observe(area);
+		return () => ro.disconnect();
+	});
+
+	// ...and when what is listed changes (catalog load, filters, page).
 	$effect(() => {
 		void tab;
 		void catalogLoaded;
 		void installed.length;
 		void query;
 		void kindFilter;
+		void currentPage;
 		tick().then(fitPageSize);
 	});
 
@@ -377,7 +385,6 @@
 
 	onDestroy(() => {
 		stopPolling();
-		if (resizeTimer) clearTimeout(resizeTimer);
 		if (noticeTimer) clearTimeout(noticeTimer);
 	});
 
@@ -421,8 +428,6 @@
 		if (tab === 'explore') openExplore();
 	});
 </script>
-
-<svelte:window onresize={onResize} />
 
 <svelte:head>
 	<title>Plugins · Cojudge</title>
@@ -469,11 +474,16 @@
 <main class="plugins-page">
 	<header>
 		<a class="back" href="/">← Problems</a>
-		<h1>Plugins</h1>
-		<p class="sub">
-			Problem packs add problems and courses; runtimes run Java, C++ and Python without Docker. Installed plugins work offline.
-			{#if pluginsDir}<span class="dir">Folder: <code>{pluginsDir}</code></span>{/if}
-		</p>
+		<h1>
+			Plugins
+			<span class="help" tabindex="0" role="button" aria-label="About plugins" aria-describedby="plugins-help">
+				?
+				<span class="help-tip" id="plugins-help" role="tooltip">
+					Problem packs add problems and courses; runtimes run code on your computer without Docker. Installed plugins work offline.
+					{#if pluginsDir}<span class="dir">Folder: <code>{pluginsDir}</code></span>{/if}
+				</span>
+			</span>
+		</h1>
 	</header>
 
 	<div class="tabs" role="tablist">
@@ -530,6 +540,7 @@
 	{/if}
 
 	{#if tab === 'installed'}
+		<div class="list-area" bind:this={listArea}>
 		{#if installed.length === 0}
 			<p class="empty">No plugins installed. <button class="link" onclick={openExplore}>Browse the catalog</button></p>
 		{/if}
@@ -577,10 +588,13 @@
 		</ul>
 		{#if filtered.length === 0 && (query.trim() || kindFilter !== 'all')}
 			<p class="empty">No plugins match. <button class="link" onclick={() => { query = ''; kindFilter = 'all'; pageIndex = 0; }}>Clear filters</button></p>
-		{:else if pageCount > 1}
+		{/if}
+		</div>
+		{#if filtered.length > 0}
 			{@render pager()}
 		{/if}
 	{:else}
+		<div class="list-area" bind:this={listArea}>
 		{#if !catalogLoaded}
 			<p class="empty">Loading catalog…</p>
 		{:else if catalogError}
@@ -619,7 +633,9 @@
 		</ul>
 		{#if filtered.length === 0 && (query.trim() || kindFilter !== 'all')}
 			<p class="empty">No plugins match. <button class="link" onclick={() => { query = ''; kindFilter = 'all'; pageIndex = 0; }}>Clear filters</button></p>
-		{:else if pageCount > 1}
+		{/if}
+		</div>
+		{#if filtered.length > 0}
 			{@render pager()}
 		{/if}
 		<form
@@ -640,11 +656,23 @@
 </main>
 
 <style>
+	/* Exactly one window tall: the list area takes the leftover height and
+	   the pager stays pinned below it, so nothing scrolls or jumps. */
 	.plugins-page {
 		max-width: 860px;
 		margin: 0 auto;
-		padding: 1.5rem 1rem 3rem;
+		padding: 1rem 1rem 0.75rem;
 		color: var(--color-text);
+		box-sizing: border-box;
+		height: 100vh;
+		height: 100dvh;
+		display: flex;
+		flex-direction: column;
+	}
+	.list-area {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
 	}
 	.back {
 		color: var(--color-text-secondary);
@@ -652,16 +680,53 @@
 		font-size: 0.9rem;
 	}
 	h1 {
-		margin: 0.5rem 0 0.25rem;
+		margin: 0.25rem 0 0.75rem;
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
 	}
-	.sub {
+	.help {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 1.25rem;
+		height: 1.25rem;
+		border-radius: 50%;
+		border: 1px solid var(--color-border);
 		color: var(--color-text-secondary);
-		margin: 0 0 1rem;
+		font-size: 0.8rem;
+		font-weight: 600;
+		cursor: help;
+	}
+	.help-tip {
+		display: none;
+		position: absolute;
+		left: calc(100% + 0.5rem);
+		top: 50%;
+		transform: translateY(-50%);
+		z-index: 20;
+		width: max-content;
+		max-width: min(440px, 70vw);
+		padding: 0.6rem 0.75rem;
+		border-radius: var(--border-radius-sm);
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+		color: var(--color-text-secondary);
+		font-size: 0.85rem;
+		font-weight: normal;
+		line-height: 1.45;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.help:hover .help-tip,
+	.help:focus .help-tip {
+		display: block;
 	}
 	.dir {
 		display: block;
-		font-size: 0.85rem;
-		margin-top: 0.25rem;
+		margin-top: 0.35rem;
 	}
 	.tabs {
 		display: flex;
@@ -870,7 +935,8 @@
 		gap: 1rem;
 		align-items: center;
 		justify-content: center;
-		margin-top: 1rem;
+		flex-shrink: 0;
+		margin-top: 0.75rem;
 		font-size: 0.9rem;
 		color: var(--color-text-secondary);
 	}
@@ -939,7 +1005,8 @@
 		display: flex;
 		gap: 0.5rem;
 		align-items: center;
-		margin-top: 1.25rem;
+		margin-top: 0.75rem;
+		flex-shrink: 0;
 	}
 	.custom label {
 		font-size: 0.9rem;
