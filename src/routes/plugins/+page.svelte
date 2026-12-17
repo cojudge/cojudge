@@ -13,6 +13,7 @@
 		source: string;
 		enabled: boolean;
 		kind?: 'problems' | 'runtime';
+		installedAt?: number;
 	};
 	type CatalogEntry = {
 		id: string;
@@ -79,6 +80,9 @@
 	let pageSize = $state(8);
 	let query = $state('');
 	let kindFilter = $state<'all' | 'problems' | 'runtime'>('all');
+	// Installed: by install time. Explore: the catalog lists entries in the
+	// order they were added, so its position stands in for "added" time.
+	let sortOrder = $state<'latest' | 'oldest'>('latest');
 	let pageIndex = $state(0);
 
 	function matches(p: { id: string; name: string; description: string; source: string; kind?: string }): boolean {
@@ -103,7 +107,19 @@
 
 	const installedById = $derived(new Map(installed.map((p) => [p.id, p])));
 
-	const filtered = $derived<(Installed | CatalogEntry)[]>(tab === 'installed' ? installed.filter(matches) : catalog.filter(matches));
+	const sortedInstalled = $derived(
+		installed
+			.map((p, i) => ({ p, i }))
+			.sort((a, b) => (a.p.installedAt ?? 0) - (b.p.installedAt ?? 0) || a.i - b.i)
+			.map((x) => x.p)
+	);
+	const ordered = $derived<(Installed | CatalogEntry)[]>(
+		(() => {
+			const oldestFirst: (Installed | CatalogEntry)[] = tab === 'installed' ? sortedInstalled : catalog;
+			return sortOrder === 'latest' ? [...oldestFirst].reverse() : oldestFirst;
+		})()
+	);
+	const filtered = $derived(ordered.filter(matches));
 	const pageCount = $derived(Math.max(1, Math.ceil(filtered.length / pageSize)));
 	const currentPage = $derived(Math.min(pageIndex, pageCount - 1));
 	const pageItems = $derived(filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize));
@@ -431,7 +447,7 @@
 			// Show the card even if a search or later page would hide it.
 			query = '';
 			kindFilter = 'all';
-			const idx = catalog.findIndex((e) => e.id === id);
+			const idx = filtered.findIndex((e) => e.id === id);
 			pageIndex = idx >= 0 ? Math.floor(idx / pageSize) : 0;
 			void flashCard(id);
 		}
@@ -564,6 +580,13 @@
 				bind:value={query}
 				oninput={() => (pageIndex = 0)}
 			/>
+			<label class="kind">
+				Sort by
+				<select bind:value={sortOrder} onchange={() => (pageIndex = 0)} aria-label="Sort plugins">
+					<option value="latest">Latest</option>
+					<option value="oldest">Oldest</option>
+				</select>
+			</label>
 			<label class="kind">
 				Show
 				<select bind:value={kindFilter} onchange={() => (pageIndex = 0)}>
