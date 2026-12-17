@@ -566,7 +566,12 @@ function registerSession(session: DebugSession): string {
     return session.jobId;
 }
 
-export async function startDebugSession(language: string, code: string, debugLines: number[]): Promise<string> {
+// Whole-program debug session (Playground, and stdio problems). `stdin` is
+// staged as cojudge_stdin.txt and fed to the debugged program: shell-redirected
+// for the file-command drivers, copied into the VM/target by the Java and Go
+// drivers, and passed to the GDB drivers as a `run < file` redirect. Driver
+// commands travel via /tmp files, so the process stdin channel stays free.
+export async function startDebugSession(language: string, code: string, debugLines: number[], stdin: string = ''): Promise<string> {
     const jobId = genId();
 
     const image = SUPPORTED_DEBUG_LANGUAGES[language];
@@ -584,13 +589,15 @@ export async function startDebugSession(language: string, code: string, debugLin
         const pack = tar.pack();
         pack.entry({ name: 'debug_main.py' }, Buffer.from(debugWrapper));
         pack.entry({ name: 'user_code.py' }, Buffer.from(code));
+        pack.entry({ name: 'cojudge_stdin.txt' }, Buffer.from(stdin));
         pack.finalize();
         await container.putArchive(pack as any, { path: '/app' });
-        runCmd = ['/bin/sh', '-c', 'python3 debug_main.py'];
+        runCmd = ['/bin/sh', '-c', 'python3 debug_main.py < cojudge_stdin.txt'];
     } else if (language === 'cpp') {
         const pack = tar.pack();
         pack.entry({ name: 'main.cpp' }, Buffer.from(code));
         pack.entry({ name: 'cpp_debug_driver.py' }, Buffer.from(CPP_DEBUG_DRIVER));
+        pack.entry({ name: 'cojudge_stdin.txt' }, Buffer.from(stdin));
         pack.finalize();
         await container.putArchive(pack as any, { path: '/app' });
 
@@ -600,11 +607,12 @@ export async function startDebugSession(language: string, code: string, debugLin
             throw new Error(`Compilation failed:\n${compile.stderr || compile.stdout}`);
         }
         const bps = debugLines.join(',');
-        runCmd = ['/bin/sh', '-c', `python3 cpp_debug_driver.py main.cpp "${bps}"`];
+        runCmd = ['/bin/sh', '-c', `python3 cpp_debug_driver.py main.cpp "${bps}" ./main /app/cojudge_stdin.txt`];
     } else if (language === 'go') {
         const pack = tar.pack();
         pack.entry({ name: 'main.go' }, Buffer.from(code));
         pack.entry({ name: 'go_debug_driver.go' }, Buffer.from(GO_DEBUG_DRIVER));
+        pack.entry({ name: 'cojudge_stdin.txt' }, Buffer.from(stdin));
         pack.finalize();
         await container.putArchive(pack as any, { path: '/app' });
 
@@ -622,13 +630,14 @@ export async function startDebugSession(language: string, code: string, debugLin
             throw new Error(`Compilation failed:\n${compile.stderr || compile.stdout}`);
         }
         const bps = debugLines.join(',');
-        runCmd = ['/bin/sh', '-c', `./go_debug_driver /app/main.go "${bps}" ./main`];
+        runCmd = ['/bin/sh', '-c', `./go_debug_driver /app/main.go "${bps}" ./main < cojudge_stdin.txt`];
     } else if (language === 'csharp') {
         await runExec(container, ['/bin/sh', '-c', 'test -f cojudge.csproj || dotnet new console --force > /dev/null 2>&1']);
         const instrumentedCode = generateCsharpDebugWrapper(code, debugLines, true, debugLines.join(','));
         const pack = tar.pack();
         pack.entry({ name: 'Program.cs' }, Buffer.from(instrumentedCode));
         pack.entry({ name: 'DebugSupport.cs' }, Buffer.from(CSHARP_DEBUG_SUPPORT));
+        pack.entry({ name: 'cojudge_stdin.txt' }, Buffer.from(stdin));
         pack.finalize();
         await container.putArchive(pack as any, { path: '/app' });
 
@@ -637,11 +646,12 @@ export async function startDebugSession(language: string, code: string, debugLin
             await ContainerPool.markForCleanup(container);
             throw new Error(`Compilation failed:\n${compile.stderr || compile.stdout}`);
         }
-        runCmd = ['/bin/sh', '-c', 'dotnet run --no-build'];
+        runCmd = ['/bin/sh', '-c', 'dotnet run --no-build < cojudge_stdin.txt'];
     } else if (language === 'rust') {
         const pack = tar.pack();
         pack.entry({ name: 'main.rs' }, Buffer.from(code));
         pack.entry({ name: 'rust_debug_driver.py' }, Buffer.from(RUST_DEBUG_DRIVER));
+        pack.entry({ name: 'cojudge_stdin.txt' }, Buffer.from(stdin));
         pack.finalize();
         await container.putArchive(pack as any, { path: '/app' });
 
@@ -651,20 +661,22 @@ export async function startDebugSession(language: string, code: string, debugLin
             throw new Error(`Compilation failed:\n${compile.stderr || compile.stdout}`);
         }
         const bps = debugLines.join(',');
-        runCmd = ['/bin/sh', '-c', `python3 rust_debug_driver.py main.rs "${bps}" ./main 0`];
+        runCmd = ['/bin/sh', '-c', `python3 rust_debug_driver.py main.rs "${bps}" ./main 0 /app/cojudge_stdin.txt`];
     } else if (language === 'typescript') {
         const debugWrapper = generateTypeScriptDebugWrapper(debugLines, '/app/user_code.ts', 'user_code.ts', 0);
         const pack = tar.pack();
         pack.entry({ name: 'debug_main.mjs' }, Buffer.from(debugWrapper));
         pack.entry({ name: 'user_code.ts' }, Buffer.from(code));
+        pack.entry({ name: 'cojudge_stdin.txt' }, Buffer.from(stdin));
         pack.finalize();
         await container.putArchive(pack as any, { path: '/app' });
-        runCmd = ['/bin/sh', '-c', 'NODE_NO_WARNINGS=1 node --experimental-strip-types debug_main.mjs'];
+        runCmd = ['/bin/sh', '-c', 'NODE_NO_WARNINGS=1 node --experimental-strip-types debug_main.mjs < cojudge_stdin.txt'];
     } else if (language === 'php') {
         const pack = tar.pack();
         pack.entry({ name: 'PhpDebugSupport.php' }, Buffer.from(PHP_DEBUG_SUPPORT));
         pack.entry({ name: 'debug_main.php' }, Buffer.from(generatePhpDebugWrapper(code, debugLines)));
         pack.entry({ name: '__cjd_orig.php' }, Buffer.from(phpOriginalForLint(code)));
+        pack.entry({ name: 'cojudge_stdin.txt' }, Buffer.from(stdin));
         pack.finalize();
         await container.putArchive(pack as any, { path: '/app' });
 
@@ -678,12 +690,13 @@ export async function startDebugSession(language: string, code: string, debugLin
             const err = lintOrig.exitCode !== 0 ? (lintOrig.stderr || lintOrig.stdout) : (lint.stderr || lint.stdout);
             throw new Error(`Compilation failed:\n${err}`);
         }
-        runCmd = ['/bin/sh', '-c', 'php debug_main.php'];
+        runCmd = ['/bin/sh', '-c', 'php debug_main.php < cojudge_stdin.txt'];
     } else {
         // java
         const pack = tar.pack();
         pack.entry({ name: 'Main.java' }, Buffer.from(code));
         pack.entry({ name: 'DebugDriver.java' }, Buffer.from(JAVA_DEBUG_DRIVER));
+        pack.entry({ name: 'cojudge_stdin.txt' }, Buffer.from(stdin));
         pack.finalize();
         await container.putArchive(pack as any, { path: '/app' });
 
@@ -693,7 +706,7 @@ export async function startDebugSession(language: string, code: string, debugLin
             throw new Error(`Compilation failed:\n${compile.stderr || compile.stdout}`);
         }
         const bps = debugLines.join(',');
-        runCmd = ['/bin/sh', '-c', `java DebugDriver "${bps}"`];
+        runCmd = ['/bin/sh', '-c', `java DebugDriver "${bps}" < cojudge_stdin.txt`];
     }
 
     return registerSession({

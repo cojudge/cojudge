@@ -16,7 +16,8 @@ output against stored expected output (or a checker), shipped mainly via
 plugins (e.g. `cojudge/usaco-guide`).
 
 Non-goals (v1): interactive problems, memory-limit enforcement beyond the
-container default, subtasks/partial scoring, debugger support.
+container default, subtasks/partial scoring. (Debugger support was added
+later; see "API and UI" below.)
 
 ## Problem format
 
@@ -122,7 +123,10 @@ The playground runners already compile a whole program and run it with
   - Show sample blocks parsed from `samples/`.
   - The test-case editor becomes a raw stdin textarea (as in the
     playground) instead of per-param fields.
-  - Hide the debugger button in this mode.
+  - The debugger button stays: a stdio program is a whole program, so it
+    debugs through the Playground path (`startDebugSession`) with the selected
+    test case fed on stdin — no function harness, no marker. The CLI form is
+    `cojudge run <slug> <file> --debug-lines ... --input <file>`.
   - Show the time limit next to the difficulty.
 - The progress/backup format already keys on problem id and language, so no
   change is expected there.

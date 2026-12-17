@@ -140,6 +140,8 @@ def main():
     source_file = sys.argv[1]
     bp_str = sys.argv[2]
     binary = sys.argv[3] if len(sys.argv) > 3 else './main'
+    # Optional stdin file for whole-program (stdio/playground) sessions.
+    stdin_file = sys.argv[4] if len(sys.argv) > 4 else ''
 
     breakpoints = []
     for s in bp_str.split(','):
@@ -183,7 +185,13 @@ def main():
         send_mi(gdb_proc, '-break-insert ' + source_file + ':' + str(line_no))
         read_mi_until(gdb_proc)
 
-    send_mi(gdb_proc, '-exec-run')
+    if stdin_file:
+        # MI has no stdin redirect for -exec-run; the CLI run command does.
+        # Via the console interpreter it still returns ^running asynchronously,
+        # so the read loop below sees *stopped records exactly as with -exec-run.
+        send_mi(gdb_proc, '-interpreter-exec console "run < ' + stdin_file + '"')
+    else:
+        send_mi(gdb_proc, '-exec-run')
 
     exited = False
 

@@ -418,6 +418,9 @@ func main() {
 
 	cmd := exec.Command("dlv", "exec", "--headless", "--api-version=2",
 		"--listen="+dlvAddr, "--accept-multiclient", binary)
+	// The target inherits dlv's stdio (its stdout is captured below), so pass
+	// our stdin through: the server redirects it from cojudge_stdin.txt.
+	cmd.Stdin = os.Stdin
 
 	stdoutPipe, _ := cmd.StdoutPipe()
 	stderrPipe, _ := cmd.StderrPipe()

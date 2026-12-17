@@ -584,7 +584,7 @@
             const res = await fetch("/api/playground/run", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ language, code, debugLines: debugBreakpoints }),
+                body: JSON.stringify({ language, code, stdin, debugLines: debugBreakpoints }),
             });
             const body = await res.json();
             if (!res.ok || !body.jobId) {

@@ -18,6 +18,7 @@ Usage:
 
 Start a debug session with:
   cojudge run <file> --debug-lines 5,10,15
+  cojudge run <slug> <file> --debug-lines 5,10,15 [--input <file>]
 `);
         return;
     }
