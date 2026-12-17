@@ -118,7 +118,7 @@ You also need [Docker](https://docs.docker.com/get-docker/) running to judge cod
 ## Requirements
 
 - Node.js (v18+) and npm for CLI or source installs; desktop releases bundle Node.js
-- Docker (installed and running, only required while judging) (Optional for Java/C++/Python as you can use [runtime plugins](https://github.com/cojudge/plugins) instead)
+- Docker (installed and running, only required while judging) (Optional for Java/C++/Python/PHP/Typescript as you can use [runtime plugins](https://github.com/cojudge/plugins) instead)
 
 ## Quickstart
 
