@@ -5,6 +5,7 @@ name: Windows installer smoke test
 #   1. installs the default one, as an existing user would have it,
 #   2. upgrades that install with the small one (what a switch would do),
 #   3. uninstalls and does a fresh install of the small one,
+#   4. packages the portable zip and runs it with nothing installed,
 # launching the app after each step and checking that it starts.
 # Unsigned builds: no updater artifacts, no release secrets needed.
 
@@ -16,6 +17,9 @@ on:
       - 'src-tauri/tauri.windows.conf.json'
       - 'src-tauri/tauri.windows-small.conf.json'
       - 'scripts/smoke-windows-installer.ps1'
+      - 'scripts/package-windows-portable.ps1'
+      - 'src-tauri/src/**'
+      - 'src/lib/components/UpdatePromptModal.svelte'
       - '.github/workflows/windows-installer-smoke.yml'
 
 jobs:
@@ -85,3 +89,13 @@ jobs:
       - name: 3. Fresh install of small installer
         shell: pwsh
         run: ./scripts/smoke-windows-installer.ps1 -Installer out/small-setup.exe
+
+      - name: Package portable zip
+        shell: pwsh
+        run: ./scripts/package-windows-portable.ps1 -Installer out/small-setup.exe -Output out/portable.zip
+
+      - name: 4. Run portable zip with nothing installed
+        shell: pwsh
+        run: |
+          if (Test-Path (Join-Path $env:LOCALAPPDATA 'Cojudge\cojudge-node.exe')) { throw 'An installed copy is still present' }
+          ./scripts/smoke-windows-installer.ps1 -Zip out/portable.zip

@@ -149,6 +149,8 @@
     let showUpdatePrompt = false;
     let availableAppUpdate: AppUpdateInfo | null = null;
     let appUpdateStatus: AppUpdateStatus = 'idle';
+    // Windows portable zip: updates are downloaded by hand, not installed in-app.
+    let isPortableApp = false;
     let appUpdateError: string | null = null;
     let appUpdateProgress: { downloadedBytes: number; totalBytes: number | null } | null = null;
     let skippedAppUpdateVersion: string | null = null;
@@ -352,6 +354,11 @@
         try { courseOrder = parseCourseOrder(localStorage.getItem(COURSE_ORDER_STORAGE_KEY)); } catch { /* ignore */ }
         window.addEventListener("click", handleClickOutside);
         if (isDesktopMode) void refreshCliStatus();
+        if (isDesktopMode) {
+            invokeDesktop<boolean>('app_is_portable')
+                .then((portable) => { isPortableApp = portable === true; })
+                .catch(() => { /* older shells lack the command */ });
+        }
         void initializeAppUpdatePreference();
 
         // Restore last selected course from localStorage if no course param in URL
@@ -1207,6 +1214,16 @@
     }
 
     async function installAppUpdate() {
+        if (isPortableApp) {
+            // The updater would run the setup installer and create a second,
+            // installed copy; send portable users to the zip download instead.
+            try {
+                await invokeDesktop('plugin:opener|open_url', { url: APP_UPDATE_RELEASES_URL });
+            } catch {
+                window.open(APP_UPDATE_RELEASES_URL, '_blank', 'noopener');
+            }
+            return;
+        }
         if (appUpdateStatus === 'installing' || appUpdateStatus === 'installed') return;
         // The modal can outlive the in-memory updater handle, and the old
         // guard also rejected the 'error' state — both made Install/Retry
@@ -2206,6 +2223,7 @@
             {appUpdateStatus}
             {appUpdateError}
             downloadProgress={appUpdateProgress}
+            portable={isPortableApp}
             onInstall={appUpdateStatus === 'installed' ? restartToApplyUpdate : installAppUpdate}
             onSkipVersion={skipAvailableAppUpdateVersion}
             onRemindLater={remindAboutAppUpdateLater}
