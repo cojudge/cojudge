@@ -89,6 +89,7 @@
 	// order they were added, so its position stands in for "added" time.
 	let sortOrder = $state<'latest' | 'oldest'>('latest');
 	let pageIndex = $state(0);
+	const KIND_LABELS = { problems: 'Problem pack', runtime: 'Runtime', theme: 'Theme' } as const;
 
 	function matches(p: { id: string; name: string; description: string; source: string; kind?: string }): boolean {
 		if (kindFilter !== 'all' && (p.kind ?? 'problems') !== kindFilter) return false;
@@ -141,6 +142,7 @@
 	const visibleCatalog = $derived(tab === 'explore' ? (pageItems as CatalogEntry[]) : []);
 
 	function goToPage(i: number) {
+		anchorId = '';
 		pageIndex = Math.max(0, Math.min(pageCount - 1, i));
 	}
 
@@ -174,7 +176,14 @@
 		const cards = [...list.querySelectorAll<HTMLElement>(':scope > .card')];
 		if (cards.length === 0) return;
 		const gap = parseFloat(getComputedStyle(list).rowGap) || 12;
-		const cardH = Math.max(...cards.map((c) => c.offsetHeight)) + gap;
+		// Leave out an install's progress block: it is temporary, and counting
+		// it would shrink the page, push that card off it, grow the page back
+		// and so on (the card flickers on and off while downloading).
+		const height = (c: HTMLElement) => {
+			const prog = c.querySelector<HTMLElement>('.card-progress');
+			return c.offsetHeight - (prog ? prog.offsetHeight + (parseFloat(getComputedStyle(prog).marginTop) || 0) : 0);
+		};
+		const cardH = Math.max(...cards.map(height)) + gap;
 		setPageSize(Math.max(1, Math.floor((area.clientHeight + gap) / cardH)));
 	}
 
@@ -182,7 +191,9 @@
 		if (next === pageSize) return;
 		const first = currentPage * pageSize;
 		pageSize = next;
-		pageIndex = Math.floor(first / next);
+		// Keep a highlighted card on screen, else the page's first card.
+		const anchor = anchorId ? filtered.findIndex((e) => e.id === anchorId) : -1;
+		pageIndex = Math.floor((anchor >= 0 ? anchor : first) / next);
 	}
 
 	// Re-fit when the list area changes size (window resize, tab switch).
@@ -204,11 +215,14 @@
 	$effect(() => {
 		void tab;
 		void catalogLoaded;
-		void installed.length;
+		// Ids, not the array: install polling replaces it every 500 ms.
+		void installedKey;
 		void query;
 		void kindFilter;
 		tick().then(fitPageSize);
 	});
+
+	const installedKey = $derived(installed.map((p) => p.id).join('\n'));
 
 	function setTab(next: 'installed' | 'explore') {
 		if (tab !== next) pageIndex = 0;
@@ -461,6 +475,8 @@
 	/** `?highlight=<id>`: scroll to that card and flash it once (links from the editor). */
 	let highlightId = $state('');
 	let flashId = $state('');
+	/** Card page re-fits must keep on screen (cleared when the user pages or filters). */
+	let anchorId = '';
 
 	async function flashCard(id: string) {
 		await tick();
@@ -482,7 +498,12 @@
 			kindFilter = 'all';
 			const idx = filtered.findIndex((e) => e.id === id);
 			pageIndex = idx >= 0 ? Math.floor(idx / pageSize) : 0;
-			void flashCard(id);
+			anchorId = id;
+			// Fit the page size first (it may move the card to another page).
+			void tick().then(() => {
+				fitPageSize();
+				return flashCard(id);
+			});
 		}
 	});
 
@@ -535,6 +556,16 @@
 <svelte:head>
 	<title>Plugins · Cojudge</title>
 </svelte:head>
+
+{#snippet kindTag(kind: string | undefined)}
+	{@const k = kind === 'runtime' || kind === 'theme' ? kind : 'problems'}
+	<button
+		type="button"
+		class="tag tag-{k}"
+		title="Show only {KIND_LABELS[k].toLowerCase()}"
+		onclick={() => { kindFilter = k; goToPage(0); }}
+	>{KIND_LABELS[k]}</button>
+{/snippet}
 
 {#snippet progressBar(job: InstallJob)}
 	<div
@@ -610,18 +641,18 @@
 				placeholder="Search plugins"
 				aria-label="Search plugins"
 				bind:value={query}
-				oninput={() => (pageIndex = 0)}
+				oninput={() => goToPage(0)}
 			/>
 			<label class="kind">
 				Sort by
-				<select bind:value={sortOrder} onchange={() => (pageIndex = 0)} aria-label="Sort plugins">
+				<select bind:value={sortOrder} onchange={() => goToPage(0)} aria-label="Sort plugins">
 					<option value="latest">Latest</option>
 					<option value="oldest">Oldest</option>
 				</select>
 			</label>
 			<label class="kind">
 				Show
-				<select bind:value={kindFilter} onchange={() => (pageIndex = 0)}>
+				<select bind:value={kindFilter} onchange={() => goToPage(0)}>
 					<option value="all">All</option>
 					<option value="problems">Problem packs</option>
 					<option value="runtime">Runtimes</option>
@@ -650,7 +681,7 @@
 	{#if tab === 'installed'}
 		<div class="list-area" bind:this={listArea}>
 		{#if installed.length === 0}
-			<p class="empty">No plugins installed. <button class="link" onclick={openExplore}>Browse the catalog</button></p>
+			<p class="empty">No plugins installed yet. You can install problem packs, runtimes and themes from <button class="link" onclick={openExplore}>Explore</button>.</p>
 		{/if}
 		<ul class="cards">
 			{#each visibleInstalled as p (p.id)}
@@ -659,9 +690,9 @@
 						<img class="thumb" src={thumbnailOf(p.id)} alt="" width="56" height="56" loading="lazy" decoding="async" onerror={(ev) => ((ev.currentTarget as HTMLImageElement).style.display = 'none')} />
 					{/if}
 					<div class="meta">
-						<h2>{p.name} <span class="ver">v{p.version}</span></h2>
+						<h2>{p.name} <span class="ver">v{p.version}</span>{@render kindTag(p.kind)}</h2>
 						<p>{p.description}</p>
-						<p class="src"><code>{p.id}</code>{#if p.source} · {p.source}{/if}{#if p.kind === 'theme'} · theme pack{/if}{#if p.kind === 'runtime'} · runtime (runs without Docker){/if}</p>
+						<p class="src"><code>{p.id}</code>{#if p.source}{' · '}{p.source}{/if}{#if p.kind === 'runtime'}{' · '}runs without Docker{/if}</p>
 						{#if runningJob?.targetId === p.id}
 							{@render cardProgress(runningJob)}
 						{/if}
@@ -725,10 +756,10 @@
 						<img class="thumb" src={e.thumbnail} alt="" width="56" height="56" loading="lazy" decoding="async" onerror={(ev) => ((ev.currentTarget as HTMLImageElement).style.display = 'none')} />
 					{/if}
 					<div class="meta">
-						<h2>{e.name} {#if e.version}<span class="ver">v{e.version}</span>{/if}</h2>
+						<h2>{e.name} {#if e.version}<span class="ver">v{e.version}</span>{/if}{@render kindTag(e.kind)}</h2>
 						<p>{e.description}</p>
 						<p class="src">
-							<code>{e.id}</code> · {e.source}{#if e.problems} · {e.problems} problems{/if}{#if e.kind === 'runtime'} · runtime (runs without Docker){/if}{#if e.kind === 'theme'} · theme pack{/if}
+							<code>{e.id}</code> · {e.source}{#if e.problems}{' · '}{e.problems} problems{/if}{#if e.kind === 'runtime'}{' · '}runs without Docker{/if}
 						</p>
 						{#if runningJob && !mine && isInstallingSource(e.source)}
 							{@render cardProgress(runningJob)}
@@ -1140,6 +1171,25 @@
 		color: var(--color-text-secondary);
 		font-size: 0.85rem;
 	}
+	.tag {
+		display: inline-block;
+		margin-left: 0.5rem;
+		padding: 0.1rem 0.5rem;
+		border-radius: 999px;
+		border: 1px solid currentColor;
+		background: transparent;
+		font-size: 0.7rem;
+		font-weight: 600;
+		line-height: 1.4;
+		vertical-align: middle;
+		cursor: pointer;
+		opacity: 0.85;
+	}
+	.tag:hover { opacity: 1; }
+	.tag-problems { color: var(--color-highlight); }
+	.tag-runtime { color: var(--color-easy); }
+	.tag-theme { color: var(--color-medium); }
+
 	.card-progress {
 		display: flex;
 		flex-direction: column;
