@@ -1,6 +1,7 @@
 <script lang="ts">
     import type { ThemeChoice } from '$lib/stores/userSettingsStorage';
     import type * as Monaco from 'monaco-editor';
+    import { BUILTIN_THEME_SPECS, monacoThemeId, themePlugins, type MonacoThemeSpec } from '$lib/themes';
     import { attachVisualCursorFix, configureMonacoVim, createHistoryAwareStatusBar, patchMonacoVimKeyName } from '$lib/utils/vimMode';
     import { isDebugSupported } from '$lib/utils/util';
     import { canInspectToken, isBreakpointCandidate, phpHoverVariable, type SourceToken } from '$lib/utils/debugSource';
@@ -37,6 +38,24 @@
         if (value === '2-spaces') return { tabSize: 2, insertSpaces: true };
         if (value === 'tab') return { tabSize: 4, insertSpaces: false };
         return { tabSize: 4, insertSpaces: true };
+    }
+
+    /**
+     * Monaco themes: the built-ins plus every installed theme pack. A pack's
+     * `theme.json` editor block is the same shape as the built-in specs, so a
+     * new theme never needs code here.
+     */
+    function registerEditorThemes(monaco: typeof Monaco) {
+        const specs: Record<string, MonacoThemeSpec> = { ...BUILTIN_THEME_SPECS };
+        for (const plugin of $themePlugins) specs[plugin.id] = plugin.editor;
+        for (const [id, spec] of Object.entries(specs)) {
+            monaco.editor.defineTheme(`custom-${id}`, {
+                base: spec.base,
+                inherit: true,
+                rules: spec.rules,
+                colors: spec.colors,
+            });
+        }
     }
 
     // Monaco only tokenizes PHP inside <?php blocks, but Cojudge solutions
@@ -238,70 +257,9 @@
             patchMonacoVimKeyName(VimMode);
             vimStatusBarClass = StatusBar ? createHistoryAwareStatusBar(StatusBar) : null;
             
-            monaco.editor.defineTheme('custom-dark', {
-                base: 'vs-dark',
-                inherit: true,
-                rules: [
-                    { token: 'comment', foreground: 'b2ff66' },
-                    { token: 'keyword', foreground: 'd48f43' },
-                    { token: 'number', foreground: '8aac55' },
-                    { token: 'string', foreground: 'ce9178' },
-                ],
-                colors: {
-                    'editor.background': '#1a1b1e',
-                    'editor.foreground': '#f0f0f0',
-                    'editorGutter.background': '#1a1b1e',
-                    'editorLineNumber.foreground': '#858585',
-                    'editorLineNumber.activeForeground': '#c5c5c5',
-                    'editorCursor.foreground': '#42c882',
-                    'editor.selectionBackground': '#ffffff20',
-                    'editor.lineHighlightBackground': '#ffffff10',
-                }
-            });
+            registerEditorThemes(monaco);
 
-            monaco.editor.defineTheme('custom-warm', {
-                base: 'vs-dark',
-                inherit: true,
-                rules: [
-                    { token: 'comment', foreground: 'b2ff66' },
-                    { token: 'keyword', foreground: 'd48f43' },
-                    { token: 'number', foreground: '8aac55' },
-                    { token: 'string', foreground: 'ce9178' },
-                ],
-                colors: {
-                    'editor.background': '#3a302e',
-                    'editor.foreground': '#f0f0f0',
-                    'editorGutter.background': '#3a302e',
-                    'editorLineNumber.foreground': '#858585',
-                    'editorLineNumber.activeForeground': '#c5c5c5',
-                    'editorCursor.foreground': '#42c882',
-                    'editor.selectionBackground': '#ffffff20',
-                    'editor.lineHighlightBackground': '#ffffff10',
-                }
-            });
-
-            monaco.editor.defineTheme('custom-light', {
-                base: 'vs',
-                inherit: true,
-                rules: [
-                    { token: 'comment', foreground: '66cc00' },
-                    { token: 'keyword', foreground: 'd48f43' },
-                    { token: 'number', foreground: '047857' },
-                    { token: 'string', foreground: 'b45309' },
-                ],
-                colors: {
-                    'editor.background': '#f8fafc',
-                    'editor.foreground': '#1f2937',
-                    'editorGutter.background': '#f1f5f9',
-                    'editorLineNumber.foreground': '#94a3b8',
-                    'editorLineNumber.activeForeground': '#475569',
-                    'editorCursor.foreground': '#d48f43',
-                    'editor.selectionBackground': '#d48f4330',
-                    'editor.lineHighlightBackground': '#f1f5f9',
-                }
-            });
-
-            const themeId = `custom-${theme}`;
+            const themeId = monacoThemeId(theme, $themePlugins);
 
             const initialIndent = indentationOptions(indentation);
             editor = monaco.editor.create(editorElement, {
@@ -507,8 +465,7 @@
     }
 
     $: if (monacoRef) {
-        const themeId = `custom-${theme}`;
-        monacoRef.editor.setTheme(themeId);
+        monacoRef.editor.setTheme(monacoThemeId(theme, $themePlugins));
     }
 </script>
 

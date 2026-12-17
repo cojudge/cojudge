@@ -5,7 +5,7 @@ export interface PluginManifest {
 	description: string;
 	minCojudge?: string;
 	homepage?: string;
-	kind: 'problems' | 'runtime';
+	kind: 'problems' | 'runtime' | 'theme';
 	/** Runtime plugins only. */
 	language?: string;
 	downloads?: Record<string, { url: string; sha256: string; bin: string }>;
@@ -30,7 +30,23 @@ export interface CatalogEntry {
 	source: string;
 	version: string;
 	problems?: number;
-	kind?: 'problems' | 'runtime';
+	kind?: 'problems' | 'runtime' | 'theme';
+}
+export interface ThemeSpec {
+	base: 'dark' | 'light';
+	label?: string;
+	variables: Record<string, string>;
+	editor: {
+		base: 'vs' | 'vs-dark' | 'hc-black' | 'hc-light';
+		rules: { token: string; foreground?: string; background?: string; fontStyle?: string }[];
+		colors: Record<string, string>;
+	};
+}
+export interface ThemePlugin extends ThemeSpec {
+	id: string;
+	name: string;
+	label: string;
+	version: string;
 }
 export interface IdOpts {
 	userProblemsDir: string;
@@ -59,6 +75,10 @@ export function uninstall(id: string): { id: string };
 export function install(src: string, opts?: { log?: (msg: string) => void }): Promise<InstalledPlugin>;
 export function upgrade(id: string, opts?: { log?: (msg: string) => void }): Promise<InstalledPlugin>;
 export function fetchCatalog(): Promise<CatalogEntry[]>;
+export const THEME_FILE: string;
+export function validateTheme(t: unknown): ThemeSpec;
+export function listThemes(): ThemePlugin[];
+export function themesCss(themes?: ThemePlugin[]): string;
 export function isValidSlug(s: unknown): boolean;
 export function parseProblemId(id: unknown): { pluginId: string | null; slug: string } | null;
 export function enabledPlugins(): EnabledPlugin[];

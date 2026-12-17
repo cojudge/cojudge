@@ -323,11 +323,11 @@ test('whiteboard shares the app theme preference', async ({ page }) => {
 
   await page.goto('/');
   await page.getByLabel('Toggle menu').click();
-  await page.getByTitle('Toggle theme').click();
-  await page.getByLabel('Toggle menu').click();
+  // Light → Dark → Dark (Warm): the menu stays open after picking a theme.
+  await page.getByRole('menuitem', { name: /^Theme:/ }).click();
   await page.getByRole('menuitem', { name: 'Whiteboard' }).click();
 
   await expect(page).toHaveURL(/\/whiteboard$/);
-  await expect(page.locator('.whiteboard-page')).not.toHaveClass(/dark/);
-  await expect.poll(async () => page.evaluate(() => JSON.parse(localStorage.getItem('user-settings') || '{}').theme)).toBe('light');
+  await expect(page.locator('.whiteboard-page')).toHaveClass(/dark/);
+  await expect.poll(async () => page.evaluate(() => JSON.parse(localStorage.getItem('user-settings') || '{}').theme)).toBe('warm');
 });

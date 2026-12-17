@@ -122,6 +122,7 @@ export async function handlePlugin(args) {
         const source = await resolveInstallSource(arg);
         const p = await withProgress((opts) => install(source, { log: console.log, ...opts }));
         console.log(`Installed ${p.id}@${p.version} (${p.enabled ? "enabled" : "disabled"}).`);
+        if (p.kind === "theme") console.log(`Choose ${p.name} in the Theme menu (or on the Plugins page) to use it.`);
         restartHint();
         return;
       }

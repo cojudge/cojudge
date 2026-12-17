@@ -4,6 +4,9 @@
 	import { invalidateAll } from '$app/navigation';
 	import { showConfirm } from '$lib/dialogs';
 	import Tooltip from '$lib/components/Tooltip.svelte';
+	import userSettingsStorage from '$lib/stores/userSettingsStorage';
+	import { selectTheme, themePlugins } from '$lib/themes';
+	import { get } from 'svelte/store';
 
 	type Installed = {
 		id: string;
@@ -12,7 +15,7 @@
 		description: string;
 		source: string;
 		enabled: boolean;
-		kind?: 'problems' | 'runtime';
+		kind?: 'problems' | 'runtime' | 'theme';
 		installedAt?: number;
 	};
 	type CatalogEntry = {
@@ -22,7 +25,7 @@
 		source: string;
 		version: string;
 		problems?: number;
-		kind?: "problems" | "runtime";
+		kind?: "problems" | "runtime" | "theme";
 	};
 	/** Background install job from GET /api/plugins (`install` field). */
 	type InstallJob = {
@@ -79,7 +82,7 @@
 	// Page size follows the window height so a page fits without scrolling.
 	let pageSize = $state(8);
 	let query = $state('');
-	let kindFilter = $state<'all' | 'problems' | 'runtime'>('all');
+	let kindFilter = $state<'all' | 'problems' | 'runtime' | 'theme'>('all');
 	// Installed: by install time. Explore: the catalog lists entries in the
 	// order they were added, so its position stands in for "added" time.
 	let sortOrder = $state<'latest' | 'oldest'>('latest');
@@ -94,6 +97,8 @@
 	let customSource = $state('');
 	let installJob = $state<InstallJob | null>(null);
 	let cancelling = $state(false);
+	/** Theme id in use, so a theme pack can show "In use". */
+	let activeTheme = $state(get(userSettingsStorage).theme);
 
 	const runningJob = $derived(installJob?.status === 'running' ? installJob : null);
 	const isBusy = $derived(busy !== null || runningJob !== null);
@@ -488,6 +493,11 @@
 		const params = new URLSearchParams(location.search);
 		highlightId = params.get('highlight') ?? '';
 		if (tab === 'explore') openExplore();
+		// "In use" on theme packs. Store subscriptions are explicit here: this
+		// component is in runes mode, where `$store` is not available.
+		return userSettingsStorage.subscribe((settings) => {
+			activeTheme = settings.theme;
+		});
 	});
 </script>
 
@@ -547,7 +557,7 @@
 			<span class="help" bind:this={helpEl} tabindex="0" role="button" aria-label="About plugins" aria-describedby="plugins-help">
 				?
 				<span class="help-tip" id="plugins-help" role="tooltip">
-					Problem packs add problems and courses; runtimes run code on your computer without Docker. Installed plugins work offline.
+					Problem packs add problems and courses; runtimes run code on your computer without Docker; themes restyle the app and the code editor. Installed plugins work offline.
 					{#if pluginsDir}<span class="dir">Folder: <code>{pluginsDir}</code></span>{/if}
 				</span>
 			</span>
@@ -593,6 +603,7 @@
 					<option value="all">All</option>
 					<option value="problems">Problem packs</option>
 					<option value="runtime">Runtimes</option>
+					<option value="theme">Themes</option>
 				</select>
 			</label>
 		</div>
@@ -625,7 +636,7 @@
 					<div class="meta">
 						<h2>{p.name} <span class="ver">v{p.version}</span></h2>
 						<p>{p.description}</p>
-						<p class="src"><code>{p.id}</code>{#if p.source} · {p.source}{/if}</p>
+						<p class="src"><code>{p.id}</code>{#if p.source} · {p.source}{/if}{#if p.kind === 'theme'} · theme pack{/if}{#if p.kind === 'runtime'} · runtime (runs without Docker){/if}</p>
 						{#if runningJob?.targetId === p.id}
 							{@render cardProgress(runningJob)}
 						{/if}
@@ -645,6 +656,15 @@
 							/>
 							{p.enabled ? 'Enabled' : 'Disabled'}
 						</label>
+						{#if p.kind === 'theme' && p.enabled}
+							<button
+								disabled={isBusy || activeTheme === p.id}
+								title="Use this theme"
+								onclick={() => selectTheme(p.id, get(themePlugins))}
+							>
+								{activeTheme === p.id ? 'In use' : 'Use theme'}
+							</button>
+						{/if}
 						{#if runningJob?.targetId === p.id}
 							{@render cancelButton()}
 						{:else if p.source && !p.source.startsWith('/')}
@@ -683,7 +703,7 @@
 						<h2>{e.name} {#if e.version}<span class="ver">v{e.version}</span>{/if}</h2>
 						<p>{e.description}</p>
 						<p class="src">
-							<code>{e.id}</code> · {e.source}{#if e.problems} · {e.problems} problems{/if}{#if e.kind === 'runtime'} · runtime (runs without Docker){/if}
+							<code>{e.id}</code> · {e.source}{#if e.problems} · {e.problems} problems{/if}{#if e.kind === 'runtime'} · runtime (runs without Docker){/if}{#if e.kind === 'theme'} · theme pack{/if}
 						</p>
 						{#if runningJob && !mine && isInstallingSource(e.source)}
 							{@render cardProgress(runningJob)}

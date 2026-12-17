@@ -137,8 +137,13 @@ export function requireUserSettingsObject(data: ProgressData): Record<string, un
 	) {
 		throw new Error('user-settings.editorFontSize must contain a number.');
 	}
-	if ('theme' in value && value.theme !== 'dark' && value.theme !== 'warm' && value.theme !== 'light') {
+	// Theme ids are either a built-in name or the id of an installed theme
+	// pack, so synced settings stay valid on a machine that lacks the pack.
+	if ('theme' in value && (typeof value.theme !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(value.theme))) {
 		throw new Error('user-settings.theme is invalid.');
+	}
+	if ('themeBase' in value && value.themeBase !== 'dark' && value.themeBase !== 'light') {
+		throw new Error('user-settings.themeBase is invalid.');
 	}
 	if ('vimMode' in value && value.vimMode !== 'off' && value.vimMode !== 'on') {
 		throw new Error('user-settings.vimMode is invalid.');

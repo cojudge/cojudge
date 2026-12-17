@@ -358,6 +358,89 @@ describe('plugins', () => {
 		expect(validateManifest({ id: 'p', name: 'p', version: '1.0.0' }).kind).toBe('problems');
 	});
 
+	it('installs theme packs and exposes them with their CSS', async () => {
+		const plugins = await import('./plugins');
+		const src = path.join(tmp, 'src', 'theme-neon');
+		await writeJson(path.join(src, 'cojudge-plugin.json'), {
+			id: 'theme-neon', name: 'Neon', version: '1.0.0', kind: 'theme'
+		});
+		await writeJson(path.join(src, 'theme.json'), {
+			base: 'dark',
+			label: 'Neon',
+			variables: { '--color-bg': '#06070f', '--color-primary': '#00f0ff' },
+			editor: {
+				rules: [{ token: 'keyword', foreground: '#ff2bd6', fontStyle: 'italic' }],
+				colors: { 'editor.background': '#06070f' }
+			}
+		});
+		const installed = await plugins.install(src);
+		expect(installed?.kind).toBe('theme');
+
+		const themes = plugins.listThemes();
+		expect(themes.map((t) => t.id)).toEqual(['theme-neon']);
+		expect(themes[0]).toMatchObject({ label: 'Neon', base: 'dark' });
+		// Monaco rule colours drop the '#'; editor colours keep it.
+		expect(themes[0].editor.rules[0]).toEqual({ token: 'keyword', foreground: 'ff2bd6', fontStyle: 'italic' });
+		expect(plugins.themesCss(themes)).toContain(
+			':root[data-theme][data-palette="theme-neon"]{--color-bg:#06070f;--color-primary:#00f0ff}'
+		);
+
+		// Disabled or uninstalled packs stop being offered (and their CSS).
+		plugins.setEnabled('theme-neon', false);
+		expect(plugins.listThemes()).toEqual([]);
+		expect(plugins.themesCss()).toBe('');
+		plugins.uninstall('theme-neon');
+		expect(plugins.listThemes()).toEqual([]);
+	});
+
+	it('rejects theme packs without a valid theme.json', async () => {
+		const plugins = await import('./plugins');
+		const src = path.join(tmp, 'src', 'theme-broken');
+		await writeJson(path.join(src, 'cojudge-plugin.json'), { id: 'theme-broken', name: 'Broken', version: '1.0.0', kind: 'theme' });
+		await expect(plugins.install(src)).rejects.toThrow(/needs theme\.json/);
+
+		// A value that would escape the generated rule is refused outright.
+		await writeJson(path.join(src, 'theme.json'), { base: 'dark', variables: { '--color-bg': 'red;} body{display:none' } });
+		await expect(plugins.install(src)).rejects.toThrow(/plain colour/);
+
+		await writeJson(path.join(src, 'theme.json'), { base: 'neon', variables: {} });
+		await expect(plugins.install(src)).rejects.toThrow(/base must be/);
+	});
+
+	it('refuses a theme pack that reuses a built-in theme id', async () => {
+		const plugins = await import('./plugins');
+		const src = path.join(tmp, 'src', 'warm');
+		await writeJson(path.join(src, 'cojudge-plugin.json'), { id: 'warm', name: 'Warm', version: '1.0.0', kind: 'theme' });
+		await writeJson(path.join(src, 'theme.json'), { base: 'dark', variables: {} });
+		await expect(plugins.install(src)).rejects.toThrow(/built-in theme id/);
+	});
+
+	it('validates theme data and the manifest kind', async () => {
+		const { validateTheme, validateManifest } = await import('./plugins');
+		expect(validateManifest({ id: 't', name: 'T', version: '1.0.0', kind: 'theme' }).kind).toBe('theme');
+		expect(() => validateManifest({ id: 't', name: 'T', version: '1.0.0', kind: 'weird' })).toThrow(/unknown kind/);
+		expect(validateTheme({ base: 'light', variables: {}, editor: {} })).toMatchObject({ base: 'light', editor: { base: 'vs' } });
+		expect(() => validateTheme({ base: 'light', variables: { '--font-sans': 'x' } })).toThrow(/not a Cojudge theme variable/);
+		expect(() => validateTheme({ base: 'dark', editor: { base: 'solarized' } })).toThrow(/editor\.base/);
+		expect(() => validateTheme({ base: 'dark', editor: { colors: { 'editor.background': 'black' } } })).toThrow(/hex colour/);
+		expect(() => validateTheme({ base: 'dark', editor: { rules: [{ token: 'a', foreground: 'zzz' }] } })).toThrow(/hex colour/);
+	});
+
+	it('lists theme packs from the catalog without offering them as problem packs', async () => {
+		const plugins = await import('./plugins');
+		const index = path.join(tmp, 'index.json');
+		await writeJson(index, {
+			plugins: [{ id: 'google-prep', name: 'Google Prep', source: 'cojudge/google-prep' }],
+			themes: [{ id: 'theme-neon', name: 'Neon', source: 'cojudge/theme-neon' }]
+		});
+		vi.stubEnv('COJUDGE_PLUGIN_INDEX', index);
+		const entries = await plugins.fetchCatalog();
+		expect(entries.map((e) => [e.id, e.kind])).toEqual([
+			['google-prep', 'problems'],
+			['theme-neon', 'theme']
+		]);
+	});
+
 	it('refuses plugins that need a newer Cojudge', async () => {
 		const { assertCompatible, compareVersions } = await import('./plugins');
 		expect(compareVersions('0.12.1', '0.13.0')).toBe(-1);

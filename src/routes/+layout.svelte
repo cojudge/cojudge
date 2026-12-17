@@ -5,9 +5,16 @@
 	import { startCloudSync, stopCloudSync } from '$lib/cloudSync';
 	import { isDesktopRuntime } from '$lib/firebaseSettings';
 	import favicon from '$lib/assets/favicon.svg';
+	import { themePlugins } from '$lib/themes';
 	import '../app.css';
 
-	let { children } = $props();
+	let { children, data } = $props();
+
+	// Theme packs are read server-side; keep the client store in sync so the
+	// editor and the theme pickers can offer them.
+	$effect(() => {
+		themePlugins.set(data.themes ?? []);
+	});
 
 	let zoom = 1;
 
@@ -57,6 +64,11 @@
 	<title>Offline Code Judge for LeetCode-style problems - Cojudge</title>
 	<link rel="icon" href={favicon} />
 </svelte:head>
+
+<!-- Theme-pack palettes (validated colours only), available before first paint. -->
+{#if data.themesCss}
+	{@html `<style data-cojudge-themes>${data.themesCss}</style>`}
+{/if}
 
 {@render children?.()}
 <AppDialog />
