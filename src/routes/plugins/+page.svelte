@@ -438,7 +438,7 @@
 				return p.received ? `Downloading… ${fmtBytes(p.received)}` : 'Downloading…';
 			}
 			case 'extract':
-				return 'Unpacking archive…';
+				return p.current ? `Unpacking archive… ${p.current.toLocaleString()} files` : 'Unpacking archive…';
 			case 'stage': {
 				const what = p.section === 'courses' ? 'courses' : 'problems';
 				const count = p.total ? ` ${p.current ?? 0} of ${p.total}` : '';
@@ -447,7 +447,7 @@
 			case 'installing':
 				return 'Finishing…';
 			case 'prepare':
-				return 'Preparing compiler (one-time, up to a minute)…';
+				return 'Building C++ standard library (one-time, can take a few minutes)…';
 			case 'requires':
 				return `Installing ${p.id ?? 'required plugin'}…`;
 			case 'done':
