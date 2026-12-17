@@ -130,6 +130,19 @@ export function themeBaseOf(id: string, plugins: ThemePlugin[]): ThemeBase {
 	return plugins.find((p) => p.id === id)?.base || 'dark';
 }
 
+/**
+ * The theme actually in effect for a stored choice. When the selected pack
+ * is disabled or uninstalled it is absent from `plugins`, so the app paints
+ * its stored base instead — labels and picker values must show that base
+ * builtin rather than the missing id (a blank select, a raw id in menus).
+ * The stored choice itself is left alone, so re-enabling the pack (or
+ * reinstalling it) restores it everywhere.
+ */
+export function effectiveTheme(id: string, base: ThemeBase | undefined, plugins: ThemePlugin[]): string {
+	if (isBuiltinTheme(id) || plugins.some((p) => p.id === id)) return id;
+	return base === 'light' ? 'light' : 'dark';
+}
+
 /** Every choice the pickers offer, built-ins first, then packs by name. */
 export function themeChoices(plugins: ThemePlugin[]): { id: string; label: string }[] {
 	return [

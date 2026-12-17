@@ -34,7 +34,7 @@
     import fileStore, { type FileEntry, fileSyncVersion } from '$lib/stores/fileStore.js';
     import { leftPaneWidthStore } from '$lib/stores/layoutStore';
     import userSettingsStorage, { type ThemeChoice, type EditorIndentation } from '$lib/stores/userSettingsStorage';
-    import { themeChoices, themeBaseOf, themePlugins } from '$lib/themes';
+    import { effectiveTheme, themeChoices, themeBaseOf, themePlugins } from '$lib/themes';
     import userStore from '$lib/stores/userStore';
     import bookmarkStore, { toggleBookmarkId } from '$lib/stores/bookmarkStore';
     import { externalSiteName, getDifficultyClass, type ProgrammingLanguage } from '$lib/utils/util.js';
@@ -1378,7 +1378,7 @@
                                 {/each}
                             </select>
                             <label for="theme-select">Theme</label>
-                            <select id="theme-select" bind:value={theme}>
+                            <select id="theme-select" value={effectiveTheme(theme, $userSettingsStorage.themeBase, $themePlugins)} on:change={(e) => (theme = e.currentTarget.value)}>
                                 {#each themeChoices($themePlugins) as choice (choice.id)}
                                     <option value={choice.id}>{choice.label}</option>
                                 {/each}
@@ -1417,7 +1417,7 @@
                     bind:value={code} 
                     {language} 
                     {fontSize} 
-                    {theme} 
+                    theme={effectiveTheme(theme, $userSettingsStorage.themeBase, $themePlugins)} 
                     {vimMode} 
                     {indentation}
                     viewState={currentViewState}

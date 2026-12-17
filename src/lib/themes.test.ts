@@ -6,6 +6,7 @@ vi.mock('$app/environment', () => ({ browser: false }));
 
 import {
 	BUILTIN_THEME_IDS,
+	effectiveTheme,
 	isBuiltinTheme,
 	monacoThemeId,
 	nextTheme,
@@ -70,6 +71,18 @@ describe('theme labels and bases', () => {
 		// back to the id and the palette to dark, so the app stays readable.
 		expect(themeLabel('theme-neon', [])).toBe('theme-neon');
 		expect(themeBaseOf('theme-neon', [])).toBe('dark');
+	});
+
+	it('reports the effective theme when the selected pack is gone', () => {
+		// Built-ins and installed packs are in effect as stored.
+		expect(effectiveTheme('warm', 'dark', [])).toBe('warm');
+		expect(effectiveTheme('theme-neon', 'dark', [neon])).toBe('theme-neon');
+		expect(effectiveTheme('theme-paper', 'light', [neon, paper])).toBe('theme-paper');
+		// Disabled/uninstalled pack: fall back to the stored base builtin so
+		// pickers and labels never show the missing id.
+		expect(effectiveTheme('theme-neon', 'dark', [])).toBe('dark');
+		expect(effectiveTheme('theme-paper', 'light', [])).toBe('light');
+		expect(effectiveTheme('theme-paper', undefined, [])).toBe('dark');
 	});
 
 	it('only ever reports dark or light as a base', () => {
