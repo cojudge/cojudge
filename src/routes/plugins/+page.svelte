@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { invalidateAll } from '$app/navigation';
 	import { showConfirm } from '$lib/dialogs';
+	import Tooltip from '$lib/components/Tooltip.svelte';
 
 	type Installed = {
 		id: string;
@@ -110,31 +111,41 @@
 	const visibleCatalog = $derived(tab === 'explore' ? (pageItems as CatalogEntry[]) : []);
 
 	function goToPage(i: number) {
-		pageIndex = i;
+		pageIndex = Math.max(0, Math.min(pageCount - 1, i));
+	}
+
+	/** ← / → change page, unless typing in a field or using a modifier. */
+	function onKeydown(e: KeyboardEvent) {
+		if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+		if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
+		const el = e.target as HTMLElement | null;
+		if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return;
+		if (filtered.length === 0) return;
+		const next = currentPage + (e.key === 'ArrowLeft' ? -1 : 1);
+		if (next < 0 || next >= pageCount) return;
+		e.preventDefault();
+		goToPage(next);
 	}
 
 	/**
 	 * The list area fills the height left between the filters and the pager
 	 * (the page is exactly one window tall), so its clientHeight is the room
-	 * for cards. Page size = that room / average card height; if a page of
-	 * taller-than-average cards still overflows, drop one.
+	 * for cards. Page size = that room / the tallest card on screen, so every
+	 * page fits. Only re-fit on resize, tab or filter changes, never when
+	 * paging: a page size that depended on the current page's cards would
+	 * jump between pages and send Next back to page 1.
 	 */
 	let listArea = $state<HTMLElement | null>(null);
 
-	async function fitPageSize() {
+	function fitPageSize() {
 		const area = listArea;
 		const list = area?.querySelector<HTMLElement>('.cards');
 		if (!area || !list) return;
 		const cards = [...list.querySelectorAll<HTMLElement>(':scope > .card')];
 		if (cards.length === 0) return;
 		const gap = parseFloat(getComputedStyle(list).rowGap) || 12;
-		const cardH = cards.reduce((sum, c) => sum + c.offsetHeight, 0) / cards.length + gap;
+		const cardH = Math.max(...cards.map((c) => c.offsetHeight)) + gap;
 		setPageSize(Math.max(1, Math.floor((area.clientHeight + gap) / cardH)));
-		await tick();
-		while (pageSize > 1 && area.scrollHeight > area.clientHeight + 1) {
-			setPageSize(pageSize - 1);
-			await tick();
-		}
 	}
 
 	function setPageSize(next: number) {
@@ -148,19 +159,24 @@
 	$effect(() => {
 		const area = listArea;
 		if (!area) return;
-		const ro = new ResizeObserver(() => void fitPageSize());
+		let last = -1;
+		const ro = new ResizeObserver(() => {
+			if (area.clientHeight === last) return;
+			last = area.clientHeight;
+			fitPageSize();
+		});
 		ro.observe(area);
 		return () => ro.disconnect();
 	});
 
-	// ...and when what is listed changes (catalog load, filters, page).
+	// ...and when what is listed changes (catalog load, filters), but not
+	// on page changes.
 	$effect(() => {
 		void tab;
 		void catalogLoaded;
 		void installed.length;
 		void query;
 		void kindFilter;
-		void currentPage;
 		tick().then(fitPageSize);
 	});
 
@@ -421,13 +437,45 @@
 		}
 	});
 
+	/**
+	 * Center the ? on the heading's capital letters. Flexbox centers it on
+	 * the line box, and where the letters sit in that box depends on the
+	 * font (SF on macOS vs others), so measure the font once it has loaded.
+	 */
+	let helpEl = $state<HTMLElement | null>(null);
+	async function alignHelp() {
+		await document.fonts?.ready;
+		const help = helpEl;
+		const h1 = help?.parentElement;
+		const text = h1?.firstChild;
+		if (!help || !h1 || !text || text.nodeType !== Node.TEXT_NODE) return;
+		const ctx = document.createElement('canvas').getContext('2d');
+		if (!ctx) return;
+		const cs = getComputedStyle(h1);
+		ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+		const word = ctx.measureText('Plugins');
+		const capH = ctx.measureText('H').actualBoundingBoxAscent;
+		const range = document.createRange();
+		range.selectNodeContents(text);
+		const box = range.getBoundingClientRect();
+		const contentH = word.fontBoundingBoxAscent + word.fontBoundingBoxDescent;
+		const baseline = box.top + (box.height - contentH) / 2 + word.fontBoundingBoxAscent;
+		help.style.transform = '';
+		const r = help.getBoundingClientRect();
+		const shift = baseline - capH / 2 - (r.top + r.bottom) / 2;
+		if (Number.isFinite(shift)) help.style.transform = `translateY(${shift.toFixed(1)}px)`;
+	}
+
 	onMount(() => {
+		void alignHelp();
 		void load();
 		const params = new URLSearchParams(location.search);
 		highlightId = params.get('highlight') ?? '';
 		if (tab === 'explore') openExplore();
 	});
 </script>
+
+<svelte:window onkeydown={onKeydown} />
 
 <svelte:head>
 	<title>Plugins · Cojudge</title>
@@ -459,9 +507,13 @@
 
 {#snippet pager()}
 	<nav class="pager" aria-label="Pages">
-		<button disabled={currentPage === 0} onclick={() => goToPage(currentPage - 1)}>‹ Prev</button>
+		<Tooltip text="←" pos="top">
+			<button disabled={currentPage === 0} onclick={() => goToPage(currentPage - 1)} aria-keyshortcuts="ArrowLeft">‹ Prev</button>
+		</Tooltip>
 		<span>Page {currentPage + 1} of {pageCount} · {filtered.length} plugin{filtered.length === 1 ? '' : 's'}</span>
-		<button disabled={currentPage >= pageCount - 1} onclick={() => goToPage(currentPage + 1)}>Next ›</button>
+		<Tooltip text="→" pos="top">
+			<button disabled={currentPage >= pageCount - 1} onclick={() => goToPage(currentPage + 1)} aria-keyshortcuts="ArrowRight">Next ›</button>
+		</Tooltip>
 	</nav>
 {/snippet}
 
@@ -476,7 +528,7 @@
 		<a class="back" href="/">← Problems</a>
 		<h1>
 			Plugins
-			<span class="help" tabindex="0" role="button" aria-label="About plugins" aria-describedby="plugins-help">
+			<span class="help" bind:this={helpEl} tabindex="0" role="button" aria-label="About plugins" aria-describedby="plugins-help">
 				?
 				<span class="help-tip" id="plugins-help" role="tooltip">
 					Problem packs add problems and courses; runtimes run code on your computer without Docker. Installed plugins work offline.
