@@ -306,12 +306,12 @@ jobs:
             `Cojudge_${version}_x64-setup.exe`,
             `Cojudge_${version}_x64-setup-small.exe`
           ];
-          if (files.includes(`Cojudge_${version}_x64-setup-small.exe.sig`)) {
-            throw new Error('The small Windows installer must not be signed for the updater');
-          }
           const files = readdirSync('release', { withFileTypes: true })
             .filter((entry) => entry.isFile())
             .map((entry) => entry.name);
+          if (files.includes(`Cojudge_${version}_x64-setup-small.exe.sig`)) {
+            throw new Error('The small Windows installer must not be signed for the updater');
+          }
 
           for (const name of expectedInstallers) {
             if (!files.includes(name)) throw new Error(`Missing installer: ${name} (found: ${JSON.stringify(files)})`);
