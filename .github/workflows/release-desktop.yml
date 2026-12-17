@@ -236,6 +236,23 @@ jobs:
         shell: pwsh
         run: ./scripts/smoke-windows-installer.ps1 -Installer "${{ matrix.artifact }}"
 
+      - name: Package and smoke test Windows portable zip
+        if: matrix.id == 'windows'
+        shell: pwsh
+        run: |
+          ./scripts/package-windows-portable.ps1 -Installer "${{ matrix.artifact }}" -Output "Cojudge_${{ inputs.version }}_x64-portable.zip"
+          ./scripts/smoke-windows-installer.ps1 -Zip "Cojudge_${{ inputs.version }}_x64-portable.zip"
+
+      - name: Upload Windows portable zip
+        if: matrix.id == 'windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows-portable
+          path: Cojudge_${{ inputs.version }}_x64-portable.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
       - name: List bundle outputs (debug updater artifacts)
         shell: bash
         run: |
@@ -304,7 +321,8 @@ jobs:
             `Cojudge_${version}_amd64.deb`,
             `Cojudge_${version}_universal.dmg`,
             `Cojudge_${version}_x64-setup.exe`,
-            `Cojudge_${version}_x64-setup-small.exe`
+            `Cojudge_${version}_x64-setup-small.exe`,
+            `Cojudge_${version}_x64-portable.zip`
           ];
           if (files.includes(`Cojudge_${version}_x64-setup-small.exe.sig`)) {
             throw new Error('The small Windows installer must not be signed for the updater');
@@ -421,6 +439,8 @@ jobs:
             ```
 
             **Windows smaller download (beta):** `Cojudge_${{ inputs.version }}_x64-setup-small.exe` is about 36 MB instead of about 320 MB because it doesn't bundle the Microsoft WebView2 runtime. Windows 11 and up-to-date Windows 10 already have it. If yours doesn't, the installer downloads it, so that one install needs internet. For offline machines, use the regular `_x64-setup.exe`.
+
+            **Windows portable (beta):** `Cojudge_${{ inputs.version }}_x64-portable.zip` runs without installing. Unzip it anywhere and start `cojudge-desktop.exe`. It needs WebView2, which comes with Windows 10 and 11. It doesn't update itself: download the new zip and replace the folder. Your problems and progress are kept in `%USERPROFILE%\cojudge`.
 
             ## Automatic updates
 

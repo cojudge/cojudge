@@ -4,6 +4,7 @@ fn main() {
             "new_window",
             "google_oauth_access_token",
             "read_text_file",
+            "app_is_portable",
             "cli_status",
             "cli_install",
             "cli_uninstall",

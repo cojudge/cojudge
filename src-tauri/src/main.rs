@@ -300,6 +300,22 @@ fn new_window(app: tauri::AppHandle) -> Result<(), String> {
     open_new_window(&app)
 }
 
+/// Marker file shipped next to the executable in the Windows portable zip.
+/// Its presence means there is no installer to update through.
+pub(crate) const PORTABLE_MARKER: &str = "cojudge-portable.txt";
+
+pub(crate) fn is_portable() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join(PORTABLE_MARKER)))
+        .is_some_and(|marker| marker.is_file())
+}
+
+#[tauri::command]
+fn app_is_portable() -> bool {
+    is_portable()
+}
+
 #[tauri::command]
 fn read_text_file(path: String) -> Result<String, String> {
     std::fs::read(&path)
@@ -998,6 +1014,7 @@ fn main() {
             new_window,
             google_oauth_access_token,
             read_text_file,
+            app_is_portable,
             cli::cli_status,
             cli::cli_install,
             cli::cli_uninstall,

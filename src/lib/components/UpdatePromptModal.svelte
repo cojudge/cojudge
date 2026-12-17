@@ -7,6 +7,7 @@
 		appUpdateStatus,
 		appUpdateError,
 		downloadProgress = null,
+		portable = false,
 		onInstall,
 		onSkipVersion,
 		onRemindLater,
@@ -16,6 +17,8 @@
 		appUpdateStatus: AppUpdateStatus;
 		appUpdateError: string | null;
 		downloadProgress?: { downloadedBytes: number; totalBytes: number | null } | null;
+		/** Portable (zip) build: no in-app install, the button opens the download page. */
+		portable?: boolean;
 		onInstall: () => void;
 		onSkipVersion: () => void;
 		onRemindLater: () => void;
@@ -28,7 +31,9 @@
 	// background — locking it here is what made the popup feel "stuck".
 	const showSkipButton = $derived(!isInstalled && !isInstalling);
 	const primaryActionLabel = $derived(
-		isInstalling
+		portable
+			? 'Download New Version'
+			: isInstalling
 			? 'Installing…'
 			: isInstalled
 				? 'Restart to Apply'
@@ -40,7 +45,9 @@
 	const subtitle = $derived(
 		isInstalled
 			? `Version ${availableAppUpdate.version} is installed. Restart Cojudge to finish applying it.`
-			: `Version ${availableAppUpdate.version} is available for Cojudge.`
+			: portable
+				? `Version ${availableAppUpdate.version} is available for Cojudge. This is the portable version: download the new zip, quit Cojudge, and replace this folder with the new one. Your problems and progress are kept.`
+				: `Version ${availableAppUpdate.version} is available for Cojudge.`
 	);
 	const remindLaterLabel = $derived(isInstalled ? 'Later' : isInstalling ? 'Hide' : 'Remind Later');
 	const effectiveReleaseNotesUrl = $derived(

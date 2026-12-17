@@ -495,11 +495,17 @@ pub fn cli_install(app: AppHandle) -> Result<CliStatus, String> {
 
     let mut status = current_status(&app)?;
     status.needs_new_terminal = path_changed || !install_dir_on_path()?;
-    status.message = Some(if status.needs_new_terminal {
+    let mut message = if status.needs_new_terminal {
         "Installed. Open a new terminal, then run cojudge -h.".to_string()
     } else {
         "Installed. Run cojudge -h in a terminal.".to_string()
-    });
+    };
+    if crate::is_portable() {
+        message.push_str(
+            " This is the portable version: if you move or replace its folder, install the CLI again.",
+        );
+    }
+    status.message = Some(message);
     Ok(status)
 }
 
