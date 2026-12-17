@@ -1,0 +1,49 @@
+{
+  "id": "runtime-php",
+  "name": "PHP runtime (PHP 8.4)",
+  "version": "8.4.20",
+  "description": "Run PHP without Docker, using a standalone PHP 8.4 CLI build (static-php-cli). Checking answers also needs the grader (runtime-java), installed alongside. Requires Cojudge 0.14.0 or newer.",
+  "homepage": "https://github.com/crazywhalecc/static-php-cli",
+  "minCojudge": "0.14.0",
+  "kind": "runtime",
+  "language": "php",
+  "requires": [
+    {
+      "id": "runtime-java",
+      "source": "cojudge/runtime-java",
+      "for": "grading answers"
+    }
+  ],
+  "downloads": {
+    "darwin-arm64": {
+      "url": "https://github.com/cojudge/runtime-php/releases/download/v8.4.20/php-8.4.20-cli-macos-aarch64.tar.gz",
+      "sha256": "fb060f7a5ed7daf201aab3283a314a7b2f2546d730dc755f1bf2b417c6116d18",
+      "bin": "."
+    },
+    "darwin-x64": {
+      "url": "https://github.com/cojudge/runtime-php/releases/download/v8.4.20/php-8.4.20-cli-macos-x86_64.tar.gz",
+      "sha256": "cf1692ee50fbd888e39c54a211d20b425c65a96e7a4fcb6120ca1aba2544c5cb",
+      "bin": "."
+    },
+    "linux-arm64": {
+      "url": "https://github.com/cojudge/runtime-php/releases/download/v8.4.20/php-8.4.20-cli-linux-aarch64.tar.gz",
+      "sha256": "912cc8291e85ac25a7fb4c4aa2afc1b75c8f62b21c24f2559ba3519f3c3b3871",
+      "bin": "."
+    },
+    "linux-x64": {
+      "url": "https://github.com/cojudge/runtime-php/releases/download/v8.4.20/php-8.4.20-cli-linux-x86_64.tar.gz",
+      "sha256": "63cb234303256ef22f10c0a18a72af36a7ec26fe6fa6ec318e9482600bc25a57",
+      "bin": "."
+    },
+    "win32-arm64": {
+      "url": "https://github.com/cojudge/runtime-php/releases/download/v8.4.20/php-8.4.20-cli-win.zip",
+      "sha256": "174ee2fefa1da9727bfc3d89d37b0bc31b474d7cbbf2005d71bf364cf93fd3f2",
+      "bin": "."
+    },
+    "win32-x64": {
+      "url": "https://github.com/cojudge/runtime-php/releases/download/v8.4.20/php-8.4.20-cli-win.zip",
+      "sha256": "174ee2fefa1da9727bfc3d89d37b0bc31b474d7cbbf2005d71bf364cf93fd3f2",
+      "bin": "."
+    }
+  }
+}

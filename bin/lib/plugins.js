@@ -102,7 +102,7 @@ export function validateManifest(m) {
 // `bin` is the archive-relative directory holding the executables.
 // ---------------------------------------------------------------------------
 
-export const RUNTIME_LANGUAGES = ["java", "cpp", "python"];
+export const RUNTIME_LANGUAGES = ["java", "cpp", "python", "php", "typescript"];
 const MAX_RUNTIME_ARCHIVE = 1024 * 1024 * 1024;
 export const RUNTIME_DIR = "runtime";
 
@@ -228,8 +228,10 @@ async function stageRuntime(manifest, staged, { log = () => {}, signal, onProgre
   onProgress?.({ phase: "extract" });
   await extractArchive(archive, dest, signal);
   fs.rmSync(archive, { force: true });
+  // `bin` may be "." when the archive holds the executable at its top level.
+  const root = path.resolve(dest);
   const bin = path.resolve(dest, dl.bin);
-  if (!bin.startsWith(path.resolve(dest) + path.sep) || !fs.existsSync(bin)) {
+  if ((bin !== root && !bin.startsWith(root + path.sep)) || !fs.existsSync(bin)) {
     throw new Error(`Runtime archive has no ${dl.bin} directory`);
   }
   return dl.bin;
@@ -698,6 +700,21 @@ export function runtimeEnv(language, pluginDir, binDir) {
     env.PYTHONNOUSERSITE = "1";
     delete env.PYTHONHOME;
     delete env.PYTHONPATH;
+  }
+  if (language === "php") {
+    // Only the plugin's php: no host php.ini or extra .ini scan dirs.
+    delete env.PHPRC;
+    delete env.PHP_INI_SCAN_DIR;
+  }
+  if (language === "typescript") {
+    // Host Node settings must not leak into Bun (it honours NODE_OPTIONS);
+    // no telemetry or ANSI colour in captured output. Runs pass --no-install
+    // so an unknown import fails instead of fetching from npm.
+    delete env.NODE_OPTIONS;
+    delete env.NODE_PATH;
+    env.BUN_RUNTIME_TRANSPILER_CACHE_PATH = "0";
+    env.DO_NOT_TRACK = "1";
+    env.NO_COLOR = "1";
   }
   if (language === "cpp") {
     // Zig builds libc++ once into this cache; keep it inside the plugin so

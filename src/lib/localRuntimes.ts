@@ -2,7 +2,9 @@
 export const LOCAL_RUNTIME_PLUGINS: Record<string, string> = {
     java: 'runtime-java',
     cpp: 'runtime-cpp',
-    python: 'runtime-python'
+    python: 'runtime-python',
+    php: 'runtime-php',
+    typescript: 'runtime-typescript'
 };
 
 /** Plugins page URL that opens Explore and highlights `pluginId`. */
