@@ -1134,7 +1134,9 @@
 		max-width: min(420px, calc(100vw - 2.5rem));
 		padding: 0.6rem 0.6rem 0.6rem 0.9rem;
 		border-radius: var(--border-radius-md);
-		background: var(--color-surface);
+		/* --color-surface is translucent in dark themes; layer it over the
+		   page background so the cards underneath don't show through. */
+		background: linear-gradient(var(--color-surface), var(--color-surface)), var(--color-bg);
 		border: 1px solid var(--color-border);
 		border-left: 4px solid var(--color-easy);
 		box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
