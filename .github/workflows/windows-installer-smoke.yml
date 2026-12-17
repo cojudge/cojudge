@@ -36,21 +36,25 @@ jobs:
 
       - run: npm ci
 
+      # pwsh, not bash: the build unpacks Node with `tar`, and Git Bash's GNU
+      # tar treats `C:` in Windows paths as a remote host.
       - name: Build default (offline) installer
-        shell: bash
+        shell: pwsh
         run: |
-          npm run desktop:build -- --target x86_64-pc-windows-msvc --bundles nsis \
-            --config '{"bundle":{"createUpdaterArtifacts":false}}'
-          mkdir -p out
-          cp src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*_x64-setup.exe out/offline-setup.exe
+          $unsigned = Join-Path $env:RUNNER_TEMP 'unsigned.json'
+          '{"bundle":{"createUpdaterArtifacts":false}}' | Set-Content -Encoding utf8NoBOM $unsigned
+          npm run desktop:build -- --target x86_64-pc-windows-msvc --bundles nsis --config $unsigned
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*_x64-setup.exe out/offline-setup.exe
 
       - name: Build small installer
-        shell: bash
+        shell: pwsh
         run: |
-          rm -f src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*_x64-setup.exe
-          npm run desktop:build -- --target x86_64-pc-windows-msvc --bundles nsis \
-            --config src-tauri/tauri.windows-small.conf.json
-          cp src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*_x64-setup.exe out/small-setup.exe
+          Remove-Item src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*_x64-setup.exe
+          npm run desktop:build -- --target x86_64-pc-windows-msvc --bundles nsis --config src-tauri/tauri.windows-small.conf.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*_x64-setup.exe out/small-setup.exe
 
       - name: Installer sizes
         shell: bash
