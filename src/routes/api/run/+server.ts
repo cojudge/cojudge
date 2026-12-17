@@ -13,7 +13,7 @@ import { RustRunner } from '$lib/runners/RustRunner';
 import { GoRunner } from '$lib/runners/GoRunner';
 import { PhpRunner } from '$lib/runners/PhpRunner';
 import { TypeScriptRunner } from '$lib/runners/TypeScriptRunner';
-import { startProblemDebugSession, getDebugState } from '$lib/runners/DebugRunner';
+import { startDebugSession, startProblemDebugSession, getDebugState } from '$lib/runners/DebugRunner';
 import { TIMEOUT_MESSAGE, annotateCrashSignal, type JobStatus } from '$lib/utils/util';
 import { STDIO_PARAM, expectedOutputsFor, isStdioProblem, judgeStdio, loadChecker, timeLimitSeconds, toPanelResult } from '$lib/server/stdioProblem';
 
@@ -337,7 +337,24 @@ export const POST: RequestHandler = async ({ request }) => {
 
     if (debugLines && Array.isArray(debugLines) && debugLines.length > 0) {
         try {
-            const jobId = await startProblemDebugSession(problemId, language, code, testCases, debugLines.map(Number));
+            // stdio problems are whole programs: debug them like the
+            // Playground (no function harness), feeding the first test
+            // case's stdin. Clients send only the selected case for this.
+            let stdioStdin: string | null = null;
+            try {
+                const problemData = JSON.parse(await fs.readFile(await resolveProblemFile(problemId, 'metadata.json'), 'utf-8'));
+                if (isStdioProblem(problemData)) {
+                    const first = Array.isArray(testCases) ? testCases[0] : null;
+                    const v = first?.[STDIO_PARAM];
+                    stdioStdin = typeof v === 'string' ? v : v == null ? '' : JSON.stringify(v);
+                }
+            } catch {
+                // Metadata unreadable: fall through so the problem session
+                // surfaces its own error below.
+            }
+            const jobId = stdioStdin !== null
+                ? await startDebugSession(language, code, debugLines.map(Number), stdioStdin)
+                : await startProblemDebugSession(problemId, language, code, testCases, debugLines.map(Number));
             const state = await getDebugState(jobId);
             return json({ jobId, debug: true, state });
         } catch (e: any) {

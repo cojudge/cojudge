@@ -54,6 +54,16 @@ public class DebugDriver {
         redirect(vm.process().getInputStream());
         redirect(vm.process().getErrorStream());
 
+        // Feed the VM's stdin from this driver's stdin (redirected from
+        // cojudge_stdin.txt by the run command). Commands arrive via files,
+        // so this channel is free; EOF closes the VM's stdin.
+        new Thread(() -> {
+            try {
+                vm.process().getOutputStream().write(System.in.readAllBytes());
+                vm.process().getOutputStream().close();
+            } catch (Exception ignore) {}
+        }).start();
+
         ClassPrepareRequest cpr = erm.createClassPrepareRequest();
         cpr.setSuspendPolicy(EventRequest.SUSPEND_ALL);
         cpr.enable();

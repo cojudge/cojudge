@@ -449,6 +449,9 @@ Options:
   --debug-lines <lines>   Comma-separated line numbers to set breakpoints
                           (e.g. --debug-lines 5,10,15)
                           Breakpoints refer to line numbers in your file.
+                          stdio problems debug the whole program like the
+                          Playground, fed by --input / piped stdin, or the
+                          first sample when neither is given.
   --input <file>          File whose contents are fed to the program on stdin
                           (playground or stdio problems; overrides piped stdin)
 
@@ -459,5 +462,6 @@ Examples:
   cojudge run main.cpp --input input.txt
   cojudge run two-sum Solution.java --debug-lines 4,7
   cojudge run my-script.rs --debug-lines 3,8,12
+  cojudge run static-range-sum main.cpp --debug-lines 8,12 --input input.txt
 `);
 }

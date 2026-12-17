@@ -80,7 +80,7 @@ export const POST: RequestHandler = async ({ request }) => {
 
     if (debugLines && Array.isArray(debugLines) && debugLines.length > 0) {
         try {
-            const jobId = await startDebugSession(language, code, debugLines.map(Number));
+            const jobId = await startDebugSession(language, code, debugLines.map(Number), typeof stdin === 'string' ? stdin : '');
             const state = await getDebugState(jobId);
             return json({ jobId, debug: true, state });
         } catch (e: any) {

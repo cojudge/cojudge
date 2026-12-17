@@ -1202,7 +1202,11 @@
                     problemId: problem.id,
                     language,
                     code,
-                    testCases: buildPayloadTestCases(),
+                    // stdio debug runs the whole program once on the selected
+                    // test case's stdin (playground-style, no harness).
+                    testCases: isStdio
+                        ? buildPayloadTestCases().slice(activeTestCaseIndex, activeTestCaseIndex + 1)
+                        : buildPayloadTestCases(),
                     debugLines: debugBreakpoints,
                 }),
             });
@@ -1259,6 +1263,7 @@
                 debugJobId = null;
                 debugState = null;
                 if (body.status === "completed") {
+                    applyStdioDebugOutput(body.output);
                     activeMainTab = "output";
                 } else if (body.status === "stopped") {
                     activeMainTab = "testcase";
@@ -1297,6 +1302,7 @@
                         debugJobId = null;
                         debugState = null;
                         if (body.status === "completed") {
+                            applyStdioDebugOutput(body.output);
                             activeMainTab = "output";
                         }
                     }
@@ -1322,6 +1328,20 @@
             clearInterval(debugPollInterval);
             debugPollInterval = null;
         }
+    }
+
+    // stdio debug sessions are playground-style: no judged results come back,
+    // so carry the program's stdout into the selected test case's output.
+    function applyStdioDebugOutput(output: unknown) {
+        if (!isStdio || typeof output !== "string") return;
+        const cleaned = output
+            .split("\n")
+            .filter((l: string) => l.trim() !== "---" && !l.startsWith(":::"))
+            .join("\n");
+        testCaseResults = testCaseResults.map((tc: any, idx: number) =>
+            idx === activeTestCaseIndex ? { ...tc, output: cleaned } : tc
+        );
+        hasRunOnce = true;
     }
 
     function applyDebugResults(results: any[]) {
@@ -2244,7 +2264,7 @@
                         {/if}
                     </span>
                 {/if}
-                {#if isDebugSupported(language) && !isStdio}
+                {#if isDebugSupported(language)}
                     <Tooltip text={localEngine ? "Debugging needs Docker for now" : debugBreakpoints.length === 0 ? "No breakpoint selected" : "Run in Debug mode"}>
                         <button
                             class="btn btn-debug"
