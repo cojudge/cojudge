@@ -11,6 +11,7 @@
 		description: string;
 		source: string;
 		enabled: boolean;
+		kind?: 'problems' | 'runtime';
 	};
 	type CatalogEntry = {
 		id: string;
@@ -53,8 +54,37 @@
 	let catalogLoaded = $state(false);
 	let pluginsDir = $state('');
 	let busy = $state<string | null>(null);
+	// Result of an action (install, uninstall, toggle...): a toast in the
+	// bottom-right corner that dismisses itself.
 	let notice = $state('');
 	let noticeIsError = $state(false);
+	let noticeTimer: ReturnType<typeof setTimeout> | null = null;
+
+	function showNotice(text: string, isError = false) {
+		notice = text;
+		noticeIsError = isError;
+		if (noticeTimer) clearTimeout(noticeTimer);
+		noticeTimer = setTimeout(() => (notice = ''), isError ? 8000 : 4000);
+	}
+
+	function dismissNotice() {
+		if (noticeTimer) clearTimeout(noticeTimer);
+		noticeTimer = null;
+		notice = '';
+	}
+
+	// Search, type filter and pagination (same controls on both tabs).
+	const PAGE_SIZE = 8;
+	let query = $state('');
+	let kindFilter = $state<'all' | 'problems' | 'runtime'>('all');
+	let pageIndex = $state(0);
+
+	function matches(p: { id: string; name: string; description: string; source: string; kind?: string }): boolean {
+		if (kindFilter !== 'all' && (p.kind ?? 'problems') !== kindFilter) return false;
+		const q = query.trim().toLowerCase();
+		if (!q) return true;
+		return [p.name, p.id, p.description, p.source].some((v) => (v ?? '').toLowerCase().includes(q));
+	}
 	let customSource = $state('');
 	let installJob = $state<InstallJob | null>(null);
 	let cancelling = $state(false);
@@ -70,6 +100,25 @@
 	}
 
 	const installedById = $derived(new Map(installed.map((p) => [p.id, p])));
+
+	const filtered = $derived<(Installed | CatalogEntry)[]>(tab === 'installed' ? installed.filter(matches) : catalog.filter(matches));
+	const pageCount = $derived(Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)));
+	const currentPage = $derived(Math.min(pageIndex, pageCount - 1));
+	const pageItems = $derived(filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE));
+	const visibleInstalled = $derived(tab === 'installed' ? (pageItems as Installed[]) : []);
+	const visibleCatalog = $derived(tab === 'explore' ? (pageItems as CatalogEntry[]) : []);
+
+	/** Change page from the pager at the bottom and bring the list's top back into view. */
+	async function goToPage(i: number) {
+		pageIndex = i;
+		await tick();
+		document.querySelector('.filters')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+	}
+
+	function setTab(next: 'installed' | 'explore') {
+		if (tab !== next) pageIndex = 0;
+		tab = next;
+	}
 
 	async function load(withCatalog = false) {
 		const res = await fetch(`/api/plugins${withCatalog ? '?catalog=1' : ''}`);
@@ -88,7 +137,7 @@
 
 	async function act(action: string, payload: { id?: string; source?: string }, label: string) {
 		busy = payload.id ?? payload.source ?? action;
-		notice = '';
+		dismissNotice();
 		try {
 			const res = await fetch('/api/plugins', {
 				method: 'POST',
@@ -97,13 +146,11 @@
 			});
 			const data = await res.json();
 			if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
-			notice = label;
-			noticeIsError = false;
+			showNotice(label);
 			await load(catalogLoaded);
 			await invalidateAll();
 		} catch (error) {
-			notice = error instanceof Error ? error.message : String(error);
-			noticeIsError = true;
+			showNotice(error instanceof Error ? error.message : String(error), true);
 		} finally {
 			busy = null;
 		}
@@ -157,17 +204,13 @@
 		cancelling = false;
 		busy = null;
 		if (status === 'succeeded' && job) {
-			notice = `${job.action === 'upgrade' ? 'Upgraded' : 'Installed'} ${job.plugin?.name ?? job.label}`;
-			noticeIsError = false;
+			showNotice(`${job.action === 'upgrade' ? 'Upgraded' : 'Installed'} ${job.plugin?.name ?? job.label}`);
 		} else if (status === 'failed' && job) {
-			notice = job.error ?? 'Install failed';
-			noticeIsError = true;
+			showNotice(job.error ?? 'Install failed', true);
 		} else if (status === 'cancelled') {
-			notice = 'Install cancelled';
-			noticeIsError = false;
+			showNotice('Install cancelled');
 		} else if (status === 'interrupted') {
-			notice = 'Install interrupted — the server restarted. Check the list below.';
-			noticeIsError = true;
+			showNotice('Install interrupted — the server restarted. Check the list below.', true);
 			installJob = null;
 		}
 		void load(catalogLoaded);
@@ -176,7 +219,7 @@
 
 	async function startInstall(action: 'install' | 'upgrade', payload: { source?: string; id?: string }) {
 		busy = payload.id ?? payload.source ?? action;
-		notice = '';
+		dismissNotice();
 		try {
 			const res = await fetch('/api/plugins', {
 				method: 'POST',
@@ -196,8 +239,7 @@
 			busy = null;
 			startPolling(data.job.id);
 		} catch (error) {
-			notice = error instanceof Error ? error.message : String(error);
-			noticeIsError = true;
+			showNotice(error instanceof Error ? error.message : String(error), true);
 			busy = null;
 		}
 	}
@@ -214,8 +256,7 @@
 			// The next poll observes the cancelled status and settles the UI.
 		} catch {
 			cancelling = false;
-			notice = 'Could not reach the server to cancel the install';
-			noticeIsError = true;
+			showNotice('Could not reach the server to cancel the install', true);
 		}
 	}
 
@@ -293,10 +334,13 @@
 		return secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${secs % 60}s`;
 	}
 
-	onDestroy(stopPolling);
+	onDestroy(() => {
+		stopPolling();
+		if (noticeTimer) clearTimeout(noticeTimer);
+	});
 
 	function openExplore() {
-		tab = 'explore';
+		setTab('explore');
 		if (!catalogLoaded) void load(true);
 	}
 
@@ -319,6 +363,11 @@
 		if (highlightId && catalogLoaded && tab === 'explore') {
 			const id = highlightId;
 			highlightId = '';
+			// Show the card even if a search or later page would hide it.
+			query = '';
+			kindFilter = 'all';
+			const idx = catalog.findIndex((e) => e.id === id);
+			pageIndex = idx >= 0 ? Math.floor(idx / PAGE_SIZE) : 0;
 			void flashCard(id);
 		}
 	});
@@ -359,6 +408,14 @@
 	</div>
 {/snippet}
 
+{#snippet pager()}
+	<nav class="pager" aria-label="Pages">
+		<button disabled={currentPage === 0} onclick={() => goToPage(currentPage - 1)}>‹ Prev</button>
+		<span>Page {currentPage + 1} of {pageCount} · {filtered.length} plugin{filtered.length === 1 ? '' : 's'}</span>
+		<button disabled={currentPage >= pageCount - 1} onclick={() => goToPage(currentPage + 1)}>Next ›</button>
+	</nav>
+{/snippet}
+
 {#snippet cancelButton()}
 	<button class="danger" disabled={cancelling} onclick={cancelInstall}>
 		{cancelling ? 'Cancelling…' : 'Cancel'}
@@ -376,7 +433,7 @@
 	</header>
 
 	<div class="tabs" role="tablist">
-		<button role="tab" aria-selected={tab === 'installed'} class:active={tab === 'installed'} onclick={() => (tab = 'installed')}>
+		<button role="tab" aria-selected={tab === 'installed'} class:active={tab === 'installed'} onclick={() => setTab('installed')}>
 			Installed ({installed.length})
 		</button>
 		<button role="tab" aria-selected={tab === 'explore'} class:active={tab === 'explore'} onclick={openExplore}>
@@ -385,7 +442,31 @@
 	</div>
 
 	{#if notice}
-		<p class="notice" class:error={noticeIsError} role="status">{notice}</p>
+		<div class="toast" class:error={noticeIsError} role={noticeIsError ? 'alert' : 'status'}>
+			<span>{notice}</span>
+			<button class="toast-close" aria-label="Dismiss" onclick={dismissNotice}>×</button>
+		</div>
+	{/if}
+
+	{#if (tab === 'installed' && installed.length > 0) || (tab === 'explore' && catalog.length > 0)}
+		<div class="filters">
+			<input
+				class="search"
+				type="search"
+				placeholder="Search plugins"
+				aria-label="Search plugins"
+				bind:value={query}
+				oninput={() => (pageIndex = 0)}
+			/>
+			<label class="kind">
+				Show
+				<select bind:value={kindFilter} onchange={() => (pageIndex = 0)}>
+					<option value="all">All</option>
+					<option value="problems">Problem packs</option>
+					<option value="runtime">Runtimes</option>
+				</select>
+			</label>
+		</div>
 	{/if}
 
 	{#if runningJob && !jobHasCard}
@@ -409,7 +490,7 @@
 			<p class="empty">No plugins installed. <button class="link" onclick={openExplore}>Browse the catalog</button></p>
 		{/if}
 		<ul class="cards">
-			{#each installed as p (p.id)}
+			{#each visibleInstalled as p (p.id)}
 				<li class="card" class:disabled={!p.enabled}>
 					<div class="meta">
 						<h2>{p.name} <span class="ver">v{p.version}</span></h2>
@@ -450,6 +531,11 @@
 				</li>
 			{/each}
 		</ul>
+		{#if filtered.length === 0 && (query.trim() || kindFilter !== 'all')}
+			<p class="empty">No plugins match. <button class="link" onclick={() => { query = ''; kindFilter = 'all'; pageIndex = 0; }}>Clear filters</button></p>
+		{:else if pageCount > 1}
+			{@render pager()}
+		{/if}
 	{:else}
 		{#if !catalogLoaded}
 			<p class="empty">Loading catalog…</p>
@@ -457,7 +543,7 @@
 			<p class="notice error">Catalog unavailable ({catalogError}). You can still install by repository below.</p>
 		{/if}
 		<ul class="cards">
-			{#each catalog as e (e.id)}
+			{#each visibleCatalog as e (e.id)}
 				{@const mine = installedById.get(e.id)}
 				<li class="card" class:flash={flashId === e.id} data-plugin-id={e.id}>
 					<div class="meta">
@@ -487,6 +573,11 @@
 				</li>
 			{/each}
 		</ul>
+		{#if filtered.length === 0 && (query.trim() || kindFilter !== 'all')}
+			<p class="empty">No plugins match. <button class="link" onclick={() => { query = ''; kindFilter = 'all'; pageIndex = 0; }}>Clear filters</button></p>
+		{:else if pageCount > 1}
+			{@render pager()}
+		{/if}
 		<form
 			class="custom"
 			onsubmit={(ev) => {
@@ -661,6 +752,83 @@
 	}
 	.notice.error {
 		color: var(--color-incorrect);
+	}
+	.toast {
+		position: fixed;
+		right: 1.25rem;
+		bottom: 1.25rem;
+		z-index: 1000;
+		display: flex;
+		gap: 0.75rem;
+		align-items: center;
+		max-width: min(420px, calc(100vw - 2.5rem));
+		padding: 0.6rem 0.6rem 0.6rem 0.9rem;
+		border-radius: var(--border-radius-md);
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-left: 4px solid var(--color-easy);
+		box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+		font-size: 0.9rem;
+		animation: toast-in 0.2s ease-out;
+	}
+	.toast.error {
+		border-left-color: var(--color-incorrect);
+	}
+	.toast.error span {
+		color: var(--color-incorrect);
+	}
+	.toast-close {
+		background: none;
+		padding: 0 0.35rem;
+		font-size: 1.1rem;
+		line-height: 1;
+		color: var(--color-text-secondary);
+		transform: none !important;
+	}
+	@keyframes toast-in {
+		from {
+			opacity: 0;
+			transform: translateY(8px);
+		}
+	}
+	.filters {
+		display: flex;
+		gap: 0.75rem;
+		align-items: center;
+		margin-bottom: 1rem;
+	}
+	.search {
+		flex: 1;
+		min-width: 0;
+		background: var(--color-third-bg);
+		color: var(--color-text);
+		border: 1px solid var(--color-border);
+		border-radius: var(--border-radius-sm);
+		padding: 0.5rem 0.75rem;
+		font-size: 0.9rem;
+	}
+	.kind {
+		display: flex;
+		gap: 0.4rem;
+		align-items: center;
+		font-size: 0.85rem;
+		color: var(--color-text-secondary);
+	}
+	.kind select {
+		background: var(--color-third-bg);
+		color: var(--color-text);
+		border: 1px solid var(--color-border);
+		border-radius: var(--border-radius-sm);
+		padding: 0.4rem 0.5rem;
+	}
+	.pager {
+		display: flex;
+		gap: 1rem;
+		align-items: center;
+		justify-content: center;
+		margin-top: 1rem;
+		font-size: 0.9rem;
+		color: var(--color-text-secondary);
 	}
 	.install-banner {
 		display: flex;
