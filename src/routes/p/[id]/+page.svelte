@@ -177,7 +177,7 @@
     .page-container {
         display: flex;
         flex-direction: column;
-        height: 100vh;
+        height: calc(100vh - var(--titlebar-height, 0px));
         background-color: var(--color-bg);
         color: var(--color-text);
     }

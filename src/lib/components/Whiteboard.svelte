@@ -3313,7 +3313,7 @@
 		top: 56px;
 		left: 0;
 		width: 260px;
-		max-height: calc(100dvh - 88px);
+		max-height: calc(100dvh - var(--titlebar-height, 0px) - 88px);
 		overflow-y: auto;
 	}
 
@@ -3671,7 +3671,7 @@
 		position: relative;
 		z-index: 1;
 		width: min(480px, 100%);
-		max-height: calc(100dvh - 40px);
+		max-height: calc(100dvh - var(--titlebar-height, 0px) - 40px);
 		padding: 30px;
 		border: 1px solid var(--border);
 		border-radius: 18px;
@@ -3831,7 +3831,7 @@
 			transform: translateX(-50%);
 			width: calc(100% - 24px);
 			max-width: 560px;
-			max-height: calc(100dvh - 208px);
+			max-height: calc(100dvh - var(--titlebar-height, 0px) - 208px);
 			display: flex;
 			flex-direction: row;
 			align-items: flex-start;

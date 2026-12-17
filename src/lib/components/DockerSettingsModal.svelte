@@ -196,8 +196,8 @@
     .home-modal-card {
         position: relative;
         width: min(430px, 100%);
-        max-height: calc(100vh - 2.5rem);
-        max-height: calc(100dvh - 2.5rem);
+        max-height: calc(100vh - var(--titlebar-height, 0px) - 2.5rem);
+        max-height: calc(100dvh - var(--titlebar-height, 0px) - 2.5rem);
         overflow-y: auto;
         padding: 1.5rem;
         border: 1px solid var(--color-border);

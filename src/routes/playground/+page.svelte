@@ -8160,7 +8160,7 @@ echo "hello\\n";`,
     .workspace {
         display: flex;
         flex-direction: row;
-        height: 100vh;
+        height: calc(100vh - var(--titlebar-height, 0px));
         padding: 0;
         background-color: var(--color-bg); /* Use the main background */
     }
@@ -9583,7 +9583,7 @@ echo "hello\\n";`,
         top: 0;
         left: 0;
         width: 100vw;
-        height: 100vh;
+        height: calc(100vh - var(--titlebar-height, 0px));
         background: rgba(0, 0, 0, 0.5);
         z-index: 1000;
         display: flex;
