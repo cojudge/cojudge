@@ -621,29 +621,78 @@ async function ghFetch(url, { json = true, signal } = {}) {
   return fetch(url, { headers, redirect: "follow", signal });
 }
 
+const GITHUB_WEB = "https://github.com";
+const GITHUB_CODELOAD = "https://codeload.github.com";
+
+/**
+ * Resolve a public repo without the REST API, whose unauthenticated limit
+ * (60 requests/hour per IP) is easily used up on shared school, office or
+ * mobile IPs (#236). Returns null when the repo is not publicly visible, so
+ * the caller falls back to the (authenticated) API.
+ */
+async function resolvePublicTarball({ owner, repo, ref }, signal) {
+  const headers = { "User-Agent": "cojudge-plugin-installer" };
+  const codeload = (r) => `${GITHUB_CODELOAD}/${owner}/${repo}/tar.gz/${r.split("/").map(encodeURIComponent).join("/")}`;
+  if (ref) {
+    const res = await fetch(codeload(ref), { method: "HEAD", headers, redirect: "follow", signal });
+    return res.ok ? { url: codeload(ref), label: ref, auth: false } : null;
+  }
+  // /releases/latest redirects to /releases/tag/<tag>, or to /releases when
+  // the repo has no release yet; 404 means private or missing.
+  const res = await fetch(`${GITHUB_WEB}/${owner}/${repo}/releases/latest`, { method: "HEAD", headers, redirect: "follow", signal });
+  if (!res.ok) return null;
+  const m = /\/releases\/tag\/([^/?#]+)$/.exec(new URL(res.url).pathname);
+  if (m) {
+    const tag = decodeURIComponent(m[1]);
+    return { url: codeload(`refs/tags/${tag}`), label: tag, auth: false };
+  }
+  return { url: codeload("HEAD"), label: "default branch", auth: false };
+}
+
+function apiError(res, owner, repo) {
+  const remaining = res.headers?.get?.("x-ratelimit-remaining");
+  if ((res.status === 403 || res.status === 429) && (remaining === "0" || res.status === 429)) {
+    return new Error(
+      `GitHub rate limit reached while fetching ${owner}/${repo}. Try again in an hour, or run \`gh auth login\` (or set GH_TOKEN) to raise the limit`,
+    );
+  }
+  return new Error(`GitHub API error ${res.status} for ${owner}/${repo}`);
+}
+
 /** Resolve a GitHub source to a tarball URL + label. */
 async function resolveGithubTarball({ owner, repo, ref }, signal) {
+  try {
+    const pub = await resolvePublicTarball({ owner, repo, ref }, signal);
+    if (pub) return pub;
+  } catch (e) {
+    if (e?.name === "AbortError") throw e;
+    // Network hiccup on the web path: the API path below reports the error.
+  }
   const base = `${GITHUB_API}/repos/${owner}/${repo}`;
-  if (ref) return { url: `${base}/tarball/${encodeURIComponent(ref)}`, label: ref };
+  if (ref) return { url: `${base}/tarball/${encodeURIComponent(ref)}`, label: ref, auth: true };
   const rel = await ghFetch(`${base}/releases/latest`, { signal });
   if (rel.ok) {
     const data = await rel.json();
-    if (data && data.tarball_url) return { url: data.tarball_url, label: data.tag_name || "latest" };
+    if (data && data.tarball_url) return { url: data.tarball_url, label: data.tag_name || "latest", auth: true };
   } else if (rel.status !== 404) {
-    throw new Error(`GitHub API error ${rel.status} for ${owner}/${repo}`);
+    throw apiError(rel, owner, repo);
   }
   const info = await ghFetch(base, { signal });
+  if (!info.ok && info.status !== 404) throw apiError(info, owner, repo);
   if (!info.ok) {
     const hint = info.status === 404 && !githubToken()
       ? ". If it is private, run `gh auth login` or set GH_TOKEN"
       : "";
     throw new Error(`Repository ${owner}/${repo} not found (HTTP ${info.status})${hint}`);
   }
-  return { url: `${base}/tarball`, label: "default branch" };
+  return { url: `${base}/tarball`, label: "default branch", auth: true };
 }
 
-async function downloadTo(url, file, { signal, onProgress } = {}) {
-  const res = await ghFetch(url, { json: false, signal });
+async function downloadTo(url, file, { signal, onProgress, auth = true } = {}) {
+  // Public codeload URLs get no token: a stale one would only cause a 401.
+  const res = auth
+    ? await ghFetch(url, { json: false, signal })
+    : await fetch(url, { headers: { "User-Agent": "cojudge-plugin-installer" }, redirect: "follow", signal });
   if (!res.ok) throw new Error(`Download failed (HTTP ${res.status})`);
   const total = Number(res.headers?.get("content-length")) || undefined;
   if (total && total > MAX_TARBALL) throw new Error("Plugin archive too large");
@@ -782,10 +831,10 @@ export async function install(src, { log = () => {}, signal, onProgress } = {}) 
       srcRoot = parsed.path;
     } else {
       onProgress?.({ phase: "resolve" });
-      const { url, label } = await resolveGithubTarball(parsed, signal);
+      const { url, label, auth } = await resolveGithubTarball(parsed, signal);
       log(`Downloading ${parsed.owner}/${parsed.repo} (${label})...`);
       const tgz = path.join(tmp, "plugin.tar.gz");
-      await downloadTo(url, tgz, { signal, onProgress });
+      await downloadTo(url, tgz, { signal, onProgress, auth });
       throwIfAborted(signal);
       const out = path.join(tmp, "x");
       fs.mkdirSync(out);
