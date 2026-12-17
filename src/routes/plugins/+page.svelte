@@ -74,7 +74,8 @@
 	}
 
 	// Search, type filter and pagination (same controls on both tabs).
-	const PAGE_SIZE = 8;
+	// Page size follows the window height so a page fits without scrolling.
+	let pageSize = $state(8);
 	let query = $state('');
 	let kindFilter = $state<'all' | 'problems' | 'runtime'>('all');
 	let pageIndex = $state(0);
@@ -102,9 +103,9 @@
 	const installedById = $derived(new Map(installed.map((p) => [p.id, p])));
 
 	const filtered = $derived<(Installed | CatalogEntry)[]>(tab === 'installed' ? installed.filter(matches) : catalog.filter(matches));
-	const pageCount = $derived(Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)));
+	const pageCount = $derived(Math.max(1, Math.ceil(filtered.length / pageSize)));
 	const currentPage = $derived(Math.min(pageIndex, pageCount - 1));
-	const pageItems = $derived(filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE));
+	const pageItems = $derived(filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize));
 	const visibleInstalled = $derived(tab === 'installed' ? (pageItems as Installed[]) : []);
 	const visibleCatalog = $derived(tab === 'explore' ? (pageItems as CatalogEntry[]) : []);
 
@@ -114,6 +115,46 @@
 		await tick();
 		document.querySelector('.filters')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 	}
+
+	/**
+	 * How many cards fit between the top of the list and the bottom of the
+	 * window, leaving room for the pager (and the GitHub install row on
+	 * Explore). Card height is the average of the cards on screen.
+	 */
+	function fitPageSize() {
+		const list = document.querySelector<HTMLElement>('.cards');
+		if (!list) return;
+		const cards = [...list.querySelectorAll<HTMLElement>(':scope > .card')];
+		const gap = parseFloat(getComputedStyle(list).rowGap) || 12;
+		const cardH = cards.length ? cards.reduce((sum, c) => sum + c.offsetHeight, 0) / cards.length + gap : 130;
+		const top = list.getBoundingClientRect().top + window.scrollY;
+		// Pager (~52px incl. margin) plus the GitHub install row as rendered
+		// (it wraps on narrow screens), plus a little bottom breathing room.
+		const custom = document.querySelector<HTMLElement>('form.custom');
+		const reserved = 56 + (custom ? custom.offsetHeight + 20 : 0) + 24;
+		const next = Math.max(2, Math.floor((window.innerHeight - top - reserved + gap) / cardH));
+		if (next !== pageSize) {
+			const first = currentPage * pageSize;
+			pageSize = next;
+			pageIndex = Math.floor(first / next);
+		}
+	}
+
+	let resizeTimer: ReturnType<typeof setTimeout> | null = null;
+	function onResize() {
+		if (resizeTimer) clearTimeout(resizeTimer);
+		resizeTimer = setTimeout(fitPageSize, 100);
+	}
+
+	// Re-measure when the list's content changes (tab, catalog load, filters).
+	$effect(() => {
+		void tab;
+		void catalogLoaded;
+		void installed.length;
+		void query;
+		void kindFilter;
+		tick().then(fitPageSize);
+	});
 
 	function setTab(next: 'installed' | 'explore') {
 		if (tab !== next) pageIndex = 0;
@@ -336,6 +377,7 @@
 
 	onDestroy(() => {
 		stopPolling();
+		if (resizeTimer) clearTimeout(resizeTimer);
 		if (noticeTimer) clearTimeout(noticeTimer);
 	});
 
@@ -367,7 +409,7 @@
 			query = '';
 			kindFilter = 'all';
 			const idx = catalog.findIndex((e) => e.id === id);
-			pageIndex = idx >= 0 ? Math.floor(idx / PAGE_SIZE) : 0;
+			pageIndex = idx >= 0 ? Math.floor(idx / pageSize) : 0;
 			void flashCard(id);
 		}
 	});
@@ -379,6 +421,8 @@
 		if (tab === 'explore') openExplore();
 	});
 </script>
+
+<svelte:window onresize={onResize} />
 
 <svelte:head>
 	<title>Plugins · Cojudge</title>
