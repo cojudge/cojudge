@@ -48,7 +48,7 @@ with no restart.
 ### Offline install (.cojudge)
 
 For a computer without internet: download the plugin's `.cojudge` file on
-any machine, carry it over, and install it with **Install from file…** on
+any machine, carry it over, and install it with **Install from .cojudge file…** on
 the Explore tab or `cojudge plugin install <file>.cojudge`.
 
 - A `.cojudge` file is a zip (like `.vsix`). It has its own extension

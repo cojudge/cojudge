@@ -841,7 +841,7 @@
 		{#if !catalogLoaded}
 			<p class="empty">Loading catalog…</p>
 		{:else if catalogError}
-			<p class="notice error">Catalog unavailable ({catalogError}). You can still install from GitHub, or from a .cojudge file with Install from file below.</p>
+			<p class="notice error">Catalog unavailable ({catalogError}). You can still install from GitHub, or with Install from .cojudge file below.</p>
 		{/if}
 		<ul class="cards">
 			{#each visibleCatalog as e (e.id)}
@@ -856,7 +856,7 @@
 						<p class="src">
 							<code>{e.id}</code> · {e.source}{#if e.problems}{' · '}{e.problems} problems{/if}{#if e.kind === 'runtime'}{' · '}runs without Docker{/if}
 							{#if offlineUrl(e)}
-								{' · '}<a class="offline" href={offlineUrl(e)} target="_blank" rel="noopener noreferrer" title={e.kind === 'runtime' ? 'Download the .cojudge file for your platform, then use Install from file on the offline computer' : 'Download the .cojudge file, then use Install from file on the offline computer'}>Offline download ↗</a>
+								{' · '}<a class="offline" href={offlineUrl(e)} target="_blank" rel="noopener noreferrer" title={e.kind === 'runtime' ? 'Download the .cojudge file for your platform, then use Install from .cojudge file on the offline computer' : 'Download the .cojudge file, then use Install from .cojudge file on the offline computer'}>Offline download ↗</a>
 							{/if}
 						</p>
 						{#if runningJob && !mine && isInstallingSource(e.source)}
@@ -920,11 +920,11 @@
 				<button
 					type="button"
 					disabled={isBusy}
-					title="Install a .cojudge file from a plugin's GitHub release, without internet. For a runtime, also pick the runtime-java file."
-					aria-label={uploadPct !== null ? `Uploading ${uploadName}` : 'Install from file'}
+					title="Install a .cojudge file from a plugin's GitHub release, without internet. For a runtime, also pick the runtime-java file. Also accepts .zip / .tar.gz (e.g. GitHub's Source code zip)."
+					aria-label={uploadPct !== null ? `Uploading ${uploadName}` : 'Install from .cojudge file'}
 					onclick={() => fileInput?.click()}
 				>
-					{uploadPct !== null ? `Uploading… ${Math.round(uploadPct * 100)}%` : 'Install from file…'}
+					{uploadPct !== null ? `Uploading… ${Math.round(uploadPct * 100)}%` : 'Install from .cojudge file…'}
 				</button>
 			</form>
 		{/if}
@@ -1390,6 +1390,14 @@
 	.custom label {
 		font-size: 0.9rem;
 		color: var(--color-text-secondary);
+	}
+	/* One line at narrow widths: the repo field shrinks, labels don't wrap. */
+	.custom label,
+	.custom button {
+		white-space: nowrap;
+	}
+	.custom input {
+		min-width: 0;
 	}
 	.src .offline {
 		color: inherit;

@@ -150,7 +150,7 @@ export async function handlePlugin(args) {
           else throw new Error(`Unknown option ${f}`);
         }
         const files = await withProgress((opts) => pack(source, { log: console.log, targets, outDir, withRequires, ...opts }));
-        console.log(`Done. Copy ${files.length === 1 ? "this file" : "these files"} to the other computer and run \`cojudge plugin install <file>.cojudge\` (or Plugins → Explore → Install from file).`);
+        console.log(`Done. Copy ${files.length === 1 ? "this file" : "these files"} to the other computer and run \`cojudge plugin install <file>.cojudge\` (or Plugins → Explore → Install from .cojudge file…).`);
         return;
       }
       case "uninstall":
