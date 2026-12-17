@@ -584,17 +584,39 @@ export function canonicalSource(parsed) {
   return `${parsed.owner}/${parsed.repo}${parsed.ref ? `@${parsed.ref}` : ""}`;
 }
 
+/**
+ * Where to look for the GitHub CLI. Desktop apps launched from Finder or the
+ * Start menu do not inherit the shell PATH, so `gh` alone misses Homebrew and
+ * other common install locations.
+ */
+function ghCandidates() {
+  const list = ["gh"];
+  if (process.platform === "win32") {
+    for (const base of [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, "Programs")]) {
+      if (base) list.push(path.join(base, "GitHub CLI", "gh.exe"));
+    }
+    if (process.env.USERPROFILE) list.push(path.join(process.env.USERPROFILE, "scoop", "shims", "gh.exe"));
+  } else {
+    list.push("/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/home/linuxbrew/.linuxbrew/bin/gh", "/usr/bin/gh", "/snap/bin/gh", path.join(os.homedir(), ".local", "bin", "gh"));
+  }
+  return list;
+}
+
 let cachedToken;
 function githubToken() {
-  if (cachedToken !== undefined) return cachedToken;
-  cachedToken = (process.env.GH_TOKEN || process.env.GITHUB_TOKEN || "").trim() || null;
-  if (!cachedToken) {
+  // Only a found token is cached, so `gh auth login` takes effect without
+  // restarting the app.
+  if (cachedToken) return cachedToken;
+  const env = (process.env.GH_TOKEN || process.env.GITHUB_TOKEN || "").trim();
+  if (env) return (cachedToken = env);
+  for (const gh of ghCandidates()) {
+    if (gh !== "gh" && !fs.existsSync(gh)) continue;
     try {
-      const r = spawnSync("gh", ["auth", "token"], { encoding: "utf8", timeout: 5000 });
-      if (r.status === 0 && r.stdout.trim()) cachedToken = r.stdout.trim();
+      const r = spawnSync(gh, ["auth", "token"], { encoding: "utf8", timeout: 5000, windowsHide: true });
+      if (r.status === 0 && r.stdout.trim()) return (cachedToken = r.stdout.trim());
     } catch {}
   }
-  return cachedToken;
+  return null;
 }
 
 /** Throw an AbortError when `signal` has fired (no-op without a signal). */
