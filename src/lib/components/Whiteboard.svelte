@@ -221,6 +221,7 @@
 	let showMainMenu = false;
 	let showOverflowMenu = false;
 	let showLibrary = false;
+	let hideWebOnlyActions = false;
 	let showShare = false;
 	let showHelp = false;
 	let showGrid = false;
@@ -326,6 +327,7 @@
 	}
 
 	onMount(() => {
+		hideWebOnlyActions = isDesktopRuntime();
 		isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
 		const previousOverflow = document.body.style.overflow;
 		const previousOverscrollBehavior = document.documentElement.style.overscrollBehavior;
@@ -2646,10 +2648,12 @@
 					<WhiteboardIcon name="grid" size={18} /><span>Canvas grid</span>
 					<span class:enabled={showGrid} class="switch"><span></span></span>
 				</button>
-				<button class="menu-item" onclick={toggleTheme}>
-					<WhiteboardIcon name={isDark ? 'sun' : 'moon'} size={18} />
-					<span>{isDark ? 'Light mode' : 'Dark mode'}</span>
-				</button>
+				{#if !hideWebOnlyActions}
+					<button class="menu-item" onclick={toggleTheme}>
+						<WhiteboardIcon name={isDark ? 'sun' : 'moon'} size={18} />
+						<span>{isDark ? 'Light mode' : 'Dark mode'}</span>
+					</button>
+				{/if}
 				<button class="menu-item danger" onclick={newBoard}>
 					<WhiteboardIcon name="trash" size={18} /><span>Clear canvas</span>
 				</button>
@@ -2719,7 +2723,9 @@
 	{/if}
 
 	<div class="top-actions">
-		<button class="share-button" onclick={openShareDialog}>Share</button>
+		{#if !hideWebOnlyActions}
+			<button class="share-button" onclick={openShareDialog}>Share</button>
+		{/if}
 		<button
 			class:active={showLibrary}
 			class="square-button"
