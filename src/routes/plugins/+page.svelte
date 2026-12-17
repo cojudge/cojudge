@@ -573,13 +573,6 @@
 		</button>
 	</div>
 
-	{#if notice}
-		<div class="toast" class:error={noticeIsError} role={noticeIsError ? 'alert' : 'status'}>
-			<span>{notice}</span>
-			<button class="toast-close" aria-label="Dismiss" onclick={dismissNotice}>×</button>
-		</div>
-	{/if}
-
 	{#if (tab === 'installed' && installed.length > 0) || (tab === 'explore' && catalog.length > 0)}
 		<div class="filters">
 			<input
@@ -748,6 +741,17 @@
 			</button>
 		</form>
 	{/if}
+
+	<!-- In flow at the bottom: the page is exactly one window tall with the
+	     pager and install bar pinned, so a floating notice would sit on top
+	     of them. -->
+	{#if notice}
+		<div class="toast" class:error={noticeIsError} role={noticeIsError ? 'alert' : 'status'}>
+			<span>{notice}</span>
+			<button class="toast-close" aria-label="Dismiss" onclick={dismissNotice}>×</button>
+		</div>
+	{/if}
+
 </main>
 
 <style>
@@ -958,20 +962,17 @@
 		color: var(--color-incorrect);
 	}
 	.toast {
-		position: fixed;
-		right: 1.25rem;
-		bottom: 1.25rem;
-		z-index: 1000;
 		display: flex;
+		flex-shrink: 0;
 		gap: 0.75rem;
 		align-items: center;
-		max-width: min(420px, calc(100vw - 2.5rem));
-		padding: 0.6rem 0.6rem 0.6rem 0.9rem;
+		justify-content: space-between;
+		margin-top: 0.75rem;
+		padding: 0.5rem 0.6rem 0.5rem 0.9rem;
 		border-radius: var(--border-radius-md);
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
 		border-left: 4px solid var(--color-easy);
-		box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
 		font-size: 0.9rem;
 		animation: toast-in 0.2s ease-out;
 	}
@@ -992,7 +993,6 @@
 	@keyframes toast-in {
 		from {
 			opacity: 0;
-			transform: translateY(8px);
 		}
 	}
 	.filters {
