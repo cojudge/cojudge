@@ -3056,7 +3056,7 @@
 		--border: var(--color-border, rgba(0, 0, 0, 0.1));
 		container-type: inline-size;
 		position: fixed;
-		inset: 0;
+		inset: var(--titlebar-height, 0px) 0 0 0;
 		z-index: 1000;
 		overflow: hidden;
 		overscroll-behavior: none;

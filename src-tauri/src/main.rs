@@ -35,8 +35,9 @@ use oauth2::{
     ClientSecret, CsrfToken, PkceCodeChallenge, RedirectUrl, RequestTokenError, Scope,
     TokenResponse, TokenUrl,
 };
+#[cfg(not(target_os = "windows"))]
+use tauri::menu::{Menu, MenuItemBuilder, MenuItemKind, PredefinedMenuItem, Submenu};
 use tauri::{
-    menu::{Menu, MenuItemBuilder, MenuItemKind, PredefinedMenuItem, Submenu},
     webview::PageLoadEvent,
     Manager, WebviewUrl, WebviewWindowBuilder,
 };
@@ -216,6 +217,12 @@ fn create_window(app: &tauri::AppHandle, url: tauri::Url) -> tauri::Result<()> {
         .initialization_script(
             "document.documentElement && document.documentElement.setAttribute('data-titlebar', 'overlay');",
         );
+    // Windows: there is no native menu bar (see build_menu), so wire the
+    // New Window shortcut from the page instead.
+    #[cfg(target_os = "windows")]
+    let builder = builder.initialization_script(
+        "window.addEventListener('keydown', (e) => { if (e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'N' || e.key === 'n')) { e.preventDefault(); window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke('new_window'); } }, true);",
+    );
     let window = builder
         .inner_size(width, height)
         .min_inner_size(300.0, 300.0)
@@ -256,6 +263,16 @@ fn create_window(app: &tauri::AppHandle, url: tauri::Url) -> tauri::Result<()> {
     Ok(())
 }
 
+// Windows: the Win32 menu bar is always light and can't follow the theme,
+// so it looks out of place under the themed title bar. Skip it; editing
+// shortcuts work natively in WebView2 and New Window is wired in
+// create_window.
+#[cfg(target_os = "windows")]
+fn build_menu(_app: &tauri::AppHandle) -> tauri::Result<()> {
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
 fn build_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
     let menu = Menu::default(app)?;
     let new_window = MenuItemBuilder::with_id(NEW_WINDOW_MENU_ID, "New Window")
