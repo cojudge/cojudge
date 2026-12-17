@@ -7,6 +7,7 @@ import tar from 'tar-stream';
 import { resolveProblemFile } from "$lib/server/contentPaths";
 import { ProgramRunner, RunnerCrashError } from "./ProgramRunner";
 import ContainerPool from "./ContainerPool";
+import { LocalWorkspace } from "./LocalWorkspace";
 import { cojudgeContainerLabels } from "$lib/server/containerSession";
 
 const docker = new Dockerode();
@@ -15,8 +16,12 @@ function stripPhpTag(code: string): string {
     return code.replace(/^\s*<\?php\s?/, '');
 }
 
+/** PHP CLI flags shared by Docker and local runs: diagnostics go to stderr. */
+const PHP_RUN_ARGS = ['-d', 'display_errors=stderr', 'main.php'];
+
 export class PhpRunner extends ProgramRunner {
     private container: Dockerode.Container | null = null;
+    private local: LocalWorkspace | null = null;
     private prepared = false;
 
     constructor(problemId: string, testCases: any[], code: string) {
@@ -38,6 +43,37 @@ export class PhpRunner extends ProgramRunner {
                     problemData.functionName, problemData.params, this.testCases, problemData.outputType, problemData.checkGraphClone, problemData.classProblem?.userClassName
                 );
 
+            const typeImports = phpGetTypeImports(problemData.params, problemData.outputType);
+            const prefix = `<?php\n${typeImports ? typeImports + '\n' : ''}`;
+            const userCode = prefix + stripPhpTag(this.code);
+
+            const files: Record<string, string> = {
+                'ListNode.php': phpListNodeClass,
+                'TreeNode.php': phpTreeNodeClass,
+                'GraphNode.php': phpGraphNodeClass
+            };
+            if (problemData.classProblem) {
+                const className = problemData.classProblem.userClassName || 'MedianFinder';
+                files[`${className}.php`] = userCode;
+                files['Solution.php'] = generatePhpClassSolution(className, problemData.params, problemData.outputType, extractOperations(this.testCases, className));
+            } else {
+                files['Solution.php'] = userCode;
+            }
+            files['main.php'] = runnerCode;
+            // Syntax-check user code early for a clear error message
+            const lintTarget = problemData.classProblem ? `${problemData.classProblem.userClassName || 'MedianFinder'}.php` : 'Solution.php';
+
+            this.local = await LocalWorkspace.forLanguage('php');
+            if (this.local) {
+                await this.local.writeFiles(files);
+                const lint = await this.local.exec('php', ['-l', lintTarget], Number(EXECUTION_TIMEOUT_SECONDS));
+                if (lint.exitCode !== 0) {
+                    throw new Error(lint.exitCode === LINUX_TIMEOUT_CODE ? TIMEOUT_MESSAGE : `Compilation failed:\n${lint.stderr || lint.stdout}`);
+                }
+                this.prepared = true;
+                return;
+            }
+
             this.container = await ContainerPool.acquire(phpImage);
             if (!this.container) {
                 await ensureImageAvailable(docker, phpImage);
@@ -51,28 +87,11 @@ export class PhpRunner extends ProgramRunner {
                 await this.container.start();
             }
 
-            const typeImports = phpGetTypeImports(problemData.params, problemData.outputType);
-            const prefix = `<?php\n${typeImports ? typeImports + '\n' : ''}`;
-            const userCode = prefix + stripPhpTag(this.code);
-
             const pack = tar.pack();
-            pack.entry({ name: 'ListNode.php' }, Buffer.from(phpListNodeClass));
-            pack.entry({ name: 'TreeNode.php' }, Buffer.from(phpTreeNodeClass));
-            pack.entry({ name: 'GraphNode.php' }, Buffer.from(phpGraphNodeClass));
-            if (problemData.classProblem) {
-                const className = problemData.classProblem.userClassName || 'MedianFinder';
-                pack.entry({ name: `${className}.php` }, Buffer.from(userCode));
-                const wrapperCode = generatePhpClassSolution(className, problemData.params, problemData.outputType, extractOperations(this.testCases, className));
-                pack.entry({ name: 'Solution.php' }, Buffer.from(wrapperCode));
-            } else {
-                pack.entry({ name: 'Solution.php' }, Buffer.from(userCode));
-            }
-            pack.entry({ name: 'main.php' }, Buffer.from(runnerCode));
+            for (const [name, content] of Object.entries(files)) pack.entry({ name }, Buffer.from(content));
             pack.finalize();
             await this.container.putArchive(pack as any, { path: '/app' });
 
-            // Syntax-check user code early for a clear error message
-            const lintTarget = problemData.classProblem ? problemData.classProblem.userClassName + '.php' : 'Solution.php';
             const lintExec = await this.container.exec({
                 Cmd: ['/bin/sh', '-c', `php -l ${lintTarget}`],
                 AttachStdout: true,
@@ -98,6 +117,10 @@ export class PhpRunner extends ProgramRunner {
             await ProgramRunner.ensureTimeInstalled(this.container);
             this.prepared = true;
         } catch (e) {
+            if (this.local) {
+                await this.local.dispose();
+                this.local = null;
+            }
             if (this.container) {
                 await ContainerPool.markForCleanup(this.container);
                 this.container = null;
@@ -107,6 +130,7 @@ export class PhpRunner extends ProgramRunner {
     }
 
     async run(): Promise<string[]> {
+        if (this.prepared && this.local) return this.runLocal(this.local);
         if (!this.prepared || !this.container) throw new Error('PhpRunner: not prepared. Call compile() first.');
         try {
             // PHP CLI prints errors (fatal errors, uncaught exceptions, warnings)
@@ -114,7 +138,7 @@ export class PhpRunner extends ProgramRunner {
             // actual error text, as other languages do, and so diagnostics
             // never mix with the test outputs parsed from stdout.
             const exec = await this.container.exec({
-                Cmd: ['/bin/sh', '-c', ProgramRunner.wrapWithMetrics('php -d display_errors=stderr main.php')],
+                Cmd: ['/bin/sh', '-c', ProgramRunner.wrapWithMetrics(['php', ...PHP_RUN_ARGS].join(' '))],
                 AttachStdout: true,
                 AttachStderr: true
             } as any);
@@ -145,6 +169,24 @@ export class PhpRunner extends ProgramRunner {
                 await ContainerPool.release(phpImage, this.container);
                 this.container = null;
             }
+            this.prepared = false;
+        }
+    }
+
+    private async runLocal(ws: LocalWorkspace): Promise<string[]> {
+        try {
+            const r = await ws.exec('php', PHP_RUN_ARGS, Number(EXECUTION_TIMEOUT_SECONDS));
+            this.lastRunMetrics = { executionTimeMs: r.elapsedMs, memoryKB: 0 };
+            if (r.exitCode === LINUX_TIMEOUT_CODE) throw new Error(TIMEOUT_MESSAGE);
+            if (r.exitCode !== 0) throw new RunnerCrashError(r.stderr || r.stdout, r.stdout);
+            const stdout = this.parseInternalTiming(r.stdout);
+            return stdout.split('---\n').filter((res) => res.trim() !== '');
+        } catch (error: any) {
+            if (error && typeof error.partialStdout === 'string') throw error;
+            throw new Error(`${error}`);
+        } finally {
+            await ws.dispose();
+            this.local = null;
             this.prepared = false;
         }
     }

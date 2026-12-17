@@ -7,12 +7,20 @@ import tar from 'tar-stream';
 import { resolveProblemFile } from "$lib/server/contentPaths";
 import { ProgramRunner, RunnerCrashError } from "./ProgramRunner";
 import ContainerPool from "./ContainerPool";
+import { LocalWorkspace } from "./LocalWorkspace";
 import { cojudgeContainerLabels } from "$lib/server/containerSession";
 
 const docker = new Dockerode();
 
+/**
+ * Local runs use Bun (runtime-typescript plugin), which strips types like tsx
+ * does in Docker. --no-install: an unknown import fails instead of fetching.
+ */
+export const LOCAL_BUN_ARGS = ['--no-install', 'main.ts'];
+
 export class TypeScriptRunner extends ProgramRunner {
     private container: Dockerode.Container | null = null;
+    private local: LocalWorkspace | null = null;
     private prepared = false;
 
     constructor(problemId: string, testCases: any[], code: string) {
@@ -34,6 +42,34 @@ export class TypeScriptRunner extends ProgramRunner {
                 : generateTypeScriptRunner(
                     problemData.functionName, problemData.params, this.testCases, problemData.outputType, problemData.checkGraphClone, problemData.classProblem?.userClassName
                 );
+
+            const typeImports = tsGetTypeImports(problemData.params, problemData.outputType);
+            const prefix = typeImports ? typeImports + '\n' : '';
+
+            const files: Record<string, string> = {
+                'ListNode.ts': tsListNodeClass,
+                'TreeNode.ts': tsTreeNodeClass,
+                'GraphNode.ts': tsGraphNodeClass
+            };
+            if (interactive) {
+                const kind = problemData.interactive?.kind ?? 'guess-word';
+                files[judgeFileForKind(kind, 'typescript')!] = tsJudgeClass(kind);
+            }
+            if (problemData.classProblem) {
+                const className = problemData.classProblem.userClassName || 'MedianFinder';
+                files[`${className}.ts`] = prefix + this.code;
+                files['Solution.ts'] = prefix + generateTypeScriptClassSolution(className, problemData.params, problemData.outputType, extractOperations(this.testCases, className));
+            } else {
+                files['Solution.ts'] = prefix + this.code;
+            }
+            files['main.ts'] = runnerCode;
+
+            this.local = await LocalWorkspace.forLanguage('typescript');
+            if (this.local) {
+                await this.local.writeFiles(files);
+                this.prepared = true;
+                return;
+            }
 
             this.container = await ContainerPool.acquire(tsImage);
             if (!this.container) {
@@ -60,26 +96,8 @@ export class TypeScriptRunner extends ProgramRunner {
                 });
             }
 
-            const typeImports = tsGetTypeImports(problemData.params, problemData.outputType);
-            const prefix = typeImports ? typeImports + '\n' : '';
-
             const pack = tar.pack();
-            pack.entry({ name: 'ListNode.ts' }, Buffer.from(tsListNodeClass));
-            pack.entry({ name: 'TreeNode.ts' }, Buffer.from(tsTreeNodeClass));
-            pack.entry({ name: 'GraphNode.ts' }, Buffer.from(tsGraphNodeClass));
-            if (getInteractive(problemData)) {
-                const kind = problemData.interactive?.kind ?? 'guess-word';
-                pack.entry({ name: judgeFileForKind(kind, 'typescript')! }, Buffer.from(tsJudgeClass(kind)));
-            }
-            if (problemData.classProblem) {
-                const className = problemData.classProblem.userClassName || 'MedianFinder';
-                pack.entry({ name: `${className}.ts` }, Buffer.from(prefix + this.code));
-                const wrapperCode = generateTypeScriptClassSolution(className, problemData.params, problemData.outputType, extractOperations(this.testCases, className));
-                pack.entry({ name: 'Solution.ts' }, Buffer.from(prefix + wrapperCode));
-            } else {
-                pack.entry({ name: 'Solution.ts' }, Buffer.from(prefix + this.code));
-            }
-            pack.entry({ name: 'main.ts' }, Buffer.from(runnerCode));
+            for (const [name, content] of Object.entries(files)) pack.entry({ name }, Buffer.from(content));
             pack.finalize();
             await this.container.putArchive(pack as any, { path: '/app' });
 
@@ -89,6 +107,10 @@ export class TypeScriptRunner extends ProgramRunner {
             ]);
             this.prepared = true;
         } catch (e) {
+            if (this.local) {
+                await this.local.dispose();
+                this.local = null;
+            }
             if (this.container) {
                 await ContainerPool.markForCleanup(this.container);
                 this.container = null;
@@ -124,6 +146,7 @@ export class TypeScriptRunner extends ProgramRunner {
     }
 
     async run(): Promise<string[]> {
+        if (this.prepared && this.local) return this.runLocal(this.local);
         if (!this.prepared || !this.container) throw new Error('TypeScriptRunner: not prepared. Call compile() first.');
         try {
             const exec = await this.container.exec({
@@ -158,6 +181,24 @@ export class TypeScriptRunner extends ProgramRunner {
                 await ContainerPool.release(tsImage, this.container);
                 this.container = null;
             }
+            this.prepared = false;
+        }
+    }
+
+    private async runLocal(ws: LocalWorkspace): Promise<string[]> {
+        try {
+            const r = await ws.exec('bun', LOCAL_BUN_ARGS, Number(EXECUTION_TIMEOUT_SECONDS));
+            this.lastRunMetrics = { executionTimeMs: r.elapsedMs, memoryKB: 0 };
+            if (r.exitCode === LINUX_TIMEOUT_CODE) throw new Error(TIMEOUT_MESSAGE);
+            if (r.exitCode !== 0) throw new RunnerCrashError(r.stderr || r.stdout, r.stdout);
+            const stdout = this.parseInternalTiming(r.stdout);
+            return stdout.split('---\n').filter((res) => res.trim() !== '');
+        } catch (error: any) {
+            if (error && typeof error.partialStdout === 'string') throw error;
+            throw new Error(`${error}`);
+        } finally {
+            await ws.dispose();
+            this.local = null;
             this.prepared = false;
         }
     }

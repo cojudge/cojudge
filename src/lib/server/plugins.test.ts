@@ -419,12 +419,28 @@ describe('runtimeEnv', () => {
 		const keys = ['JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS', 'CLASSPATH', 'CPATH', 'C_INCLUDE_PATH', 'CPLUS_INCLUDE_PATH', 'LIBRARY_PATH'];
 		for (const k of keys) vi.stubEnv(k, 'host');
 		try {
-			for (const lang of ['java', 'cpp', 'python']) {
+			for (const lang of ['java', 'cpp', 'python', 'php', 'typescript']) {
 				const env = runtimeEnv(lang, '/p', '/p/bin');
 				for (const k of keys) expect(env[k], `${lang} ${k}`).toBeUndefined();
 				expect(env.PATH?.startsWith('/p/bin')).toBe(true);
 			}
 			expect(runtimeEnv('python', '/p', '/p/bin').PYTHONNOUSERSITE).toBe('1');
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
+	it('keeps host PHP ini and Node options out of PHP and Bun runs', async () => {
+		const { runtimeEnv } = await import('../../../bin/lib/plugins.js');
+		for (const k of ['PHPRC', 'PHP_INI_SCAN_DIR', 'NODE_OPTIONS', 'NODE_PATH']) vi.stubEnv(k, 'host');
+		try {
+			const php = runtimeEnv('php', '/p', '/p/bin');
+			expect(php.PHPRC).toBeUndefined();
+			expect(php.PHP_INI_SCAN_DIR).toBeUndefined();
+			const ts = runtimeEnv('typescript', '/p', '/p/bin');
+			expect(ts.NODE_OPTIONS).toBeUndefined();
+			expect(ts.NODE_PATH).toBeUndefined();
+			expect(ts.BUN_RUNTIME_TRANSPILER_CACHE_PATH).toBe('0');
 		} finally {
 			vi.unstubAllEnvs();
 		}

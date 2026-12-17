@@ -1,0 +1,49 @@
+{
+  "id": "runtime-typescript",
+  "name": "TypeScript runtime (Bun 1.4)",
+  "version": "1.4.5",
+  "description": "Run TypeScript without Docker, using Bun, a single-file JavaScript/TypeScript runtime. Checking answers also needs the grader (runtime-java), installed alongside. Requires Cojudge 0.14.0 or newer.",
+  "homepage": "https://bun.sh",
+  "minCojudge": "0.14.0",
+  "kind": "runtime",
+  "language": "typescript",
+  "requires": [
+    {
+      "id": "runtime-java",
+      "source": "cojudge/runtime-java",
+      "for": "grading answers"
+    }
+  ],
+  "downloads": {
+    "darwin-arm64": {
+      "url": "https://registry.npmjs.org/@oven/bun-darwin-aarch64/-/bun-darwin-aarch64-1.4.5.tgz",
+      "sha256": "88c398ee13212e8b189119a2bddc7d240ae4f1252c1d0ae2ac1fd44c921fdcb1",
+      "bin": "package/bin"
+    },
+    "darwin-x64": {
+      "url": "https://registry.npmjs.org/@oven/bun-darwin-x64-baseline/-/bun-darwin-x64-baseline-1.4.5.tgz",
+      "sha256": "477144886f6cb00238da93e805b225cc85a8933a1d6da895234794dd28aab6b1",
+      "bin": "package/bin"
+    },
+    "linux-arm64": {
+      "url": "https://registry.npmjs.org/@oven/bun-linux-aarch64/-/bun-linux-aarch64-1.4.5.tgz",
+      "sha256": "c3cd56594c9d5d025df87f77c68ad4699a49b52551f0f3232be6f727533fe08c",
+      "bin": "package/bin"
+    },
+    "linux-x64": {
+      "url": "https://registry.npmjs.org/@oven/bun-linux-x64-baseline/-/bun-linux-x64-baseline-1.4.5.tgz",
+      "sha256": "c18ff4130882eaa8209f0b3e66a202abd1e07a137f38a254d0b7431bc6a03827",
+      "bin": "package/bin"
+    },
+    "win32-arm64": {
+      "url": "https://registry.npmjs.org/@oven/bun-windows-aarch64/-/bun-windows-aarch64-1.4.5.tgz",
+      "sha256": "716455e0c0b14f499f32a433175a8e0cc931312d51033621f60ed95e0ade3d6b",
+      "bin": "package/bin"
+    },
+    "win32-x64": {
+      "url": "https://registry.npmjs.org/@oven/bun-windows-x64-baseline/-/bun-windows-x64-baseline-1.4.5.tgz",
+      "sha256": "a1ff85b3016f55d7bf28cc12284fc7d445f3e2601211a898d7c6b33e07b2e0e8",
+      "bin": "package/bin"
+    }
+  }
+}

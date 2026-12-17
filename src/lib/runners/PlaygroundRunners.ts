@@ -11,7 +11,7 @@ import { LocalWorkspace } from "./LocalWorkspace";
 import Dockerode from "dockerode";
 import tar from 'tar-stream';
 import ContainerPool from "./ContainerPool";
-import { TypeScriptRunner } from "./TypeScriptRunner";
+import { TypeScriptRunner, LOCAL_BUN_ARGS } from "./TypeScriptRunner";
 import { cojudgeContainerLabels } from "$lib/server/containerSession";
 
 const docker = new Dockerode();
@@ -501,6 +501,13 @@ export class PlaygroundTypeScriptRunner extends PlaygroundRunner {
     protected readonly image = tsImage;
 
     async compile(): Promise<void> {
+        const local = await LocalWorkspace.forLanguage('typescript');
+        if (local) {
+            this.local = local;
+            this.localRun = { tool: 'bun', args: LOCAL_BUN_ARGS };
+            await local.writeFiles({ 'main.ts': this.code });
+            return;
+        }
         this.container = await ContainerPool.acquire(tsImage);
         if (!this.container) {
             await ensureImageAvailable(docker, tsImage);
@@ -544,6 +551,13 @@ export class PlaygroundPhpRunner extends PlaygroundRunner {
     protected readonly image = phpImage;
 
     async compile(): Promise<void> {
+        const local = await LocalWorkspace.forLanguage('php');
+        if (local) {
+            this.local = local;
+            this.localRun = { tool: 'php', args: ['main.php'] };
+            await local.writeFiles({ 'main.php': this.code });
+            return;
+        }
         this.container = await ContainerPool.acquire(phpImage);
         if (!this.container) {
             await ensureImageAvailable(docker, phpImage);

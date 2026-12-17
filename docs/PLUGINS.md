@@ -82,7 +82,7 @@ A runtime plugin ships no problems. It pins a toolchain build per platform,
 which is downloaded, sha256-verified and unpacked into
 `~/cojudge/plugins/<id>/runtime/` at install time. While it is enabled, that
 language compiles and runs as local processes instead of in Docker (problems,
-stdio problems, checkers and the Playground; not the debugger). Disable it to go back to Docker. Supported: `java`, `cpp`, `python`.
+stdio problems, checkers and the Playground; not the debugger). Disable it to go back to Docker. Supported: `java`, `cpp`, `python`, `php`, `typescript`.
 
 ```json
 {
@@ -102,11 +102,13 @@ stdio problems, checkers and the Playground; not the debugger). Disable it to go
 - Keys are `<process.platform>-<process.arch>`; installing on a platform
   without an entry fails with the list of supported ones.
 - `url` must be https; `sha256` is required and checked before unpacking;
-  `bin` is the archive-relative folder holding `javac`/`java`.
+  `bin` is the archive-relative folder holding `javac`/`java` (`.` when
+  the executable sits at the top of the archive).
 - `.tar.gz` unpacks with `tar`; `.zip` with `tar` on Windows (bsdtar) and
   `unzip` elsewhere.
 - `requires` lists runtime plugins installed alongside (`{ id, source, for }`).
-  `runtime-cpp` requires `runtime-java`: problem Markers, checkers and
+  `runtime-cpp`, `runtime-python`, `runtime-php` and `runtime-typescript`
+  require `runtime-java`: problem Markers, checkers and
   reference solutions are Java, so Java is the *grader* for every language.
   If it is missing, the editor offers "Install grader" (or "Use local
   grader" when it is installed but switched to Docker); the Playground
@@ -117,6 +119,17 @@ stdio problems, checkers and the Playground; not the debugger). Disable it to go
   `<plugin>/cache`.
 - Python uses a portable CPython 3.11 build (python-build-standalone),
   the same minor version as the Docker image.
+- PHP uses a standalone PHP 8.4 CLI from static-php-cli (one `php` binary,
+  common extensions built in; Docker uses 8.3). The archives are mirrored
+  as release assets of `cojudge/runtime-php` so installs don't depend on
+  the upstream download server keeping old builds. Host `PHPRC` and
+  `PHP_INI_SCAN_DIR` are ignored.
+- TypeScript uses Bun (`bun --no-install main.ts`), which strips types
+  without checking them, like `tsx` in the Docker image. It comes from
+  Oven's npm packages (`@oven/bun-<platform>`, `.tgz`, so no `unzip` is
+  needed); x64 gets the `baseline` build (no AVX2 required). Host
+  `NODE_OPTIONS`/`NODE_PATH` are ignored, and unknown imports fail instead
+  of being fetched.
 - Archives may be `.tar.gz`, `.tar.xz` or `.zip`; they are unpacked inside
   the plugins folder so toolchain symlinks stay intact.
 - The debugger still needs Docker; in local mode the Debug button is
@@ -125,7 +138,8 @@ stdio problems, checkers and the Playground; not the debugger). Disable it to go
   in Explore ("Run without Docker", highlighted) or, if it is installed but
   switched off, offers "Use local runtime".
 - Try it from a checkout: `cojudge plugin install ./docs/examples/runtime-java`
-  (or `./docs/examples/runtime-cpp`, `./docs/examples/runtime-python`)
+  (or `./docs/examples/runtime-cpp`, `runtime-python`, `runtime-php`,
+  `runtime-typescript`)
   (Eclipse Temurin JDK 25, ~130 MB download).
 - Switch per language with the engine dropdown next to the editor's
   language picker (Local JDK / Docker); it enables/disables the plugin.
