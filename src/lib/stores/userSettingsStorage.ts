@@ -143,7 +143,13 @@ if (browser) {
         // Apply even while a cloud restore defers the write: otherwise a
         // stuck restore leaves theme changes invisible until reload.
         applyTheme(value.theme, value.themeBase);
-        writeProgressStorageItem(localStorage, STORAGE_KEY, JSON.stringify(value));
+        // A throwing setItem (quota exceeded) must not escape: Svelte would
+        // skip every later subscriber, freezing labels like "Theme: …".
+        try {
+            writeProgressStorageItem(localStorage, STORAGE_KEY, JSON.stringify(value));
+        } catch (error) {
+            console.warn('Could not save settings to localStorage', error);
+        }
     });
 }
 
