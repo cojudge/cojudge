@@ -370,7 +370,7 @@
 		<a class="back" href="/">← Problems</a>
 		<h1>Plugins</h1>
 		<p class="sub">
-			Problem packs add problems and courses; runtimes run Java, C++, Python, PHP and TypeScript without Docker. Installed plugins work offline.
+			Problem packs add problems and courses; runtimes run Java, C++ and Python without Docker. Installed plugins work offline.
 			{#if pluginsDir}<span class="dir">Folder: <code>{pluginsDir}</code></span>{/if}
 		</p>
 	</header>
