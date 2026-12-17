@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { invalidateAll } from '$app/navigation';
 	import { showConfirm } from '$lib/dialogs';
+	import Tooltip from '$lib/components/Tooltip.svelte';
 
 	type Installed = {
 		id: string;
@@ -11,6 +12,8 @@
 		description: string;
 		source: string;
 		enabled: boolean;
+		kind?: 'problems' | 'runtime';
+		installedAt?: number;
 	};
 	type CatalogEntry = {
 		id: string;
@@ -53,8 +56,41 @@
 	let catalogLoaded = $state(false);
 	let pluginsDir = $state('');
 	let busy = $state<string | null>(null);
+	// Result of an action (install, uninstall, toggle...): a toast in the
+	// bottom-right corner that dismisses itself.
 	let notice = $state('');
 	let noticeIsError = $state(false);
+	let noticeTimer: ReturnType<typeof setTimeout> | null = null;
+
+	function showNotice(text: string, isError = false) {
+		notice = text;
+		noticeIsError = isError;
+		if (noticeTimer) clearTimeout(noticeTimer);
+		noticeTimer = setTimeout(() => (notice = ''), isError ? 8000 : 4000);
+	}
+
+	function dismissNotice() {
+		if (noticeTimer) clearTimeout(noticeTimer);
+		noticeTimer = null;
+		notice = '';
+	}
+
+	// Search, type filter and pagination (same controls on both tabs).
+	// Page size follows the window height so a page fits without scrolling.
+	let pageSize = $state(8);
+	let query = $state('');
+	let kindFilter = $state<'all' | 'problems' | 'runtime'>('all');
+	// Installed: by install time. Explore: the catalog lists entries in the
+	// order they were added, so its position stands in for "added" time.
+	let sortOrder = $state<'latest' | 'oldest'>('latest');
+	let pageIndex = $state(0);
+
+	function matches(p: { id: string; name: string; description: string; source: string; kind?: string }): boolean {
+		if (kindFilter !== 'all' && (p.kind ?? 'problems') !== kindFilter) return false;
+		const q = query.trim().toLowerCase();
+		if (!q) return true;
+		return [p.name, p.id, p.description, p.source].some((v) => (v ?? '').toLowerCase().includes(q));
+	}
 	let customSource = $state('');
 	let installJob = $state<InstallJob | null>(null);
 	let cancelling = $state(false);
@@ -70,6 +106,100 @@
 	}
 
 	const installedById = $derived(new Map(installed.map((p) => [p.id, p])));
+
+	const sortedInstalled = $derived(
+		installed
+			.map((p, i) => ({ p, i }))
+			.sort((a, b) => (a.p.installedAt ?? 0) - (b.p.installedAt ?? 0) || a.i - b.i)
+			.map((x) => x.p)
+	);
+	const ordered = $derived<(Installed | CatalogEntry)[]>(
+		(() => {
+			const oldestFirst: (Installed | CatalogEntry)[] = tab === 'installed' ? sortedInstalled : catalog;
+			return sortOrder === 'latest' ? [...oldestFirst].reverse() : oldestFirst;
+		})()
+	);
+	const filtered = $derived(ordered.filter(matches));
+	const pageCount = $derived(Math.max(1, Math.ceil(filtered.length / pageSize)));
+	const currentPage = $derived(Math.min(pageIndex, pageCount - 1));
+	const pageItems = $derived(filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize));
+	const visibleInstalled = $derived(tab === 'installed' ? (pageItems as Installed[]) : []);
+	const visibleCatalog = $derived(tab === 'explore' ? (pageItems as CatalogEntry[]) : []);
+
+	function goToPage(i: number) {
+		pageIndex = Math.max(0, Math.min(pageCount - 1, i));
+	}
+
+	/** ← / → change page, unless typing in a field or using a modifier. */
+	function onKeydown(e: KeyboardEvent) {
+		if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+		if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
+		const el = e.target as HTMLElement | null;
+		if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return;
+		if (filtered.length === 0) return;
+		const next = currentPage + (e.key === 'ArrowLeft' ? -1 : 1);
+		if (next < 0 || next >= pageCount) return;
+		e.preventDefault();
+		goToPage(next);
+	}
+
+	/**
+	 * The list area fills the height left between the filters and the pager
+	 * (the page is exactly one window tall), so its clientHeight is the room
+	 * for cards. Page size = that room / the tallest card on screen, so every
+	 * page fits. Only re-fit on resize, tab or filter changes, never when
+	 * paging: a page size that depended on the current page's cards would
+	 * jump between pages and send Next back to page 1.
+	 */
+	let listArea = $state<HTMLElement | null>(null);
+
+	function fitPageSize() {
+		const area = listArea;
+		const list = area?.querySelector<HTMLElement>('.cards');
+		if (!area || !list) return;
+		const cards = [...list.querySelectorAll<HTMLElement>(':scope > .card')];
+		if (cards.length === 0) return;
+		const gap = parseFloat(getComputedStyle(list).rowGap) || 12;
+		const cardH = Math.max(...cards.map((c) => c.offsetHeight)) + gap;
+		setPageSize(Math.max(1, Math.floor((area.clientHeight + gap) / cardH)));
+	}
+
+	function setPageSize(next: number) {
+		if (next === pageSize) return;
+		const first = currentPage * pageSize;
+		pageSize = next;
+		pageIndex = Math.floor(first / next);
+	}
+
+	// Re-fit when the list area changes size (window resize, tab switch).
+	$effect(() => {
+		const area = listArea;
+		if (!area) return;
+		let last = -1;
+		const ro = new ResizeObserver(() => {
+			if (area.clientHeight === last) return;
+			last = area.clientHeight;
+			fitPageSize();
+		});
+		ro.observe(area);
+		return () => ro.disconnect();
+	});
+
+	// ...and when what is listed changes (catalog load, filters), but not
+	// on page changes.
+	$effect(() => {
+		void tab;
+		void catalogLoaded;
+		void installed.length;
+		void query;
+		void kindFilter;
+		tick().then(fitPageSize);
+	});
+
+	function setTab(next: 'installed' | 'explore') {
+		if (tab !== next) pageIndex = 0;
+		tab = next;
+	}
 
 	async function load(withCatalog = false) {
 		const res = await fetch(`/api/plugins${withCatalog ? '?catalog=1' : ''}`);
@@ -88,7 +218,7 @@
 
 	async function act(action: string, payload: { id?: string; source?: string }, label: string) {
 		busy = payload.id ?? payload.source ?? action;
-		notice = '';
+		dismissNotice();
 		try {
 			const res = await fetch('/api/plugins', {
 				method: 'POST',
@@ -97,13 +227,11 @@
 			});
 			const data = await res.json();
 			if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
-			notice = label;
-			noticeIsError = false;
+			showNotice(label);
 			await load(catalogLoaded);
 			await invalidateAll();
 		} catch (error) {
-			notice = error instanceof Error ? error.message : String(error);
-			noticeIsError = true;
+			showNotice(error instanceof Error ? error.message : String(error), true);
 		} finally {
 			busy = null;
 		}
@@ -157,17 +285,13 @@
 		cancelling = false;
 		busy = null;
 		if (status === 'succeeded' && job) {
-			notice = `${job.action === 'upgrade' ? 'Upgraded' : 'Installed'} ${job.plugin?.name ?? job.label}`;
-			noticeIsError = false;
+			showNotice(`${job.action === 'upgrade' ? 'Upgraded' : 'Installed'} ${job.plugin?.name ?? job.label}`);
 		} else if (status === 'failed' && job) {
-			notice = job.error ?? 'Install failed';
-			noticeIsError = true;
+			showNotice(job.error ?? 'Install failed', true);
 		} else if (status === 'cancelled') {
-			notice = 'Install cancelled';
-			noticeIsError = false;
+			showNotice('Install cancelled');
 		} else if (status === 'interrupted') {
-			notice = 'Install interrupted — the server restarted. Check the list below.';
-			noticeIsError = true;
+			showNotice('Install interrupted — the server restarted. Check the list below.', true);
 			installJob = null;
 		}
 		void load(catalogLoaded);
@@ -176,7 +300,7 @@
 
 	async function startInstall(action: 'install' | 'upgrade', payload: { source?: string; id?: string }) {
 		busy = payload.id ?? payload.source ?? action;
-		notice = '';
+		dismissNotice();
 		try {
 			const res = await fetch('/api/plugins', {
 				method: 'POST',
@@ -196,8 +320,7 @@
 			busy = null;
 			startPolling(data.job.id);
 		} catch (error) {
-			notice = error instanceof Error ? error.message : String(error);
-			noticeIsError = true;
+			showNotice(error instanceof Error ? error.message : String(error), true);
 			busy = null;
 		}
 	}
@@ -214,8 +337,7 @@
 			// The next poll observes the cancelled status and settles the UI.
 		} catch {
 			cancelling = false;
-			notice = 'Could not reach the server to cancel the install';
-			noticeIsError = true;
+			showNotice('Could not reach the server to cancel the install', true);
 		}
 	}
 
@@ -293,10 +415,13 @@
 		return secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${secs % 60}s`;
 	}
 
-	onDestroy(stopPolling);
+	onDestroy(() => {
+		stopPolling();
+		if (noticeTimer) clearTimeout(noticeTimer);
+	});
 
 	function openExplore() {
-		tab = 'explore';
+		setTab('explore');
 		if (!catalogLoaded) void load(true);
 	}
 
@@ -319,17 +444,54 @@
 		if (highlightId && catalogLoaded && tab === 'explore') {
 			const id = highlightId;
 			highlightId = '';
+			// Show the card even if a search or later page would hide it.
+			query = '';
+			kindFilter = 'all';
+			const idx = filtered.findIndex((e) => e.id === id);
+			pageIndex = idx >= 0 ? Math.floor(idx / pageSize) : 0;
 			void flashCard(id);
 		}
 	});
 
+	/**
+	 * Center the ? on the heading's capital letters. Flexbox centers it on
+	 * the line box, and where the letters sit in that box depends on the
+	 * font (SF on macOS vs others), so measure the font once it has loaded.
+	 */
+	let helpEl = $state<HTMLElement | null>(null);
+	async function alignHelp() {
+		await document.fonts?.ready;
+		const help = helpEl;
+		const h1 = help?.parentElement;
+		const text = h1?.firstChild;
+		if (!help || !h1 || !text || text.nodeType !== Node.TEXT_NODE) return;
+		const ctx = document.createElement('canvas').getContext('2d');
+		if (!ctx) return;
+		const cs = getComputedStyle(h1);
+		ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+		const word = ctx.measureText('Plugins');
+		const capH = ctx.measureText('H').actualBoundingBoxAscent;
+		const range = document.createRange();
+		range.selectNodeContents(text);
+		const box = range.getBoundingClientRect();
+		const contentH = word.fontBoundingBoxAscent + word.fontBoundingBoxDescent;
+		const baseline = box.top + (box.height - contentH) / 2 + word.fontBoundingBoxAscent;
+		help.style.transform = '';
+		const r = help.getBoundingClientRect();
+		const shift = baseline - capH / 2 - (r.top + r.bottom) / 2;
+		if (Number.isFinite(shift)) help.style.transform = `translateY(${shift.toFixed(1)}px)`;
+	}
+
 	onMount(() => {
+		void alignHelp();
 		void load();
 		const params = new URLSearchParams(location.search);
 		highlightId = params.get('highlight') ?? '';
 		if (tab === 'explore') openExplore();
 	});
 </script>
+
+<svelte:window onkeydown={onKeydown} />
 
 <svelte:head>
 	<title>Plugins · Cojudge</title>
@@ -359,6 +521,18 @@
 	</div>
 {/snippet}
 
+{#snippet pager()}
+	<nav class="pager" aria-label="Pages">
+		<Tooltip text="←" pos="top">
+			<button disabled={currentPage === 0} onclick={() => goToPage(currentPage - 1)} aria-keyshortcuts="ArrowLeft">‹ Prev</button>
+		</Tooltip>
+		<span>Page {currentPage + 1} of {pageCount} · {filtered.length} plugin{filtered.length === 1 ? '' : 's'}</span>
+		<Tooltip text="→" pos="top">
+			<button disabled={currentPage >= pageCount - 1} onclick={() => goToPage(currentPage + 1)} aria-keyshortcuts="ArrowRight">Next ›</button>
+		</Tooltip>
+	</nav>
+{/snippet}
+
 {#snippet cancelButton()}
 	<button class="danger" disabled={cancelling} onclick={cancelInstall}>
 		{cancelling ? 'Cancelling…' : 'Cancel'}
@@ -368,15 +542,20 @@
 <main class="plugins-page">
 	<header>
 		<a class="back" href="/">← Problems</a>
-		<h1>Plugins</h1>
-		<p class="sub">
-			Problem packs add problems and courses; runtimes run Java, C++ and Python without Docker. Installed plugins work offline.
-			{#if pluginsDir}<span class="dir">Folder: <code>{pluginsDir}</code></span>{/if}
-		</p>
+		<h1>
+			Plugins
+			<span class="help" bind:this={helpEl} tabindex="0" role="button" aria-label="About plugins" aria-describedby="plugins-help">
+				?
+				<span class="help-tip" id="plugins-help" role="tooltip">
+					Problem packs add problems and courses; runtimes run code on your computer without Docker. Installed plugins work offline.
+					{#if pluginsDir}<span class="dir">Folder: <code>{pluginsDir}</code></span>{/if}
+				</span>
+			</span>
+		</h1>
 	</header>
 
 	<div class="tabs" role="tablist">
-		<button role="tab" aria-selected={tab === 'installed'} class:active={tab === 'installed'} onclick={() => (tab = 'installed')}>
+		<button role="tab" aria-selected={tab === 'installed'} class:active={tab === 'installed'} onclick={() => setTab('installed')}>
 			Installed ({installed.length})
 		</button>
 		<button role="tab" aria-selected={tab === 'explore'} class:active={tab === 'explore'} onclick={openExplore}>
@@ -385,7 +564,38 @@
 	</div>
 
 	{#if notice}
-		<p class="notice" class:error={noticeIsError} role="status">{notice}</p>
+		<div class="toast" class:error={noticeIsError} role={noticeIsError ? 'alert' : 'status'}>
+			<span>{notice}</span>
+			<button class="toast-close" aria-label="Dismiss" onclick={dismissNotice}>×</button>
+		</div>
+	{/if}
+
+	{#if (tab === 'installed' && installed.length > 0) || (tab === 'explore' && catalog.length > 0)}
+		<div class="filters">
+			<input
+				class="search"
+				type="search"
+				placeholder="Search plugins"
+				aria-label="Search plugins"
+				bind:value={query}
+				oninput={() => (pageIndex = 0)}
+			/>
+			<label class="kind">
+				Sort by
+				<select bind:value={sortOrder} onchange={() => (pageIndex = 0)} aria-label="Sort plugins">
+					<option value="latest">Latest</option>
+					<option value="oldest">Oldest</option>
+				</select>
+			</label>
+			<label class="kind">
+				Show
+				<select bind:value={kindFilter} onchange={() => (pageIndex = 0)}>
+					<option value="all">All</option>
+					<option value="problems">Problem packs</option>
+					<option value="runtime">Runtimes</option>
+				</select>
+			</label>
+		</div>
 	{/if}
 
 	{#if runningJob && !jobHasCard}
@@ -405,11 +615,12 @@
 	{/if}
 
 	{#if tab === 'installed'}
+		<div class="list-area" bind:this={listArea}>
 		{#if installed.length === 0}
 			<p class="empty">No plugins installed. <button class="link" onclick={openExplore}>Browse the catalog</button></p>
 		{/if}
 		<ul class="cards">
-			{#each installed as p (p.id)}
+			{#each visibleInstalled as p (p.id)}
 				<li class="card" class:disabled={!p.enabled}>
 					<div class="meta">
 						<h2>{p.name} <span class="ver">v{p.version}</span></h2>
@@ -450,14 +661,22 @@
 				</li>
 			{/each}
 		</ul>
+		{#if filtered.length === 0 && (query.trim() || kindFilter !== 'all')}
+			<p class="empty">No plugins match. <button class="link" onclick={() => { query = ''; kindFilter = 'all'; pageIndex = 0; }}>Clear filters</button></p>
+		{/if}
+		</div>
+		{#if filtered.length > 0}
+			{@render pager()}
+		{/if}
 	{:else}
+		<div class="list-area" bind:this={listArea}>
 		{#if !catalogLoaded}
 			<p class="empty">Loading catalog…</p>
 		{:else if catalogError}
 			<p class="notice error">Catalog unavailable ({catalogError}). You can still install by repository below.</p>
 		{/if}
 		<ul class="cards">
-			{#each catalog as e (e.id)}
+			{#each visibleCatalog as e (e.id)}
 				{@const mine = installedById.get(e.id)}
 				<li class="card" class:flash={flashId === e.id} data-plugin-id={e.id}>
 					<div class="meta">
@@ -487,6 +706,13 @@
 				</li>
 			{/each}
 		</ul>
+		{#if filtered.length === 0 && (query.trim() || kindFilter !== 'all')}
+			<p class="empty">No plugins match. <button class="link" onclick={() => { query = ''; kindFilter = 'all'; pageIndex = 0; }}>Clear filters</button></p>
+		{/if}
+		</div>
+		{#if filtered.length > 0}
+			{@render pager()}
+		{/if}
 		<form
 			class="custom"
 			onsubmit={(ev) => {
@@ -505,11 +731,23 @@
 </main>
 
 <style>
+	/* Exactly one window tall: the list area takes the leftover height and
+	   the pager stays pinned below it, so nothing scrolls or jumps. */
 	.plugins-page {
 		max-width: 860px;
 		margin: 0 auto;
-		padding: 1.5rem 1rem 3rem;
+		padding: 1rem 1rem 0.75rem;
 		color: var(--color-text);
+		box-sizing: border-box;
+		height: 100vh;
+		height: 100dvh;
+		display: flex;
+		flex-direction: column;
+	}
+	.list-area {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
 	}
 	.back {
 		color: var(--color-text-secondary);
@@ -517,16 +755,53 @@
 		font-size: 0.9rem;
 	}
 	h1 {
-		margin: 0.5rem 0 0.25rem;
+		margin: 0.25rem 0 0.75rem;
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
 	}
-	.sub {
+	.help {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 1.25rem;
+		height: 1.25rem;
+		border-radius: 50%;
+		border: 1px solid var(--color-border);
 		color: var(--color-text-secondary);
-		margin: 0 0 1rem;
+		font-size: 0.8rem;
+		font-weight: 600;
+		cursor: help;
+	}
+	.help-tip {
+		display: none;
+		position: absolute;
+		left: calc(100% + 0.5rem);
+		top: 50%;
+		transform: translateY(-50%);
+		z-index: 20;
+		width: max-content;
+		max-width: min(440px, 70vw);
+		padding: 0.6rem 0.75rem;
+		border-radius: var(--border-radius-sm);
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+		color: var(--color-text-secondary);
+		font-size: 0.85rem;
+		font-weight: normal;
+		line-height: 1.45;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.help:hover .help-tip,
+	.help:focus .help-tip {
+		display: block;
 	}
 	.dir {
 		display: block;
-		font-size: 0.85rem;
-		margin-top: 0.25rem;
+		margin-top: 0.35rem;
 	}
 	.tabs {
 		display: flex;
@@ -662,6 +937,84 @@
 	.notice.error {
 		color: var(--color-incorrect);
 	}
+	.toast {
+		position: fixed;
+		right: 1.25rem;
+		bottom: 1.25rem;
+		z-index: 1000;
+		display: flex;
+		gap: 0.75rem;
+		align-items: center;
+		max-width: min(420px, calc(100vw - 2.5rem));
+		padding: 0.6rem 0.6rem 0.6rem 0.9rem;
+		border-radius: var(--border-radius-md);
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-left: 4px solid var(--color-easy);
+		box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+		font-size: 0.9rem;
+		animation: toast-in 0.2s ease-out;
+	}
+	.toast.error {
+		border-left-color: var(--color-incorrect);
+	}
+	.toast.error span {
+		color: var(--color-incorrect);
+	}
+	.toast-close {
+		background: none;
+		padding: 0 0.35rem;
+		font-size: 1.1rem;
+		line-height: 1;
+		color: var(--color-text-secondary);
+		transform: none !important;
+	}
+	@keyframes toast-in {
+		from {
+			opacity: 0;
+			transform: translateY(8px);
+		}
+	}
+	.filters {
+		display: flex;
+		gap: 0.75rem;
+		align-items: center;
+		margin-bottom: 1rem;
+	}
+	.search {
+		flex: 1;
+		min-width: 0;
+		background: var(--color-third-bg);
+		color: var(--color-text);
+		border: 1px solid var(--color-border);
+		border-radius: var(--border-radius-sm);
+		padding: 0.5rem 0.75rem;
+		font-size: 0.9rem;
+	}
+	.kind {
+		display: flex;
+		gap: 0.4rem;
+		align-items: center;
+		font-size: 0.85rem;
+		color: var(--color-text-secondary);
+	}
+	.kind select {
+		background: var(--color-third-bg);
+		color: var(--color-text);
+		border: 1px solid var(--color-border);
+		border-radius: var(--border-radius-sm);
+		padding: 0.4rem 0.5rem;
+	}
+	.pager {
+		display: flex;
+		gap: 1rem;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		margin-top: 0.75rem;
+		font-size: 0.9rem;
+		color: var(--color-text-secondary);
+	}
 	.install-banner {
 		display: flex;
 		gap: 1rem;
@@ -727,7 +1080,8 @@
 		display: flex;
 		gap: 0.5rem;
 		align-items: center;
-		margin-top: 1.25rem;
+		margin-top: 0.75rem;
+		flex-shrink: 0;
 	}
 	.custom label {
 		font-size: 0.9rem;
