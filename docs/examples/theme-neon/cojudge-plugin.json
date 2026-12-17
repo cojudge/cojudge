@@ -1,7 +1,7 @@
 {
   "id": "theme-neon",
   "name": "Neon",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "kind": "theme",
   "description": "Cyan, magenta and electric green on near-black. A dark theme pack for Cojudge and its code editor.",
   "homepage": "https://github.com/cojudge/theme-neon"

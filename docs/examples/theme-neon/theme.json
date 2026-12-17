@@ -25,9 +25,9 @@
     "--color-incorrect": "#ff5470",
     "--color-correct": "#39ff14",
 
-    "--scrollbar-thumb": "rgba(0, 240, 255, 0.32)",
-    "--scrollbar-thumb-hover": "rgba(255, 43, 214, 0.5)",
-    "--scrollbar-track": "rgba(0, 240, 255, 0.07)",
+    "--scrollbar-thumb": "#1a1d26",
+    "--scrollbar-thumb-hover": "#262a36",
+    "--scrollbar-track": "#0a0d14",
 
     "--hl-comment": "#6b7fa8",
     "--hl-keyword": "#ff2bd6",
