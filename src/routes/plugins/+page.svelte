@@ -17,6 +17,8 @@
 		enabled: boolean;
 		kind?: 'problems' | 'runtime' | 'theme';
 		installedAt?: number;
+		/** icon.png bundled in the installed plugin (shown offline). */
+		hasIcon?: boolean;
 	};
 	type CatalogEntry = {
 		id: string;
@@ -115,10 +117,76 @@
 		return `https://github.com/${m[1]}/${m[2]}`;
 	}
 
+	/** GitHub release page of the catalog version: offline zips (runtimes: one per platform). */
+	function offlineUrl(e: CatalogEntry): string | null {
+		const base = githubUrl(e.source);
+		return base && e.version ? `${base}/releases/tag/v${encodeURIComponent(e.version)}` : null;
+	}
+
+	const UPLOAD_CHUNK = 384 * 1024; // under adapter-node's 512 KB body limit
+	let fileInput = $state<HTMLInputElement | null>(null);
+	let uploadName = $state('');
+	let uploadPct = $state<number | null>(null);
+
+	/**
+	 * Send picked .zip/.tar.gz files to the server in chunks, then install
+	 * the main one in the background. Extra files ride along as its required
+	 * bundles (e.g. the Java grader next to a C++ runtime), so nothing is
+	 * fetched. The grader is never the main file when something else is picked.
+	 */
+	async function installFromFiles(picked: File[]) {
+		const files = [...picked].sort((a, b) => Number(a.name.startsWith('runtime-java-')) - Number(b.name.startsWith('runtime-java-')));
+		const totalBytes = files.reduce((n, f) => n + f.size, 0) || 1;
+		busy = `file:${files[0].name}`;
+		uploadName = files.length > 1 ? `${files[0].name} (+${files.length - 1} more)` : files[0].name;
+		uploadPct = 0;
+		dismissNotice();
+		let upload = '';
+		try {
+			const post = async (query: string, body?: Blob) => {
+				// Explicit type: a typeless Blob body arrives empty in SvelteKit.
+				const res = await fetch(`/api/plugins/upload?${query}`, {
+					method: 'POST',
+					headers: body ? { 'Content-Type': 'application/octet-stream' } : undefined,
+					body
+				});
+				const data = await res.json().catch(() => ({}));
+				if (res.status === 409 && data.job) return { adopt: data.job };
+				if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+				return data;
+			};
+			let sent = 0;
+			for (const [i, file] of files.entries()) {
+				const name = encodeURIComponent(file.name);
+				if (i === 0) ({ upload } = await post(`name=${name}`));
+				else await post(`upload=${upload}&name=${name}`);
+				for (let off = 0; off < file.size; off += UPLOAD_CHUNK) {
+					const chunk = file.slice(off, off + UPLOAD_CHUNK);
+					await post(`upload=${upload}&name=${name}&offset=${off}`, chunk);
+					sent += chunk.size;
+					uploadPct = sent / totalBytes;
+				}
+			}
+			const data = await post(`upload=${upload}&done=1`);
+			installJob = data.adopt ?? data.job;
+			upload = '';
+			startPolling(installJob!.id);
+		} catch (error) {
+			if (upload) void fetch(`/api/plugins/upload?upload=${upload}`, { method: 'DELETE' });
+			showNotice(error instanceof Error ? error.message : String(error), true);
+		} finally {
+			busy = null;
+			uploadPct = null;
+			if (fileInput) fileInput.value = '';
+		}
+	}
+
 	const installedById = $derived(new Map(installed.map((p) => [p.id, p])));
 	const catalogById = $derived(new Map(catalog.map((e) => [e.id, e])));
 	/** Thumbnail for a card: catalog entries carry one, installed plugins reuse it by id. */
 	function thumbnailOf(id: string, own?: string): string | undefined {
+		const mine = installedById.get(id);
+		if (mine?.hasIcon) return `/api/plugins/icon/${encodeURIComponent(id)}?v=${mine.installedAt ?? 0}`;
 		return own ?? catalogById.get(id)?.thumbnail;
 	}
 
@@ -437,6 +505,8 @@
 				if (p.total) return `Downloading… ${fmtBytes(p.received ?? 0)} of ${fmtBytes(p.total)}${pct}`;
 				return p.received ? `Downloading… ${fmtBytes(p.received)}` : 'Downloading…';
 			}
+			case 'verify':
+				return 'Checking bundled runtime…';
 			case 'extract':
 				return p.current ? `Unpacking archive… ${p.current.toLocaleString()} files` : 'Unpacking archive…';
 			case 'stage': {
@@ -748,7 +818,7 @@
 						{/if}
 						{#if runningJob?.targetId === p.id}
 							{@render cancelButton()}
-						{:else if p.source && !p.source.startsWith('/')}
+						{:else if p.source && githubUrl(p.source)}
 							<button disabled={isBusy} onclick={() => startInstall('upgrade', { id: p.id })}>Upgrade</button>
 						{/if}
 						<button
@@ -771,20 +841,23 @@
 		{#if !catalogLoaded}
 			<p class="empty">Loading catalog…</p>
 		{:else if catalogError}
-			<p class="notice error">Catalog unavailable ({catalogError}). You can still install by repository below.</p>
+			<p class="notice error">Catalog unavailable ({catalogError}). You can still install from GitHub, or from a plugin zip with Install from file below.</p>
 		{/if}
 		<ul class="cards">
 			{#each visibleCatalog as e (e.id)}
 				{@const mine = installedById.get(e.id)}
 				<li class="card" class:flash={flashId === e.id} data-plugin-id={e.id}>
-					{#if e.thumbnail}
-						<img class="thumb" src={e.thumbnail} alt="" width="56" height="56" loading="lazy" decoding="async" onerror={(ev) => ((ev.currentTarget as HTMLImageElement).style.display = 'none')} />
+					{#if thumbnailOf(e.id, e.thumbnail)}
+						<img class="thumb" src={thumbnailOf(e.id, e.thumbnail)} alt="" width="56" height="56" loading="lazy" decoding="async" onerror={(ev) => ((ev.currentTarget as HTMLImageElement).style.display = 'none')} />
 					{/if}
 					<div class="meta">
 						<h2>{e.name} {#if e.version}<span class="ver">v{e.version}</span>{/if}{@render kindTag(e.kind)}</h2>
 						<p>{e.description}</p>
 						<p class="src">
 							<code>{e.id}</code> · {e.source}{#if e.problems}{' · '}{e.problems} problems{/if}{#if e.kind === 'runtime'}{' · '}runs without Docker{/if}
+							{#if offlineUrl(e)}
+								{' · '}<a class="offline" href={offlineUrl(e)} target="_blank" rel="noopener noreferrer" title={e.kind === 'runtime' ? 'Download the zip for your platform, then use Install from file on the offline computer' : 'Download the zip, then use Install from file on the offline computer'}>Offline download ↗</a>
+							{/if}
 						</p>
 						{#if runningJob && !mine && isInstallingSource(e.source)}
 							{@render cardProgress(runningJob)}
@@ -832,6 +905,26 @@
 				<input id="custom-source" placeholder="owner/repo" bind:value={customSource} disabled={isBusy} />
 				<button class="primary" type="submit" disabled={isBusy || !customSource.trim()}>
 					{isInstallingSource(customSource) ? 'Installing…' : 'Install'}
+				</button>
+				<input
+					bind:this={fileInput}
+					type="file"
+					accept=".zip,.tar.gz,.tgz"
+					multiple
+					hidden
+					onchange={(ev) => {
+						const picked = Array.from((ev.currentTarget as HTMLInputElement).files ?? []);
+						if (picked.length) void installFromFiles(picked);
+					}}
+				/>
+				<button
+					type="button"
+					disabled={isBusy}
+					title="Install a plugin zip from its GitHub release, without internet. For a runtime, also pick the runtime-java zip."
+					aria-label={uploadPct !== null ? `Uploading ${uploadName}` : 'Install from file'}
+					onclick={() => fileInput?.click()}
+				>
+					{uploadPct !== null ? `Uploading… ${Math.round(uploadPct * 100)}%` : 'Install from file…'}
 				</button>
 			</form>
 		{/if}
@@ -1297,6 +1390,14 @@
 	.custom label {
 		font-size: 0.9rem;
 		color: var(--color-text-secondary);
+	}
+	.src .offline {
+		color: inherit;
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+	.src .offline:hover {
+		color: var(--color-primary, #e8873a);
 	}
 	.custom input {
 		flex: 1;

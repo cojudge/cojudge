@@ -3,6 +3,7 @@ import {
   getPluginsDir,
   install,
   listInstalled,
+  pack,
   setEnabled,
   uninstall,
   upgrade,
@@ -11,7 +12,11 @@ import {
 const USAGE = `Usage:
   cojudge plugin list                 List installed plugins
   cojudge plugin search [keyword]     Browse the plugin catalog
-  cojudge plugin install <source>     Install from owner/repo[@ref], a GitHub URL, a catalog id, or a local path
+  cojudge plugin install <source>     Install from owner/repo[@ref], a GitHub URL, a catalog id, a local path,
+                                      or a .zip/.tar.gz (offline bundle or GitHub "Source code" download)
+  cojudge plugin pack <source> [--target <platform>|all] [-o <dir>] [--no-requires]
+                                      Write offline bundles (zip) to install on a computer without internet.
+                                      Runtimes get one zip per platform (default: this one), e.g. win32-x64
   cojudge plugin uninstall <id>       Remove a plugin
   cojudge plugin enable <id>          Enable a plugin
   cojudge plugin disable <id>         Disable a plugin (keeps files)
@@ -63,6 +68,9 @@ function progressReporter() {
           : p.received
             ? `Downloading… ${fmtMB(p.received)}`
             : "Downloading…";
+        break;
+      case "verify":
+        line = "Checking bundled runtime…";
         break;
       case "extract":
         line = p.current ? `Unpacking archive… ${p.current} files` : "Unpacking archive…";
@@ -124,6 +132,25 @@ export async function handlePlugin(args) {
         console.log(`Installed ${p.id}@${p.version} (${p.enabled ? "enabled" : "disabled"}).`);
         if (p.kind === "theme") console.log(`Choose ${p.name} in the Theme menu (or on the Plugins page) to use it.`);
         restartHint();
+        return;
+      }
+      case "pack": {
+        if (!arg) throw new Error("Specify a source, e.g. cojudge plugin pack runtime-java --target win32-x64");
+        const source = await resolveInstallSource(arg);
+        const flags = args.slice(3);
+        const targets = [];
+        let outDir = ".";
+        let withRequires = true;
+        for (let i = 0; i < flags.length; i++) {
+          const f = flags[i];
+          if (f === "--target" || f === "-t") targets.push(...String(flags[++i] || "").split(",").filter(Boolean));
+          else if (f.startsWith("--target=")) targets.push(...f.slice(9).split(",").filter(Boolean));
+          else if (f === "-o" || f === "--out") outDir = flags[++i] || ".";
+          else if (f === "--no-requires") withRequires = false;
+          else throw new Error(`Unknown option ${f}`);
+        }
+        const files = await withProgress((opts) => pack(source, { log: console.log, targets, outDir, withRequires, ...opts }));
+        console.log(`Done. Copy ${files.length === 1 ? "this file" : "these files"} to the other computer and run \`cojudge plugin install <file>\` (or Plugins → Explore → Install from file).`);
         return;
       }
       case "uninstall":

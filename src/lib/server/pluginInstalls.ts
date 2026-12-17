@@ -16,7 +16,7 @@
  */
 import { getInstalled, install, upgrade } from './plugins';
 
-export type PluginInstallPhase = 'resolve' | 'download' | 'extract' | 'stage' | 'installing' | 'prepare' | 'requires' | 'done';
+export type PluginInstallPhase = 'resolve' | 'download' | 'verify' | 'extract' | 'stage' | 'installing' | 'prepare' | 'requires' | 'done';
 
 export interface PluginInstallProgress {
 	phase: PluginInstallPhase;
@@ -105,6 +105,10 @@ export function startPluginInstall(input: {
 	action: 'install' | 'upgrade';
 	source?: string;
 	id?: string;
+	/** Shown instead of the source (e.g. the uploaded file's name). */
+	label?: string;
+	/** Recorded in install.json instead of the source (uploads live in a temp dir). */
+	recordSource?: string;
 }): PluginInstallJob {
 	if (active) throw new PluginInstallInProgressError(snapshot(active.job));
 
@@ -121,7 +125,7 @@ export function startPluginInstall(input: {
 		label = p.name;
 	} else {
 		source = input.source ?? '';
-		label = source;
+		label = input.label ?? source;
 	}
 
 	const controller = new AbortController();
@@ -141,7 +145,7 @@ export function startPluginInstall(input: {
 		if (job.status === 'running') job.progress = { ...p };
 	};
 	// `as any`: the shared JS installer's inferred option types only know `log`.
-	const opts = { signal: controller.signal, onProgress } as any;
+	const opts = { signal: controller.signal, onProgress, recordSource: input.recordSource } as any;
 	const work = input.action === 'upgrade' ? upgrade(targetId as string, opts) : install(source, opts);
 
 	const running: RunningInstall = { job, controller, settled: Promise.resolve(snapshot(job)) };
