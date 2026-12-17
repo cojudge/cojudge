@@ -65,7 +65,7 @@ function progressReporter() {
             : "Downloading…";
         break;
       case "extract":
-        line = "Unpacking archive…";
+        line = p.current ? `Unpacking archive… ${p.current} files` : "Unpacking archive…";
         break;
       case "stage":
         line = `Installing ${p.section === "courses" ? "courses" : "problems"}…${p.total ? ` ${p.current ?? 0} of ${p.total}` : ""}`;

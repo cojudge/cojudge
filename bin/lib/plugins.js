@@ -191,15 +191,33 @@ async function downloadVerified(url, sha256, file, { signal, onProgress } = {}) 
  * Unpack an archive: .zip with unzip (tar on Windows, whose bsdtar reads zip),
  * anything else (.tar.gz, .tar.xz) with `tar -xf`, which detects compression.
  */
-function extractArchive(file, out, signal) {
+function extractArchive(file, out, signal, onProgress) {
   const isZip = /\.zip$/i.test(file);
+  // Verbose mode lists each member as it is written (GNU tar/unzip on stdout,
+  // bsdtar on stderr), which drives a file counter: a JDK is thousands of
+  // files and can take minutes on Windows with Defender scanning each one.
   const [cmd, args] = isZip && process.platform !== "win32"
-    ? ["unzip", ["-q", file, "-d", out]]
-    : ["tar", ["-xf", file, "-C", out]];
+    ? ["unzip", [file, "-d", out]]
+    : ["tar", ["-xvf", file, "-C", out]];
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { stdio: ["ignore", "ignore", "pipe"] });
+    const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     let stderr = "";
-    child.stderr.on("data", (d) => (stderr += d));
+    let files = 0;
+    let lastEmit = 0;
+    const count = (d) => {
+      for (let i = 0; i < d.length; i++) if (d[i] === 10) files++;
+      const now = Date.now();
+      if (now - lastEmit >= 250) {
+        lastEmit = now;
+        onProgress?.({ phase: "extract", current: files });
+      }
+    };
+    child.stdout.on("data", count);
+    child.stderr.on("data", (d) => {
+      count(d);
+      // Keep only the tail: on bsdtar this stream is mostly the file list.
+      stderr = (stderr + d).slice(-4000);
+    });
     const onAbort = () => child.kill("SIGTERM");
     signal?.addEventListener("abort", onAbort, { once: true });
     child.on("error", (err) => {
@@ -229,7 +247,7 @@ async function stageRuntime(manifest, staged, { log = () => {}, signal, onProgre
   const dest = path.join(staged, RUNTIME_DIR);
   fs.mkdirSync(dest, { recursive: true });
   onProgress?.({ phase: "extract" });
-  await extractArchive(archive, dest, signal);
+  await extractArchive(archive, dest, signal, onProgress);
   fs.rmSync(archive, { force: true });
   // `bin` may be "." when the archive holds the executable at its top level.
   const root = path.resolve(dest);
@@ -914,8 +932,19 @@ export async function install(src, { log = () => {}, signal, onProgress } = {}) 
       ...(runtimeBin ? { runtimeBin, platform: platformKey() } : {}),
     });
     if (manifest.kind === "runtime") {
-      await warmUpRuntime(manifest.language, dest, { log, signal, onProgress });
-      await installRequirements(manifest, { log, signal, onProgress });
+      // Compile-bound warm-up and network-bound requirements overlap. While
+      // a requirement installs, its progress is shown; the warm-up's
+      // "prepare" label returns if it is still running afterwards.
+      let warming = true;
+      const warm = warmUpRuntime(manifest.language, dest, { log, signal, onProgress })
+        .finally(() => { warming = false; });
+      try {
+        const reqsDone = await installRequirements(manifest, { log, signal, onProgress });
+        if (reqsDone && warming) onProgress?.({ phase: "prepare" });
+      } finally {
+        await warm.catch(() => {});
+      }
+      await warm;
     }
     const installed = getInstalled(manifest.id);
     onProgress?.({ phase: "done", fraction: 1 });
@@ -934,9 +963,11 @@ export async function install(src, { log = () => {}, signal, onProgress } = {}) 
  * piece again where it is needed.
  */
 async function installRequirements(manifest, { log, signal, onProgress }) {
+  let any = false;
   for (const req of manifest.requires || []) {
     if (getInstalled(req.id)) continue;
     throwIfAborted(signal);
+    any = true;
     log(`${manifest.name} also needs ${req.id}${req.for ? ` (${req.for})` : ""}; installing it...`);
     onProgress?.({ phase: "requires", id: req.id });
     try {
@@ -950,6 +981,7 @@ async function installRequirements(manifest, { log, signal, onProgress }) {
       log(`Warning: could not install ${req.id}: ${e?.message || e}. Install it later with \`cojudge plugin install ${req.source}\`.`);
     }
   }
+  return any;
 }
 
 /** Environment for running a runtime plugin's tools (shared by warm-up and runs). */
@@ -999,14 +1031,18 @@ export function runtimeEnv(language, pluginDir, binDir) {
 
 /**
  * One-time work so the user's first run is not slow: Zig compiles libc++ on
- * first use (~30s+), so build a hello world now. Failure is logged only.
+ * first use (~30s on Linux, several minutes on Windows where it also builds
+ * the MinGW CRT and Defender scans every object), so build a hello world now.
+ * Failure or timeout is logged only: the first real compile finishes the job.
  */
+const WARMUP_TIMEOUT_MS = 10 * 60 * 1000;
+
 async function warmUpRuntime(language, dir, { log, signal, onProgress }) {
   if (language !== "cpp") return;
   const state = readJson(path.join(dir, STATE)) || {};
   const bin = path.join(dir, RUNTIME_DIR, state.runtimeBin || "");
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "cojudge-warmup-"));
-  log("Preparing the C++ compiler (one-time, may take a minute)...");
+  log("Preparing the C++ compiler (one-time, may take a few minutes)...");
   onProgress?.({ phase: "prepare" });
   try {
     fs.writeFileSync(path.join(work, "main.cpp"), "#include <iostream>\n#include <vector>\n#include <string>\nint main(){ std::vector<std::string> v{\"ok\"}; std::cout << v[0] << std::endl; }\n");
@@ -1020,10 +1056,14 @@ async function warmUpRuntime(language, dir, { log, signal, onProgress }) {
       child.stderr.on("data", (d) => (stderr += d));
       const onAbort = () => child.kill("SIGTERM");
       signal?.addEventListener("abort", onAbort, { once: true });
-      child.on("error", reject);
+      let timedOut = false;
+      const timer = setTimeout(() => { timedOut = true; child.kill("SIGTERM"); }, WARMUP_TIMEOUT_MS);
+      child.on("error", (err) => { clearTimeout(timer); reject(err); });
       child.on("close", (code) => {
+        clearTimeout(timer);
         signal?.removeEventListener("abort", onAbort);
         if (signal?.aborted) reject(cancelledError());
+        else if (timedOut) reject(new Error(`timed out after ${WARMUP_TIMEOUT_MS / 60000} minutes`));
         else if (code !== 0) reject(new Error(stderr.trim() || `exit ${code}`));
         else resolve();
       });
