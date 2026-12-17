@@ -1193,7 +1193,15 @@
                 appUpdateStatus = 'up_to_date';
                 closeUpdatePrompt();
                 if (source === 'manual') {
-                    showImportNotice('Cojudge is already up to date.', false);
+                    let versionSuffix = '';
+                    try {
+                        const { getVersion } = await import('@tauri-apps/api/app');
+                        const current = (await getVersion())?.trim();
+                        if (current) versionSuffix = ` (v${current})`;
+                    } catch {
+                        // version unavailable; show the plain message
+                    }
+                    showImportNotice(`Cojudge is already up to date${versionSuffix}.`, false);
                 }
             }
         } catch (err) {
