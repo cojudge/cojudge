@@ -4,7 +4,7 @@
 	const MACOS_COMMANDS = `brew tap cojudge/tap
 brew install --cask cojudge
 xattr -dr com.apple.quarantine /Applications/Cojudge.app`;
-	const WINDOWS_COMMANDS = `winget install -e --id Cojudge.Cojudge`;
+	const WINDOWS_COMMANDS = `winget install -e --id Cojudge.Cojudge --source winget`;
 
 	let {
 		open,
@@ -101,7 +101,7 @@ xattr -dr com.apple.quarantine /Applications/Cojudge.app`;
 				</div>
 				<pre><code>{WINDOWS_COMMANDS}</code></pre>
 				<p class="install-note">
-					Update later with <code>winget upgrade Cojudge.Cojudge</code>.
+					Update later with <code>winget upgrade Cojudge.Cojudge --source winget</code>.
 				</p>
 			</section>
 

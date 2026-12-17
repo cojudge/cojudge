@@ -139,9 +139,9 @@ Desktop builds bundle Node.js; Docker is only required when running, submitting,
 - **Alternatives / manual downloads**:
   - **Windows** (winget):
     ```powershell
-    winget install -e --id Cojudge.Cojudge
+    winget install -e --id Cojudge.Cojudge --source winget
     ```
-    Update with `winget upgrade Cojudge.Cojudge`.
+    Update with `winget upgrade Cojudge.Cojudge --source winget`.
   - **Manual installers**: `.dmg`, `-setup.exe`, `.deb`, `.rpm`, and `.AppImage` are also attached to [GitHub Releases](https://github.com/cojudge/cojudge/releases). On macOS, browser-downloaded `.dmg`s are ad-hoc signed and require `xattr -dr com.apple.quarantine /Applications/Cojudge.app` after dragging to `/Applications`.
 
 #### CLI

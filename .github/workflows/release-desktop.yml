@@ -435,7 +435,7 @@ jobs:
             Or on Windows via `winget`:
 
             ```powershell
-            winget install -e --id Cojudge.Cojudge
+            winget install -e --id Cojudge.Cojudge --source winget
             ```
 
             **Windows smaller download (beta):** `Cojudge_${{ inputs.version }}_x64-setup-small.exe` is about 36 MB instead of about 320 MB because it doesn't bundle the Microsoft WebView2 runtime. Windows 11 and up-to-date Windows 10 already have it. If yours doesn't, the installer downloads it, so that one install needs internet. For offline machines, use the regular `_x64-setup.exe`.
