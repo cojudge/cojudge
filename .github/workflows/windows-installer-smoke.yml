@@ -1,0 +1,83 @@
+name: Windows installer smoke test
+
+# Builds the default (offline, WebView2 bundled) and the small (WebView2
+# bootstrapper) NSIS installers, then on a real Windows machine:
+#   1. installs the default one, as an existing user would have it,
+#   2. upgrades that install with the small one (what a switch would do),
+#   3. uninstalls and does a fresh install of the small one,
+# launching the app after each step and checking that it starts.
+# Unsigned builds: no updater artifacts, no release secrets needed.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src-tauri/tauri.conf.json'
+      - 'src-tauri/tauri.windows.conf.json'
+      - 'src-tauri/tauri.windows-small.conf.json'
+      - 'scripts/smoke-windows-installer.ps1'
+      - '.github/workflows/windows-installer-smoke.yml'
+
+jobs:
+  smoke:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - run: npm ci
+
+      - name: Build default (offline) installer
+        shell: bash
+        run: |
+          npm run desktop:build -- --target x86_64-pc-windows-msvc --bundles nsis \
+            --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          mkdir -p out
+          cp src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*_x64-setup.exe out/offline-setup.exe
+
+      - name: Build small installer
+        shell: bash
+        run: |
+          rm -f src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*_x64-setup.exe
+          npm run desktop:build -- --target x86_64-pc-windows-msvc --bundles nsis \
+            --config src-tauri/tauri.windows-small.conf.json
+          cp src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*_x64-setup.exe out/small-setup.exe
+
+      - name: Installer sizes
+        shell: bash
+        run: ls -l out | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: WebView2 on this runner
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          if (Test-Path $key) { "WebView2 runtime: $((Get-ItemProperty $key).pv)" } else { 'WebView2 runtime: not registered machine-wide' }
+
+      - name: 1. Fresh install of default installer
+        shell: pwsh
+        run: ./scripts/smoke-windows-installer.ps1 -Installer out/offline-setup.exe
+
+      - name: 2. Upgrade existing install with small installer
+        shell: pwsh
+        run: ./scripts/smoke-windows-installer.ps1 -Installer out/small-setup.exe
+
+      - name: Uninstall
+        shell: pwsh
+        run: |
+          $u = Join-Path $env:LOCALAPPDATA 'Cojudge\uninstall.exe'
+          Start-Process $u -ArgumentList '/S' -Wait
+          Start-Sleep -Seconds 5
+          if (Test-Path (Join-Path $env:LOCALAPPDATA 'Cojudge\cojudge-node.exe')) { throw 'Uninstall left files behind' }
+
+      - name: 3. Fresh install of small installer
+        shell: pwsh
+        run: ./scripts/smoke-windows-installer.ps1 -Installer out/small-setup.exe

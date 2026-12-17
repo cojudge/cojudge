@@ -85,6 +85,18 @@ jobs:
             rust_targets: x86_64-pc-windows-msvc
             bundles: nsis
             artifact: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Cojudge_${{ inputs.version }}_x64-setup.exe
+          # Same app, but the installer carries the ~2 MB WebView2 bootstrapper
+          # instead of the full offline WebView2 runtime. Extra download only:
+          # no updater artifacts, and the name avoids the `_x64-setup.exe`
+          # patterns used by latest.json, winget and install-desktop.ps1.
+          - id: windows-small
+            os: windows-2022
+            target: x86_64-pc-windows-msvc
+            rust_targets: x86_64-pc-windows-msvc
+            bundles: nsis
+            extra_args: --config src-tauri/tauri.windows-small.conf.json
+            rename_to: Cojudge_${{ inputs.version }}_x64-setup-small.exe
+            artifact: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Cojudge_${{ inputs.version }}_x64-setup-small.exe
           - id: linux
             os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
@@ -210,7 +222,19 @@ jobs:
       - name: Build installer
         env:
           COJUDGE_DESKTOP_TARGET: ${{ matrix.target }}
-        run: npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+        run: npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} ${{ matrix.extra_args }}
+
+      - name: Rename installer
+        if: matrix.rename_to
+        shell: bash
+        run: |
+          dir=src-tauri/target/${{ matrix.target }}/release/bundle/nsis
+          mv "$dir/Cojudge_${{ inputs.version }}_x64-setup.exe" "$dir/${{ matrix.rename_to }}"
+
+      - name: Smoke test Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/smoke-windows-installer.ps1 -Installer "${{ matrix.artifact }}"
 
       - name: List bundle outputs (debug updater artifacts)
         shell: bash
@@ -227,6 +251,7 @@ jobs:
           retention-days: 7
 
       - name: Upload updater artifacts
+        if: matrix.id != 'windows-small'
         uses: actions/upload-artifact@v4
         with:
           name: desktop-updater-${{ matrix.id }}
@@ -278,8 +303,12 @@ jobs:
             `Cojudge_${version}_amd64.AppImage`,
             `Cojudge_${version}_amd64.deb`,
             `Cojudge_${version}_universal.dmg`,
-            `Cojudge_${version}_x64-setup.exe`
+            `Cojudge_${version}_x64-setup.exe`,
+            `Cojudge_${version}_x64-setup-small.exe`
           ];
+          if (files.includes(`Cojudge_${version}_x64-setup-small.exe.sig`)) {
+            throw new Error('The small Windows installer must not be signed for the updater');
+          }
           const files = readdirSync('release', { withFileTypes: true })
             .filter((entry) => entry.isFile())
             .map((entry) => entry.name);
@@ -390,6 +419,8 @@ jobs:
             ```powershell
             winget install -e --id Cojudge.Cojudge
             ```
+
+            **Windows smaller download (beta):** `Cojudge_${{ inputs.version }}_x64-setup-small.exe` is about 180 MB smaller because it doesn't bundle the Microsoft WebView2 runtime. Windows 11 and up-to-date Windows 10 already have it. If yours doesn't, the installer downloads it, so that one install needs internet. For offline machines, use the regular `_x64-setup.exe`.
 
             ## Automatic updates
 

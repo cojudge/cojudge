@@ -1,0 +1,68 @@
+# Installs a Cojudge NSIS installer silently, launches the app and checks that
+# it really starts: the bundled Node backend listens on 127.0.0.1:5376 and a
+# WebView2 process is running. Used by CI on GitHub's Windows runners.
+#
+#   pwsh scripts/smoke-windows-installer.ps1 -Installer path\to\setup.exe
+param(
+	[Parameter(Mandatory = $true)][string]$Installer,
+	[int]$TimeoutSeconds = 90
+)
+$ErrorActionPreference = 'Stop'
+
+function Stop-Cojudge {
+	Get-Process -ErrorAction SilentlyContinue |
+		Where-Object { $_.Path -and $_.Path -like "$env:LOCALAPPDATA\Cojudge\*" } |
+		Stop-Process -Force -ErrorAction SilentlyContinue
+	Start-Sleep -Seconds 2
+}
+
+$Installer = (Resolve-Path $Installer).Path
+$sizeMb = [math]::Round((Get-Item $Installer).Length / 1MB, 1)
+Write-Host "== Installing $Installer ($sizeMb MB)"
+
+Stop-Cojudge
+$proc = Start-Process -FilePath $Installer -ArgumentList '/S' -Wait -PassThru
+if ($proc.ExitCode -ne 0) { throw "Installer exited with code $($proc.ExitCode)" }
+
+$installDir = Join-Path $env:LOCALAPPDATA 'Cojudge'
+if (-not (Test-Path $installDir)) { throw "Install directory $installDir not found" }
+$app = Get-ChildItem $installDir -Filter *.exe |
+	Where-Object { $_.Name -notmatch '^(cojudge-node|uninstall)' } |
+	Select-Object -First 1
+if (-not $app) { throw "No app executable in $installDir" }
+if (-not (Test-Path (Join-Path $installDir 'cojudge-node.exe'))) { throw 'cojudge-node.exe missing' }
+Write-Host "== Installed: $($app.FullName) (version $($app.VersionInfo.ProductVersion))"
+
+Write-Host '== Launching'
+Start-Process -FilePath $app.FullName | Out-Null
+
+$deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+$backendUp = $false
+$webviewUp = $false
+while ((Get-Date) -lt $deadline -and -not ($backendUp -and $webviewUp)) {
+	Start-Sleep -Seconds 2
+	if (-not $backendUp) {
+		$backendUp = [bool](Get-NetTCPConnection -LocalPort 5376 -State Listen -ErrorAction SilentlyContinue)
+	}
+	if (-not $webviewUp) {
+		$webviewUp = [bool](Get-Process msedgewebview2 -ErrorAction SilentlyContinue)
+	}
+}
+
+$status = $null
+if ($backendUp) {
+	# Any HTTP answer proves the server is serving; it may reject requests
+	# without the desktop session token.
+	try {
+		$status = (Invoke-WebRequest -Uri 'http://127.0.0.1:5376/' -Headers @{ Host = 'cojudge.localhost:5376' } -UseBasicParsing -TimeoutSec 10).StatusCode
+	} catch {
+		if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode } else { $status = "error: $($_.Exception.Message)" }
+	}
+}
+Write-Host "== backend listening: $backendUp (HTTP $status), webview2 running: $webviewUp"
+
+Stop-Cojudge
+if (-not $backendUp) { throw 'Backend never listened on 127.0.0.1:5376' }
+if ($status -isnot [int]) { throw "Backend did not answer HTTP: $status" }
+if (-not $webviewUp) { throw 'No WebView2 process started' }
+Write-Host '== OK'
