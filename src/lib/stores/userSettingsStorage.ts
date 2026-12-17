@@ -140,8 +140,10 @@ function syncNativeWindowTheme(mode: 'dark' | 'light') {
 if (browser) {
     applyTheme(initialSettings.theme, initialSettings.themeBase);
     userSettingsStorage.subscribe((value) => {
-        if (!writeProgressStorageItem(localStorage, STORAGE_KEY, JSON.stringify(value))) return;
+        // Apply even while a cloud restore defers the write: otherwise a
+        // stuck restore leaves theme changes invisible until reload.
         applyTheme(value.theme, value.themeBase);
+        writeProgressStorageItem(localStorage, STORAGE_KEY, JSON.stringify(value));
     });
 }
 
