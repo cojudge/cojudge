@@ -104,8 +104,10 @@ export class LocalWorkspace {
                 clearTimeout(timer);
                 resolve({
                     exitCode: timedOut ? LINUX_TIMEOUT_CODE : (code ?? 1),
-                    stdout: Buffer.concat(out).toString('utf8'),
-                    stderr: this.relativize(Buffer.concat(err).toString('utf8')),
+                    // Native Windows binaries (MinGW/MSVC text-mode stdout) emit CRLF;
+                    // runners split on '---\n', so normalize to LF.
+                    stdout: Buffer.concat(out).toString('utf8').replace(/\r\n/g, '\n'),
+                    stderr: this.relativize(Buffer.concat(err).toString('utf8').replace(/\r\n/g, '\n')),
                     elapsedMs: Date.now() - started
                 });
             });
