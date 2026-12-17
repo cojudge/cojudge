@@ -430,8 +430,8 @@ describe('plugins', () => {
 		const plugins = await import('./plugins');
 		const index = path.join(tmp, 'index.json');
 		await writeJson(index, {
-			plugins: [{ id: 'google-prep', name: 'Google Prep', source: 'cojudge/google-prep' }],
-			themes: [{ id: 'theme-neon', name: 'Neon', source: 'cojudge/theme-neon' }]
+			plugins: [{ id: 'google-prep', name: 'Google Prep', source: 'cojudge/google-prep', thumbnail: 'https://example.com/g.png' }],
+			themes: [{ id: 'theme-neon', name: 'Neon', source: 'cojudge/theme-neon', thumbnail: 'javascript:alert(1)' }]
 		});
 		vi.stubEnv('COJUDGE_PLUGIN_INDEX', index);
 		const entries = await plugins.fetchCatalog();
@@ -439,6 +439,9 @@ describe('plugins', () => {
 			['google-prep', 'problems'],
 			['theme-neon', 'theme']
 		]);
+		// Thumbnails pass through only as plain http(s) URLs.
+		expect(entries[0].thumbnail).toBe('https://example.com/g.png');
+		expect(entries[1].thumbnail).toBeUndefined();
 	});
 
 	it('refuses plugins that need a newer Cojudge', async () => {

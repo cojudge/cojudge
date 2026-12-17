@@ -31,6 +31,7 @@ export interface CatalogEntry {
 	version: string;
 	problems?: number;
 	kind?: 'problems' | 'runtime' | 'theme';
+	thumbnail?: string;
 }
 export interface ThemeSpec {
 	base: 'dark' | 'light';

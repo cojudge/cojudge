@@ -26,6 +26,8 @@
 		version: string;
 		problems?: number;
 		kind?: "problems" | "runtime" | "theme";
+		/** Card image URL from the catalog; installed plugins borrow it by id. */
+		thumbnail?: string;
 	};
 	/** Background install job from GET /api/plugins (`install` field). */
 	type InstallJob = {
@@ -99,6 +101,8 @@
 	let cancelling = $state(false);
 	/** Theme id in use, so a theme pack can show "In use". */
 	let activeTheme = $state(get(userSettingsStorage).theme);
+	/** Height of the pinned pager + install bar; the notice sits above them. */
+	let bottomHeight = $state(0);
 
 	const runningJob = $derived(installJob?.status === 'running' ? installJob : null);
 	const isBusy = $derived(busy !== null || runningJob !== null);
@@ -111,6 +115,11 @@
 	}
 
 	const installedById = $derived(new Map(installed.map((p) => [p.id, p])));
+	const catalogById = $derived(new Map(catalog.map((e) => [e.id, e])));
+	/** Thumbnail for a card: catalog entries carry one, installed plugins reuse it by id. */
+	function thumbnailOf(id: string, own?: string): string | undefined {
+		return own ?? catalogById.get(id)?.thumbnail;
+	}
 
 	const sortedInstalled = $derived(
 		installed
@@ -219,6 +228,25 @@
 		}
 		// A job left running by an earlier visit (or another tab) resumes here.
 		if (installJob?.status === 'running') startPolling(installJob.id);
+	}
+
+	/**
+	 * Catalog only, off the critical path: the Installed tab borrows catalog
+	 * thumbnails by id, so it loads in the background without delaying the
+	 * list. Offline simply means no thumbnails.
+	 */
+	async function loadCatalog() {
+		if (catalogLoaded) return;
+		try {
+			const res = await fetch('/api/plugins?catalog=1');
+			const data = await res.json();
+			catalog = data.catalog ?? [];
+			catalogError = data.catalogError ?? '';
+		} catch (error) {
+			catalogError = error instanceof Error ? error.message : 'Could not load the plugin catalog';
+		} finally {
+			catalogLoaded = true;
+		}
 	}
 
 	async function act(action: string, payload: { id?: string; source?: string }, label: string) {
@@ -490,6 +518,7 @@
 	onMount(() => {
 		void alignHelp();
 		void load();
+		if (tab === 'installed') void loadCatalog();
 		const params = new URLSearchParams(location.search);
 		highlightId = params.get('highlight') ?? '';
 		if (tab === 'explore') openExplore();
@@ -549,7 +578,7 @@
 	</button>
 {/snippet}
 
-<main class="plugins-page">
+<main class="plugins-page" style="--bottom-h: {bottomHeight}px">
 	<header>
 		<a class="back" href="/">← Problems</a>
 		<h1>
@@ -626,6 +655,9 @@
 		<ul class="cards">
 			{#each visibleInstalled as p (p.id)}
 				<li class="card" class:disabled={!p.enabled}>
+					{#if thumbnailOf(p.id)}
+						<img class="thumb" src={thumbnailOf(p.id)} alt="" width="56" height="56" loading="lazy" decoding="async" onerror={(ev) => ((ev.currentTarget as HTMLImageElement).style.display = 'none')} />
+					{/if}
 					<div class="meta">
 						<h2>{p.name} <span class="ver">v{p.version}</span></h2>
 						<p>{p.description}</p>
@@ -678,9 +710,6 @@
 			<p class="empty">No plugins match. <button class="link" onclick={() => { query = ''; kindFilter = 'all'; pageIndex = 0; }}>Clear filters</button></p>
 		{/if}
 		</div>
-		{#if filtered.length > 0}
-			{@render pager()}
-		{/if}
 	{:else}
 		<div class="list-area" bind:this={listArea}>
 		{#if !catalogLoaded}
@@ -692,6 +721,9 @@
 			{#each visibleCatalog as e (e.id)}
 				{@const mine = installedById.get(e.id)}
 				<li class="card" class:flash={flashId === e.id} data-plugin-id={e.id}>
+					{#if e.thumbnail}
+						<img class="thumb" src={e.thumbnail} alt="" width="56" height="56" loading="lazy" decoding="async" onerror={(ev) => ((ev.currentTarget as HTMLImageElement).style.display = 'none')} />
+					{/if}
 					<div class="meta">
 						<h2>{e.name} {#if e.version}<span class="ver">v{e.version}</span>{/if}</h2>
 						<p>{e.description}</p>
@@ -723,28 +755,34 @@
 			<p class="empty">No plugins match. <button class="link" onclick={() => { query = ''; kindFilter = 'all'; pageIndex = 0; }}>Clear filters</button></p>
 		{/if}
 		</div>
+	{/if}
+
+	<!-- Pinned bottom rows. The notice floats just above them, so showing one
+	     never moves the pager or the install bar. -->
+	<div class="bottom" bind:clientHeight={bottomHeight}>
 		{#if filtered.length > 0}
 			{@render pager()}
 		{/if}
-		<form
-			class="custom"
-			onsubmit={(ev) => {
-				ev.preventDefault();
-				const src = customSource.trim();
-				if (src) void startInstall('install', { source: src });
-			}}
-		>
-			<label for="custom-source">Install from GitHub</label>
-			<input id="custom-source" placeholder="owner/repo" bind:value={customSource} disabled={isBusy} />
-			<button class="primary" type="submit" disabled={isBusy || !customSource.trim()}>
-				{isInstallingSource(customSource) ? 'Installing…' : 'Install'}
-			</button>
-		</form>
-	{/if}
+		{#if tab === 'explore'}
+			<form
+				class="custom"
+				onsubmit={(ev) => {
+					ev.preventDefault();
+					const src = customSource.trim();
+					if (src) void startInstall('install', { source: src });
+				}}
+			>
+				<label for="custom-source">Install from GitHub</label>
+				<input id="custom-source" placeholder="owner/repo" bind:value={customSource} disabled={isBusy} />
+				<button class="primary" type="submit" disabled={isBusy || !customSource.trim()}>
+					{isInstallingSource(customSource) ? 'Installing…' : 'Install'}
+				</button>
+			</form>
+		{/if}
+	</div>
 
-	<!-- In flow at the bottom: the page is exactly one window tall with the
-	     pager and install bar pinned, so a floating notice would sit on top
-	     of them. -->
+	<!-- Floats above the pinned bottom rows (measured), so a notice appearing
+	     or being dismissed never shifts the layout. -->
 	{#if notice}
 		<div class="toast" class:error={noticeIsError} role={noticeIsError ? 'alert' : 'status'}>
 			<span>{notice}</span>
@@ -767,6 +805,7 @@
 		height: 100dvh;
 		display: flex;
 		flex-direction: column;
+		position: relative;
 	}
 	.list-area {
 		flex: 1;
@@ -869,6 +908,19 @@
 	.card.disabled {
 		opacity: 0.6;
 	}
+	.thumb {
+		width: 56px;
+		height: 56px;
+		border-radius: 12px;
+		object-fit: cover;
+		flex-shrink: 0;
+		background: var(--color-second-bg);
+		border: 1px solid var(--color-border);
+	}
+	.meta {
+		flex: 1;
+		min-width: 0;
+	}
 	.meta h2 {
 		margin: 0 0 0.25rem;
 		font-size: 1.05rem;
@@ -962,17 +1014,20 @@
 		color: var(--color-incorrect);
 	}
 	.toast {
+		position: absolute;
+		right: 0;
+		bottom: calc(var(--bottom-h, 0px) + 1.4rem);
+		z-index: 5;
 		display: flex;
-		flex-shrink: 0;
 		gap: 0.75rem;
 		align-items: center;
-		justify-content: space-between;
-		margin-top: 0.75rem;
-		padding: 0.5rem 0.6rem 0.5rem 0.9rem;
+		max-width: min(420px, calc(100vw - 2.5rem));
+		padding: 0.6rem 0.6rem 0.6rem 0.9rem;
 		border-radius: var(--border-radius-md);
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
 		border-left: 4px solid var(--color-easy);
+		box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
 		font-size: 0.9rem;
 		animation: toast-in 0.2s ease-out;
 	}
@@ -1025,13 +1080,19 @@
 		border-radius: var(--border-radius-sm);
 		padding: 0.4rem 0.5rem;
 	}
+	.bottom {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+		flex-shrink: 0;
+		margin-top: 0.75rem;
+	}
 	.pager {
 		display: flex;
 		gap: 1rem;
 		align-items: center;
 		justify-content: center;
 		flex-shrink: 0;
-		margin-top: 0.75rem;
 		font-size: 0.9rem;
 		color: var(--color-text-secondary);
 	}
@@ -1100,7 +1161,6 @@
 		display: flex;
 		gap: 0.5rem;
 		align-items: center;
-		margin-top: 0.75rem;
 		flex-shrink: 0;
 	}
 	.custom label {

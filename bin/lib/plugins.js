@@ -973,7 +973,10 @@ export async function upgrade(id, opts) {
   return install(p.source, opts);
 }
 
-/** Fetch the plugin catalog. Entries: {id, name, description, source, version}. */
+/** Catalog thumbnails are plain https URLs the browser loads itself. */
+const THUMBNAIL_RE = /^https?:\/\/[^\s"'<>]{1,400}$/;
+
+/** Fetch the plugin catalog. Entries: {id, name, description, source, version, thumbnail}. */
 export async function fetchCatalog() {
   const url = (process.env.COJUDGE_PLUGIN_INDEX || "").trim() || DEFAULT_INDEX_URL;
   let data;
@@ -1002,6 +1005,12 @@ export async function fetchCatalog() {
       version: typeof e.version === "string" ? e.version : "",
       problems: typeof e.problems === "number" ? e.problems : undefined,
       kind: e.kind === "runtime" ? "runtime" : e.kind === "theme" ? "theme" : "problems",
+      // Optional card image. Anything that is not a plain http(s) URL is
+      // dropped rather than passed through to the page.
+      thumbnail:
+        typeof e.thumbnail === "string" && THUMBNAIL_RE.test(e.thumbnail.trim())
+          ? e.thumbnail.trim()
+          : undefined,
     });
   }
   return out;
