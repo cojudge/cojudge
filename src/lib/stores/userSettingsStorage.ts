@@ -112,17 +112,44 @@ function applyTheme(theme: ThemeChoice, themeBase?: ThemeBase) {
     // data-theme stays dark/light so existing [data-theme='dark'] selectors
     // cover every dark palette; data-palette selects the variant (warm, or an
     // installed theme pack) and its CSS is injected from theme.json.
-    root.dataset.theme = isDarkTheme(theme, themeBase) ? 'dark' : 'light';
+    const mode = isDarkTheme(theme, themeBase) ? 'dark' : 'light';
+    root.dataset.theme = mode;
     if (theme === 'light' || theme === 'dark') delete root.dataset.palette;
     else root.dataset.palette = theme;
+    syncNativeWindowTheme(mode);
+}
+
+let nativeWindowTheme: 'dark' | 'light' | null = null;
+
+/**
+ * Desktop app: match the native window chrome (Windows title bar, macOS
+ * traffic-light contrast) to the theme instead of the OS appearance.
+ */
+function syncNativeWindowTheme(mode: 'dark' | 'light') {
+    if (mode === nativeWindowTheme) return;
+    if (!(window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__) return;
+    nativeWindowTheme = mode;
+    void import('@tauri-apps/api/window')
+        .then(({ getCurrentWindow }) => getCurrentWindow().setTheme(mode))
+        .catch(() => {
+            // Older desktop builds lack the permission; the OS appearance stays.
+        });
 }
 
 // Persist changes to localStorage in the browser
 if (browser) {
     applyTheme(initialSettings.theme, initialSettings.themeBase);
     userSettingsStorage.subscribe((value) => {
-        if (!writeProgressStorageItem(localStorage, STORAGE_KEY, JSON.stringify(value))) return;
+        // Apply even while a cloud restore defers the write: otherwise a
+        // stuck restore leaves theme changes invisible until reload.
         applyTheme(value.theme, value.themeBase);
+        // A throwing setItem (quota exceeded) must not escape: Svelte would
+        // skip every later subscriber, freezing labels like "Theme: …".
+        try {
+            writeProgressStorageItem(localStorage, STORAGE_KEY, JSON.stringify(value));
+        } catch (error) {
+            console.warn('Could not save settings to localStorage', error);
+        }
     });
 }
 

@@ -70,5 +70,8 @@
 	{@html `<style data-cojudge-themes>${data.themesCss}</style>`}
 {/if}
 
+<!-- Shown only on macOS desktop (overlay title bar): drag area behind the traffic lights. -->
+<div class="titlebar-drag" data-tauri-drag-region aria-hidden="true"></div>
+
 {@render children?.()}
 <AppDialog />

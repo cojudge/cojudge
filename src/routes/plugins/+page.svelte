@@ -801,8 +801,8 @@
 		padding: 1rem 1rem 0.75rem;
 		color: var(--color-text);
 		box-sizing: border-box;
-		height: 100vh;
-		height: 100dvh;
+		height: calc(100vh - var(--titlebar-height, 0px));
+		height: calc(100dvh - var(--titlebar-height, 0px));
 		display: flex;
 		flex-direction: column;
 		position: relative;

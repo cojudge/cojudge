@@ -204,8 +204,19 @@ fn create_window(app: &tauri::AppHandle, url: tauri::Url) -> tauri::Result<()> {
     let behind_splash = app.get_webview_window(SPLASH_WINDOW_LABEL).is_some();
 
     let (width, height) = initial_window_size(app);
-    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
-        .title("Cojudge")
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
+        .title("Cojudge");
+    // macOS: transparent title bar so the theme background runs behind the
+    // traffic lights. The page reserves the strip (see .titlebar-drag in
+    // app.css) once it sees data-titlebar="overlay".
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .initialization_script(
+            "document.documentElement && document.documentElement.setAttribute('data-titlebar', 'overlay');",
+        );
+    let window = builder
         .inner_size(width, height)
         .min_inner_size(300.0, 300.0)
         .center()

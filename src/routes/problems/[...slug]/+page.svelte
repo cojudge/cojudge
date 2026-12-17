@@ -1503,8 +1503,8 @@
     .demo-problems-wrap {
         display: flex;
         flex-direction: column;
-        height: 100vh;
-        height: 100dvh;
+        height: calc(100vh - var(--titlebar-height, 0px));
+        height: calc(100dvh - var(--titlebar-height, 0px));
     }
     .demo-problems-wrap .workspace {
         height: auto;
@@ -1514,7 +1514,7 @@
     .workspace {
         display: grid;
         gap: var(--spacing-1);
-        height: 100vh;
+        height: calc(100vh - var(--titlebar-height, 0px));
         padding: var(--spacing-3);
         background-color: var(--color-bg); /* Use the main background */
     }

@@ -707,6 +707,39 @@ body {
   line-height: 1.6;
 }
 
+/*
+  macOS desktop app: the native title bar is transparent (overlay) so the
+  theme background runs behind the traffic lights. The desktop shell sets
+  data-titlebar="overlay" before the page loads; full-height layouts subtract
+  --titlebar-height so nothing slides under the strip.
+*/
+:root {
+  --titlebar-height: 0px;
+}
+
+:root[data-titlebar='overlay'] {
+  --titlebar-height: 28px;
+}
+
+:root[data-titlebar='overlay'] body {
+  padding-top: var(--titlebar-height);
+}
+
+.titlebar-drag {
+  display: none;
+}
+
+:root[data-titlebar='overlay'] .titlebar-drag {
+  display: block;
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: var(--titlebar-height);
+  background-color: var(--color-bg);
+  z-index: 2147483000;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 h1,
 h2,
 h3 {
