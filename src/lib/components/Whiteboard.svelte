@@ -239,13 +239,26 @@
 		fontSize: 24
 	};
 
+	/**
+	 * Canvas background follows the active palette (`--whiteboard-bg`), so a
+	 * theme pack needs no special case here; fall back to the old literals if
+	 * the variable is missing.
+	 */
+	function resolveBoardBg(theme: string): string {
+		if (typeof document !== 'undefined') {
+			const value = getComputedStyle(document.documentElement).getPropertyValue('--whiteboard-bg').trim();
+			if (value) return value;
+		}
+		return isDarkTheme(theme) ? '#1e1f22' : '#ffffff';
+	}
+
 	let selectionBounds: Bounds | null = null;
 	let selectedElement: BoardElement | undefined;
 	$: elements = resolveConnections(elements);
 	$: selectedElement = elements.find((element) => selectedIds.includes(element.id));
 	$: selectionBounds = getUnionBounds(elements.filter((element) => selectedIds.includes(element.id)));
-	$: isDark = isDarkTheme($userSettingsStorage.theme);
-	$: boardBg = $userSettingsStorage.theme === 'warm' ? '#443835' : isDark ? '#1e1f22' : '#ffffff';
+	$: isDark = isDarkTheme($userSettingsStorage.theme, $userSettingsStorage.themeBase);
+	$: boardBg = resolveBoardBg($userSettingsStorage.theme);
 	$: if (showShare) {
 		elements;
 		shareLink = createShareLink();

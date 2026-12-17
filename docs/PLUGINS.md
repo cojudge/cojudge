@@ -1,8 +1,11 @@
-# Problem-pack plugins
+# Plugins
 
-A plugin (pack) adds problems and courses to Cojudge from its own GitHub
-repo. LeetCode 1000 ([`cojudge/leetcode-1000`](https://github.com/cojudge/leetcode-1000))
-is the reference pack; [`cojudge/basic-50`](https://github.com/cojudge/basic-50) is a smaller one.
+A plugin adds something to Cojudge from its own GitHub repo: problems and
+courses (the default), a local language runtime, or a theme. LeetCode 1000
+([`cojudge/leetcode-1000`](https://github.com/cojudge/leetcode-1000))
+is the reference problem pack; [`cojudge/basic-50`](https://github.com/cojudge/basic-50)
+is a smaller one, and [`cojudge/theme-neon`](https://github.com/cojudge/theme-neon)
+is the reference theme.
 
 ## Using plugins
 
@@ -48,12 +51,13 @@ with no restart.
 cojudge-plugin.json
 problems/<slug>/   statement.md, metadata.json, official-tests.json, Marker.java, solution.md
 courses/<course-id>/courseinfo.json
+theme.json         (theme plugins only: palette + editor theme)
 README.md, LICENSE            (optional, copied on install)
 ```
 
 Problem folders use exactly the format in [`ADD_PROBLEMS.md`](ADD_PROBLEMS.md).
-Only the manifest, `problems/`, `courses/`, README and LICENSE are installed.
-Symlinks are rejected.
+Only the manifest, `theme.json`, `problems/`, `courses/`, README and LICENSE
+are installed. Symlinks are rejected.
 
 `cojudge-plugin.json`:
 
@@ -69,6 +73,8 @@ Symlinks are rejected.
 ```
 
 `id` uses lowercase letters, digits and dashes, and `version` is semver.
+`kind` is optional and defaults to `"problems"`; runtime plugins use
+`"runtime"` (section below) and themes use `"theme"` (above).
 
 Develop with `cojudge plugin install ./google-prep`. Re-run it after edits,
 or edit the installed copy directly. Verify each problem with
@@ -149,6 +155,67 @@ stdio problems, checkers and the Playground; not the debugger). Disable it to go
   (not `plugins`) so older Explore tabs never offer them.
 - Local runs are **not sandboxed**: code runs as your user with only the
   time limit enforced. The memory metric is not reported.
+
+## Theme plugins
+
+A theme plugin ships no problems. It carries a `theme.json` that restyles the
+app and the code editor, so new themes no longer require an app release. The
+built-ins (Light, Dark, Dark (Warm)) stay where they are.
+
+```
+cojudge-plugin.json     { "id": "theme-neon", "name": "Neon", "version": "1.0.0", "kind": "theme" }
+theme.json              { "base": "dark", "label": "Neon", "variables": {...}, "editor": {...} }
+README.md, LICENSE      (optional)
+```
+
+```json
+{
+  "base": "dark",
+  "label": "Neon",
+  "variables": {
+    "--color-bg": "#06070f",
+    "--color-primary": "#00f0ff",
+    "--hl-keyword": "#ff2bd6"
+  },
+  "editor": {
+    "base": "vs-dark",
+    "rules": [{ "token": "keyword", "foreground": "#ff2bd6" }],
+    "colors": { "editor.background": "#06070f", "editorCursor.foreground": "#00f0ff" }
+  }
+}
+```
+
+- `base` is `dark` or `light`: the built-in palette the theme layers on top of.
+  Anything the theme does not set keeps the base value, including Monaco's
+  own defaults.
+- `label` is what the theme menu shows (defaults to the plugin name).
+- `variables` are CSS custom properties. Only these prefixes are accepted:
+  `--color-*`, `--hl-*`, `--scrollbar-*`, `--visual-*` (problem
+  visualisations) and `--whiteboard-*` (`--whiteboard-bg` is the canvas).
+  Values must be plain colours: `#rgb`/`#rrggbb`/`#rrggbbaa`, `rgb()`/
+  `rgba()`/`hsl()`/`hsla()` or a colour keyword (`--visual-shadow` also
+  accepts a simple px shadow, e.g. `0 8px 24px rgba(0,0,0,.35)`). Gradients,
+  `url()` and anything with `;` or `}` are rejected.
+- `editor` is a Monaco theme: `base` (`vs`, `vs-dark`, `hc-black`,
+  `hc-light`), `rules` (`token`, `foreground`, `background`, `fontStyle`) and
+  `colors` (any Monaco editor colour key). Hex values are fine with or
+  without `#` in `rules`; `colors` values need the `#`.
+- Nothing in a theme is executable: Cojudge validates the data and generates
+  the CSS itself. An invalid or disabled theme is skipped, and a machine that
+  lacks the pack falls back to the base palette while keeping the choice
+  stored.
+- The plugin id is the theme id, so it cannot reuse a built-in one (`light`,
+  `dark`, `warm`); prefix it (`theme-neon`) to stay clear.
+
+`cojudge plugin install ./docs/examples/theme-neon` installs a complete
+example (the published pack is
+[`cojudge/theme-neon`](https://github.com/cojudge/theme-neon)). After
+installing, pick it in the theme menu on the home page, in the editor
+settings dropdown, or with **Use theme** on the Plugins page. Changes apply
+immediately, with no restart.
+
+Theme packs are listed in the catalog's `themes` array (like `runtimes`), so
+Explore tabs on older versions never offer them.
 
 ## Problem ids and slug conflicts
 

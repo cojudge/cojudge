@@ -34,6 +34,7 @@
     import fileStore, { type FileEntry, fileSyncVersion } from '$lib/stores/fileStore.js';
     import { leftPaneWidthStore } from '$lib/stores/layoutStore';
     import userSettingsStorage, { type ThemeChoice, type EditorIndentation } from '$lib/stores/userSettingsStorage';
+    import { effectiveTheme, themeChoices, themeBaseOf, themePlugins } from '$lib/themes';
     import userStore from '$lib/stores/userStore';
     import bookmarkStore, { toggleBookmarkId } from '$lib/stores/bookmarkStore';
     import { externalSiteName, getDifficultyClass, type ProgrammingLanguage } from '$lib/utils/util.js';
@@ -935,7 +936,7 @@
     $: {
         const currentTheme = $userSettingsStorage.theme;
         if (theme && currentTheme !== theme) {
-            userSettingsStorage.update((s) => ({ ...s, theme }));
+            userSettingsStorage.update((s) => ({ ...s, theme, themeBase: themeBaseOf(theme, $themePlugins) }));
         }
     }
 
@@ -1377,10 +1378,10 @@
                                 {/each}
                             </select>
                             <label for="theme-select">Theme</label>
-                            <select id="theme-select" bind:value={theme}>
-                                <option value="light">Light</option>
-                                <option value="dark">Dark</option>
-                                <option value="warm">Dark (Warm)</option>
+                            <select id="theme-select" value={effectiveTheme(theme, $userSettingsStorage.themeBase, $themePlugins)} on:change={(e) => (theme = e.currentTarget.value)}>
+                                {#each themeChoices($themePlugins) as choice (choice.id)}
+                                    <option value={choice.id}>{choice.label}</option>
+                                {/each}
                             </select>
                             <label for="vim-mode-select">Key Bindings</label>
                             <select id="vim-mode-select" bind:value={vimMode}>
@@ -1416,7 +1417,7 @@
                     bind:value={code} 
                     {language} 
                     {fontSize} 
-                    {theme} 
+                    theme={effectiveTheme(theme, $userSettingsStorage.themeBase, $themePlugins)} 
                     {vimMode} 
                     {indentation}
                     viewState={currentViewState}

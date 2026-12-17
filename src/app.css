@@ -53,11 +53,15 @@
   --hl-string: #a5d6ff;
   --hl-builtin: #d2a8ff;
   --color-code-bg: #161b22;
+
+  /* Whiteboard canvas; theme packs may override it. */
+  --whiteboard-bg: #1e1f22;
 }
 
 /* Warm: the original brown dark palette, layered on top of dark. */
 :root[data-theme='dark'][data-palette='warm'] {
   --color-bg: #443835;
+  --whiteboard-bg: #443835;
 }
 
 :root,
@@ -98,6 +102,8 @@
   --hl-string: #0a3069;
   --hl-builtin: #953800;
   --color-code-bg: #f6f8fa;
+
+  --whiteboard-bg: #ffffff;
 }
 
 /* Common Markdown/Prose Styles (GitHub-like) */

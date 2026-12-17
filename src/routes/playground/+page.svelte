@@ -22,6 +22,7 @@
     import { convertFileLanguage, nameForLanguage } from '$lib/playgroundFileModel';
     import { initPlaygroundServerFiles, flushPlaygroundServerFiles } from '$lib/stores/playgroundServerFiles';
     import userSettingsStorage, { type ThemeChoice, type ActivePanel, type EditorIndentation } from '$lib/stores/userSettingsStorage';
+    import { effectiveTheme, themeChoices, themeBaseOf, themePlugins } from '$lib/themes';
     import { type ProgrammingLanguage } from '$lib/utils/util.js';
     import { renderMarkdown, renderMarkdownPlain, htmlToMarkdown, removeFencedCodeBlock, wrapImageThumbnails, wrapCodeBlocksWithCopy, highlightCodeBlocks, getCodeBlockLanguage, setCodeBlockLanguage, normalizeCodeLanguage, ensureTrailingEmptyLine, ensureFileMentionCarets, prepareTaskListCheckboxes, isTaskListItem, isEmptyTaskListItem, createTaskCheckbox, ensureTaskCheckbox, ensureTaskItemCaretAnchor, removeTaskCheckbox, inlineCodeSpanHtml, INLINE_CODE_STYLE_MARKER, THUMB_WRAPPER_CLASS, THUMB_DELETE_CLASS, CODE_COPY_WRAPPER_CLASS, CODE_LANGUAGE_INPUT_CLASS, CODE_LANGUAGE_DATALIST_ID, CODE_LANGUAGE_OPTIONS, resolvePastedImages, isUrlLike, normalizeUrl, linkHtml, parsePlaygroundFileId, playgroundFileHref, extractPlaygroundFileId, fileMentionHtml, FILE_MENTION_CLASS, countTextStats, extractWysiwygText, extractWysiwygSelectionText, type TextCountStats } from '$lib/utils/markdown';
     import { storePastedImage, deletePastedImage, inlinePastedImageLinks, parsePastedImageLink } from '$lib/utils/imageStore';
@@ -6145,7 +6146,7 @@ echo "hello\\n";`,
     $: {
         const currentTheme = $userSettingsStorage.theme;
         if (theme && currentTheme !== theme) {
-            userSettingsStorage.update((s) => ({ ...s, theme }));
+            userSettingsStorage.update((s) => ({ ...s, theme, themeBase: themeBaseOf(theme, $themePlugins) }));
         }
     }
 
@@ -6910,10 +6911,10 @@ echo "hello\\n";`,
                         {/each}
                     </select>
                     <label for="theme-select">Theme</label>
-                    <select id="theme-select" bind:value={theme}>
-                        <option value="light">Light</option>
-                        <option value="dark">Dark</option>
-                        <option value="warm">Dark (Warm)</option>
+                    <select id="theme-select" value={effectiveTheme(theme, $userSettingsStorage.themeBase, $themePlugins)} on:change={(e) => (theme = e.currentTarget.value)}>
+                        {#each themeChoices($themePlugins) as choice (choice.id)}
+                            <option value={choice.id}>{choice.label}</option>
+                        {/each}
                     </select>
                     <label for="vim-mode-select">Key Bindings</label>
                     <select id="vim-mode-select" bind:value={vimMode}>
@@ -7920,7 +7921,7 @@ echo "hello\\n";`,
                     bind:value={code}
                     {language}
                     {fontSize}
-                    {theme}
+                    theme={effectiveTheme(theme, $userSettingsStorage.themeBase, $themePlugins)}
                     {vimMode}
                     {indentation}
                     viewState={currentViewState}

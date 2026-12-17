@@ -3,13 +3,38 @@ import type { ProgrammingLanguage } from '$lib/utils/util';
 import { writable } from 'svelte/store';
 import { writeProgressStorageItem } from '$lib/progressBackup';
 
-export type ThemeChoice = 'dark' | 'warm' | 'light';
+/**
+ * A theme choice: a built-in id or the id of an installed theme pack
+ * (`kind: "theme"` plugin, validated as a plugin id).
+ */
+export type ThemeChoice = string;
 
-export const THEME_CHOICES: readonly ThemeChoice[] = ['light', 'warm', 'dark'];
+export type ThemeBase = 'dark' | 'light';
 
-/** Warm is a dark palette too; use this instead of comparing against 'dark'. */
-export function isDarkTheme(theme: ThemeChoice | undefined | null): boolean {
-    return theme === 'dark' || theme === 'warm';
+/** Built-in themes, in picker order. Packs are appended after these. */
+export const THEME_CHOICES = ['light', 'dark', 'warm'] as const;
+
+/** Plugin ids double as theme ids (lowercase letters, digits and dashes). */
+const PLUGIN_THEME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+export function isThemeId(value: unknown): value is ThemeChoice {
+    if (typeof value !== 'string') return false;
+    return (THEME_CHOICES as readonly string[]).includes(value) || PLUGIN_THEME_RE.test(value);
+}
+
+/** Themes with a light base; every other choice is dark. */
+export function builtinThemeBase(theme: ThemeChoice): ThemeBase {
+    return theme === 'light' ? 'light' : 'dark';
+}
+
+/**
+ * Warm is a dark palette too; theme packs carry their own base, stored as
+ * `themeBase` so it is known before the plugin list has loaded.
+ */
+export function isDarkTheme(theme: ThemeChoice | undefined | null, themeBase?: ThemeBase): boolean {
+    if (theme === 'light') return false;
+    if (theme === 'dark' || theme === 'warm') return true;
+    return themeBase !== 'light';
 }
 
 export type ActivePanel = 'explorer' | 'search' | null;
@@ -21,6 +46,8 @@ export interface UserSettings {
     playgroundPreferredLanguage: ProgrammingLanguage;
     editorFontSize: number;
     theme: ThemeChoice;
+    /** Base palette of `theme`; lets plugin themes paint before their CSS is known. */
+    themeBase: ThemeBase;
     vimMode: 'off' | 'on';
     editorIndentation: EditorIndentation;
     isSidebarOpen: boolean;
@@ -41,6 +68,7 @@ export const defaultUserSettings: UserSettings = {
     playgroundPreferredLanguage: 'java',
     editorFontSize: 14,
     theme: 'light',
+    themeBase: 'light',
     vimMode: 'off',
     editorIndentation: '4-spaces',
     isSidebarOpen: true,
@@ -59,15 +87,17 @@ export function normalizeUserSettings(input: any): UserSettings {
     const rawSize = input?.editorFontSize;
     const size = typeof rawSize === 'number' ? rawSize : defaultUserSettings.editorFontSize;
     const editorFontSize = Math.min(24, Math.max(12, size));
-    const rawTheme = (input?.theme ?? defaultUserSettings.theme) as ThemeChoice;
-    const theme: ThemeChoice = THEME_CHOICES.includes(rawTheme) ? rawTheme : 'light';
+    const rawTheme = input?.theme;
+    const theme: ThemeChoice = isThemeId(rawTheme) ? rawTheme : defaultUserSettings.theme;
+    const rawBase = input?.themeBase;
+    const themeBase: ThemeBase = rawBase === 'light' || rawBase === 'dark' ? rawBase : builtinThemeBase(theme);
     const vimMode = input?.vimMode === 'on' ? 'on' : 'off';
     const editorIndentation = normalizeEditorIndentation(input?.editorIndentation);
     const isSidebarOpen = typeof input?.isSidebarOpen === 'boolean' ? input.isSidebarOpen : defaultUserSettings.isSidebarOpen;
     const validPanels: ActivePanel[] = ['explorer', 'search', null];
     const activePanel = validPanels.includes(input?.activePanel as ActivePanel) ? input.activePanel as ActivePanel : defaultUserSettings.activePanel;
     const autoHideActivityBar = typeof input?.autoHideActivityBar === 'boolean' ? input.autoHideActivityBar : defaultUserSettings.autoHideActivityBar;
-    return { preferredLanguage, playgroundPreferredLanguage, editorFontSize, theme, vimMode, editorIndentation, isSidebarOpen, activePanel, autoHideActivityBar };
+    return { preferredLanguage, playgroundPreferredLanguage, editorFontSize, theme, themeBase, vimMode, editorIndentation, isSidebarOpen, activePanel, autoHideActivityBar };
 }
 
 // Load initial settings from localStorage if available
@@ -77,21 +107,22 @@ const initialSettings: UserSettings = browser
 
 const userSettingsStorage = writable<UserSettings>(initialSettings);
 
-function applyTheme(theme: ThemeChoice) {
+function applyTheme(theme: ThemeChoice, themeBase?: ThemeBase) {
     const root = document.documentElement;
     // data-theme stays dark/light so existing [data-theme='dark'] selectors
-    // cover both dark palettes; data-palette selects the warm variant.
-    root.dataset.theme = isDarkTheme(theme) ? 'dark' : 'light';
-    if (theme === 'warm') root.dataset.palette = 'warm';
-    else delete root.dataset.palette;
+    // cover every dark palette; data-palette selects the variant (warm, or an
+    // installed theme pack) and its CSS is injected from theme.json.
+    root.dataset.theme = isDarkTheme(theme, themeBase) ? 'dark' : 'light';
+    if (theme === 'light' || theme === 'dark') delete root.dataset.palette;
+    else root.dataset.palette = theme;
 }
 
 // Persist changes to localStorage in the browser
 if (browser) {
-    applyTheme(initialSettings.theme);
+    applyTheme(initialSettings.theme, initialSettings.themeBase);
     userSettingsStorage.subscribe((value) => {
         if (!writeProgressStorageItem(localStorage, STORAGE_KEY, JSON.stringify(value))) return;
-        applyTheme(value.theme);
+        applyTheme(value.theme, value.themeBase);
     });
 }
 

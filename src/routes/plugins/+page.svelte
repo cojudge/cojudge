@@ -4,6 +4,9 @@
 	import { invalidateAll } from '$app/navigation';
 	import { showConfirm } from '$lib/dialogs';
 	import Tooltip from '$lib/components/Tooltip.svelte';
+	import userSettingsStorage from '$lib/stores/userSettingsStorage';
+	import { selectTheme, themePlugins } from '$lib/themes';
+	import { get } from 'svelte/store';
 
 	type Installed = {
 		id: string;
@@ -12,7 +15,7 @@
 		description: string;
 		source: string;
 		enabled: boolean;
-		kind?: 'problems' | 'runtime';
+		kind?: 'problems' | 'runtime' | 'theme';
 		installedAt?: number;
 	};
 	type CatalogEntry = {
@@ -22,7 +25,9 @@
 		source: string;
 		version: string;
 		problems?: number;
-		kind?: "problems" | "runtime";
+		kind?: "problems" | "runtime" | "theme";
+		/** Card image URL from the catalog; installed plugins borrow it by id. */
+		thumbnail?: string;
 	};
 	/** Background install job from GET /api/plugins (`install` field). */
 	type InstallJob = {
@@ -79,7 +84,7 @@
 	// Page size follows the window height so a page fits without scrolling.
 	let pageSize = $state(8);
 	let query = $state('');
-	let kindFilter = $state<'all' | 'problems' | 'runtime'>('all');
+	let kindFilter = $state<'all' | 'problems' | 'runtime' | 'theme'>('all');
 	// Installed: by install time. Explore: the catalog lists entries in the
 	// order they were added, so its position stands in for "added" time.
 	let sortOrder = $state<'latest' | 'oldest'>('latest');
@@ -94,6 +99,10 @@
 	let customSource = $state('');
 	let installJob = $state<InstallJob | null>(null);
 	let cancelling = $state(false);
+	/** Theme id in use, so a theme pack can show "In use". */
+	let activeTheme = $state(get(userSettingsStorage).theme);
+	/** Height of the pinned pager + install bar; the notice sits above them. */
+	let bottomHeight = $state(0);
 
 	const runningJob = $derived(installJob?.status === 'running' ? installJob : null);
 	const isBusy = $derived(busy !== null || runningJob !== null);
@@ -106,6 +115,11 @@
 	}
 
 	const installedById = $derived(new Map(installed.map((p) => [p.id, p])));
+	const catalogById = $derived(new Map(catalog.map((e) => [e.id, e])));
+	/** Thumbnail for a card: catalog entries carry one, installed plugins reuse it by id. */
+	function thumbnailOf(id: string, own?: string): string | undefined {
+		return own ?? catalogById.get(id)?.thumbnail;
+	}
 
 	const sortedInstalled = $derived(
 		installed
@@ -214,6 +228,25 @@
 		}
 		// A job left running by an earlier visit (or another tab) resumes here.
 		if (installJob?.status === 'running') startPolling(installJob.id);
+	}
+
+	/**
+	 * Catalog only, off the critical path: the Installed tab borrows catalog
+	 * thumbnails by id, so it loads in the background without delaying the
+	 * list. Offline simply means no thumbnails.
+	 */
+	async function loadCatalog() {
+		if (catalogLoaded) return;
+		try {
+			const res = await fetch('/api/plugins?catalog=1');
+			const data = await res.json();
+			catalog = data.catalog ?? [];
+			catalogError = data.catalogError ?? '';
+		} catch (error) {
+			catalogError = error instanceof Error ? error.message : 'Could not load the plugin catalog';
+		} finally {
+			catalogLoaded = true;
+		}
 	}
 
 	async function act(action: string, payload: { id?: string; source?: string }, label: string) {
@@ -485,9 +518,15 @@
 	onMount(() => {
 		void alignHelp();
 		void load();
+		if (tab === 'installed') void loadCatalog();
 		const params = new URLSearchParams(location.search);
 		highlightId = params.get('highlight') ?? '';
 		if (tab === 'explore') openExplore();
+		// "In use" on theme packs. Store subscriptions are explicit here: this
+		// component is in runes mode, where `$store` is not available.
+		return userSettingsStorage.subscribe((settings) => {
+			activeTheme = settings.theme;
+		});
 	});
 </script>
 
@@ -539,7 +578,7 @@
 	</button>
 {/snippet}
 
-<main class="plugins-page">
+<main class="plugins-page" style="--bottom-h: {bottomHeight}px">
 	<header>
 		<a class="back" href="/">← Problems</a>
 		<h1>
@@ -547,7 +586,7 @@
 			<span class="help" bind:this={helpEl} tabindex="0" role="button" aria-label="About plugins" aria-describedby="plugins-help">
 				?
 				<span class="help-tip" id="plugins-help" role="tooltip">
-					Problem packs add problems and courses; runtimes run code on your computer without Docker. Installed plugins work offline.
+					Problem packs add problems and courses; runtimes run code on your computer without Docker; themes restyle the app and the code editor. Installed plugins work offline.
 					{#if pluginsDir}<span class="dir">Folder: <code>{pluginsDir}</code></span>{/if}
 				</span>
 			</span>
@@ -562,13 +601,6 @@
 			Explore
 		</button>
 	</div>
-
-	{#if notice}
-		<div class="toast" class:error={noticeIsError} role={noticeIsError ? 'alert' : 'status'}>
-			<span>{notice}</span>
-			<button class="toast-close" aria-label="Dismiss" onclick={dismissNotice}>×</button>
-		</div>
-	{/if}
 
 	{#if (tab === 'installed' && installed.length > 0) || (tab === 'explore' && catalog.length > 0)}
 		<div class="filters">
@@ -593,6 +625,7 @@
 					<option value="all">All</option>
 					<option value="problems">Problem packs</option>
 					<option value="runtime">Runtimes</option>
+					<option value="theme">Themes</option>
 				</select>
 			</label>
 		</div>
@@ -622,10 +655,13 @@
 		<ul class="cards">
 			{#each visibleInstalled as p (p.id)}
 				<li class="card" class:disabled={!p.enabled}>
+					{#if thumbnailOf(p.id)}
+						<img class="thumb" src={thumbnailOf(p.id)} alt="" width="56" height="56" loading="lazy" decoding="async" onerror={(ev) => ((ev.currentTarget as HTMLImageElement).style.display = 'none')} />
+					{/if}
 					<div class="meta">
 						<h2>{p.name} <span class="ver">v{p.version}</span></h2>
 						<p>{p.description}</p>
-						<p class="src"><code>{p.id}</code>{#if p.source} · {p.source}{/if}</p>
+						<p class="src"><code>{p.id}</code>{#if p.source} · {p.source}{/if}{#if p.kind === 'theme'} · theme pack{/if}{#if p.kind === 'runtime'} · runtime (runs without Docker){/if}</p>
 						{#if runningJob?.targetId === p.id}
 							{@render cardProgress(runningJob)}
 						{/if}
@@ -645,6 +681,15 @@
 							/>
 							{p.enabled ? 'Enabled' : 'Disabled'}
 						</label>
+						{#if p.kind === 'theme' && p.enabled}
+							<button
+								disabled={isBusy || activeTheme === p.id}
+								title="Use this theme"
+								onclick={() => selectTheme(p.id, get(themePlugins))}
+							>
+								{activeTheme === p.id ? 'In use' : 'Use theme'}
+							</button>
+						{/if}
 						{#if runningJob?.targetId === p.id}
 							{@render cancelButton()}
 						{:else if p.source && !p.source.startsWith('/')}
@@ -665,9 +710,6 @@
 			<p class="empty">No plugins match. <button class="link" onclick={() => { query = ''; kindFilter = 'all'; pageIndex = 0; }}>Clear filters</button></p>
 		{/if}
 		</div>
-		{#if filtered.length > 0}
-			{@render pager()}
-		{/if}
 	{:else}
 		<div class="list-area" bind:this={listArea}>
 		{#if !catalogLoaded}
@@ -679,11 +721,14 @@
 			{#each visibleCatalog as e (e.id)}
 				{@const mine = installedById.get(e.id)}
 				<li class="card" class:flash={flashId === e.id} data-plugin-id={e.id}>
+					{#if e.thumbnail}
+						<img class="thumb" src={e.thumbnail} alt="" width="56" height="56" loading="lazy" decoding="async" onerror={(ev) => ((ev.currentTarget as HTMLImageElement).style.display = 'none')} />
+					{/if}
 					<div class="meta">
 						<h2>{e.name} {#if e.version}<span class="ver">v{e.version}</span>{/if}</h2>
 						<p>{e.description}</p>
 						<p class="src">
-							<code>{e.id}</code> · {e.source}{#if e.problems} · {e.problems} problems{/if}{#if e.kind === 'runtime'} · runtime (runs without Docker){/if}
+							<code>{e.id}</code> · {e.source}{#if e.problems} · {e.problems} problems{/if}{#if e.kind === 'runtime'} · runtime (runs without Docker){/if}{#if e.kind === 'theme'} · theme pack{/if}
 						</p>
 						{#if runningJob && !mine && isInstallingSource(e.source)}
 							{@render cardProgress(runningJob)}
@@ -710,24 +755,41 @@
 			<p class="empty">No plugins match. <button class="link" onclick={() => { query = ''; kindFilter = 'all'; pageIndex = 0; }}>Clear filters</button></p>
 		{/if}
 		</div>
+	{/if}
+
+	<!-- Pinned bottom rows. The notice floats just above them, so showing one
+	     never moves the pager or the install bar. -->
+	<div class="bottom" bind:clientHeight={bottomHeight}>
 		{#if filtered.length > 0}
 			{@render pager()}
 		{/if}
-		<form
-			class="custom"
-			onsubmit={(ev) => {
-				ev.preventDefault();
-				const src = customSource.trim();
-				if (src) void startInstall('install', { source: src });
-			}}
-		>
-			<label for="custom-source">Install from GitHub</label>
-			<input id="custom-source" placeholder="owner/repo" bind:value={customSource} disabled={isBusy} />
-			<button class="primary" type="submit" disabled={isBusy || !customSource.trim()}>
-				{isInstallingSource(customSource) ? 'Installing…' : 'Install'}
-			</button>
-		</form>
+		{#if tab === 'explore'}
+			<form
+				class="custom"
+				onsubmit={(ev) => {
+					ev.preventDefault();
+					const src = customSource.trim();
+					if (src) void startInstall('install', { source: src });
+				}}
+			>
+				<label for="custom-source">Install from GitHub</label>
+				<input id="custom-source" placeholder="owner/repo" bind:value={customSource} disabled={isBusy} />
+				<button class="primary" type="submit" disabled={isBusy || !customSource.trim()}>
+					{isInstallingSource(customSource) ? 'Installing…' : 'Install'}
+				</button>
+			</form>
+		{/if}
+	</div>
+
+	<!-- Floats above the pinned bottom rows (measured), so a notice appearing
+	     or being dismissed never shifts the layout. -->
+	{#if notice}
+		<div class="toast" class:error={noticeIsError} role={noticeIsError ? 'alert' : 'status'}>
+			<span>{notice}</span>
+			<button class="toast-close" aria-label="Dismiss" onclick={dismissNotice}>×</button>
+		</div>
 	{/if}
+
 </main>
 
 <style>
@@ -743,11 +805,15 @@
 		height: 100dvh;
 		display: flex;
 		flex-direction: column;
+		position: relative;
 	}
 	.list-area {
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
+		/* A vertical list never scrolls sideways; wide card content wraps or
+		   clips instead of stretching the row past the page. */
+		overflow-x: hidden;
 	}
 	.back {
 		color: var(--color-text-secondary);
@@ -830,6 +896,10 @@
 		padding: 0;
 		margin: 0;
 		display: grid;
+		/* One column capped at the container: the implicit auto column
+		   sized to the widest card's max-content (long local path +
+		   thumb + actions) and overflowed the list. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.75rem;
 	}
 	.card {
@@ -837,6 +907,7 @@
 		gap: 1rem;
 		justify-content: space-between;
 		align-items: flex-start;
+		min-width: 0;
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
 		border-radius: var(--border-radius-md);
@@ -844,6 +915,19 @@
 	}
 	.card.disabled {
 		opacity: 0.6;
+	}
+	.thumb {
+		width: 64px;
+		height: 64px;
+		border-radius: 14px;
+		object-fit: cover;
+		flex-shrink: 0;
+		/* Backs transparent logo tiles; full-bleed tiles paint over it. */
+		background: var(--color-second-bg);
+	}
+	.meta {
+		flex: 1;
+		min-width: 0;
 	}
 	.meta h2 {
 		margin: 0 0 0.25rem;
@@ -853,6 +937,8 @@
 		margin: 0.15rem 0;
 		color: var(--color-text-secondary);
 		font-size: 0.9rem;
+		/* Local-path sources are one long token; let them break anywhere. */
+		overflow-wrap: anywhere;
 	}
 	.ver {
 		font-weight: normal;
@@ -866,7 +952,18 @@
 		display: flex;
 		gap: 0.5rem;
 		align-items: center;
+		justify-content: flex-end;
+		flex-wrap: wrap;
 		flex-shrink: 0;
+	}
+	/* Narrow windows: drop the buttons under the text instead of squeezing it. */
+	@media (max-width: 640px) {
+		.card {
+			flex-wrap: wrap;
+		}
+		.actions {
+			margin-left: auto;
+		}
 	}
 	/* Same look as the problem page's Run / Submit buttons (ExecutionPanel .btn). */
 	button {
@@ -938,10 +1035,10 @@
 		color: var(--color-incorrect);
 	}
 	.toast {
-		position: fixed;
-		right: 1.25rem;
-		bottom: 1.25rem;
-		z-index: 1000;
+		position: absolute;
+		right: 0;
+		bottom: calc(var(--bottom-h, 0px) + 1.4rem);
+		z-index: 5;
 		display: flex;
 		gap: 0.75rem;
 		align-items: center;
@@ -972,7 +1069,6 @@
 	@keyframes toast-in {
 		from {
 			opacity: 0;
-			transform: translateY(8px);
 		}
 	}
 	.filters {
@@ -1005,13 +1101,19 @@
 		border-radius: var(--border-radius-sm);
 		padding: 0.4rem 0.5rem;
 	}
+	.bottom {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+		flex-shrink: 0;
+		margin-top: 0.75rem;
+	}
 	.pager {
 		display: flex;
 		gap: 1rem;
 		align-items: center;
 		justify-content: center;
 		flex-shrink: 0;
-		margin-top: 0.75rem;
 		font-size: 0.9rem;
 		color: var(--color-text-secondary);
 	}
@@ -1080,7 +1182,6 @@
 		display: flex;
 		gap: 0.5rem;
 		align-items: center;
-		margin-top: 0.75rem;
 		flex-shrink: 0;
 	}
 	.custom label {

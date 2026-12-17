@@ -10,11 +10,18 @@
 					if (!raw) return;
 					var parsed = JSON.parse(raw);
 					var theme = parsed && parsed.theme;
+					var base = parsed && parsed.themeBase;
+					var root = document.documentElement;
 					if (theme === 'light' || theme === 'dark') {
-						document.documentElement.dataset.theme = theme;
+						root.dataset.theme = theme;
 					} else if (theme === 'warm') {
-						document.documentElement.dataset.theme = 'dark';
-						document.documentElement.dataset.palette = 'warm';
+						root.dataset.theme = 'dark';
+						root.dataset.palette = 'warm';
+					} else if (typeof theme === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(theme)) {
+						// Installed theme pack: paint its base now; its CSS is
+						// injected by the server, so there is nothing to fetch.
+						root.dataset.theme = base === 'light' ? 'light' : 'dark';
+						root.dataset.palette = theme;
 					}
 				} catch (err) {
 					console.warn(err);

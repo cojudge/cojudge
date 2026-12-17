@@ -8,6 +8,8 @@
  *   problems/<slug>/...            same layout as the bundled problems/
  *   courses/<course-id>/courseinfo.json
  * Courses may reference problems from the plugin itself or from core by slug.
+ * Kinds: "problems" (default), "runtime" (toolchain, no problems) and
+ * "theme" (theme.json, colours only).
  *
  * Installed plugins live in `<contentRoot>/plugins/<id>/` (override with
  * COJUDGE_PLUGINS_DIR) next to an `install.json` state file:
@@ -60,8 +62,9 @@ export function validateManifest(m) {
     throw new Error(`${MANIFEST}: version must be semver (e.g. 1.0.0)`);
   }
   const kind = m.kind === undefined ? "problems" : m.kind;
-  if (kind !== "problems" && kind !== "runtime") {
-    throw new Error(`${MANIFEST}: kind must be "problems" or "runtime"`);
+  if (kind !== "problems" && kind !== "runtime" && kind !== "theme") {
+    // Most likely a newer plugin than this Cojudge understands.
+    throw new Error(`${MANIFEST}: unknown kind "${String(kind)}" (this Cojudge knows "problems", "runtime" and "theme")`);
   }
   const out = {
     id: m.id,
@@ -261,6 +264,190 @@ export function runtimePlugin(language) {
 export function runtimeBinDir(language) {
   const p = runtimePlugin(language);
   return p && p.enabled ? p.bin : null;
+}
+
+// ---------------------------------------------------------------------------
+// Theme plugins
+//
+// A theme plugin ships no problems: it carries a `theme.json` describing a
+// colour palette layered on top of a built-in base, so adding themes never
+// means touching the app again:
+//   { "base": "dark", "label": "Neon",
+//     "variables": { "--color-bg": "#08050f", ... },
+//     "editor": { "rules": [{ "token": "keyword", "foreground": "#00f0ff" }],
+//                 "colors": { "editor.background": "#08050f" } } }
+// `variables` are CSS custom properties Cojudge already reads (allowlisted
+// prefixes, plain colour values only), `editor` is a Monaco theme. Nothing in
+// a theme is executable: no CSS text, no JS, only validated data.
+// ---------------------------------------------------------------------------
+
+export const THEME_FILE = "theme.json";
+const MAX_THEME_VARIABLES = 128;
+const MAX_THEME_RULES = 256;
+const MAX_THEME_COLORS = 256;
+
+/** `--color-bg`, `--hl-keyword`, `--visual-surface`, `--whiteboard-bg`, ... */
+const THEME_VAR_RE = /^--(?:color|hl|scrollbar|visual|whiteboard)-[a-z0-9-]{1,40}$/;
+/**
+ * Plain colour values only. The character class is what keeps a value from
+ * closing the declaration or the rule: no `;`, `}`, `{`, quotes or `url()`.
+ */
+const CSS_COLOR_RE = /^(?:#[0-9a-fA-F]{3,8}|(?:rgba?|hsla?)\([0-9.,%\s/]{3,60}\)|[a-zA-Z]{3,24})$/;
+/** `0 8px 24px rgba(0, 0, 0, 0.35)` — the one non-colour value themes may set. */
+const CSS_SHADOW_RE = /^(?:0|\d{1,3}px) (?:0|\d{1,3}px) (?:0|\d{1,3}px)(?: (?:0|\d{1,3}px))? (?:#[0-9a-fA-F]{3,8}|(?:rgba?|hsla?)\([0-9.,%\s/]{3,60}\))$/;
+const MONACO_HEX_RE = /^#?([0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)$/;
+const MONACO_BASES = ["vs", "vs-dark", "hc-black", "hc-light"];
+/** Ships with the app; a theme pack may not reuse one of these ids. */
+const BUILTIN_THEME_IDS = ["light", "dark", "warm"];
+
+function themeColor(value, where) {
+  if (typeof value !== "string" || !CSS_COLOR_RE.test(value.trim())) {
+    throw new Error(`${THEME_FILE}: ${where} must be a plain colour value`);
+  }
+  return value.trim();
+}
+
+/** A theme variable: a colour, or a simple px shadow for `--visual-shadow`. */
+function themeVariableValue(key, value, where) {
+  if (key === "--visual-shadow") {
+    if (typeof value !== "string" || !CSS_SHADOW_RE.test(value.trim())) {
+      throw new Error(`${THEME_FILE}: ${where} must be a shadow like "0 8px 24px rgba(0, 0, 0, 0.35)"`);
+    }
+    return value.trim();
+  }
+  return themeColor(value, where);
+}
+
+/** `theme.json` → { base, label?, variables, editor: { base, rules, colors } }. */
+export function validateTheme(t) {
+  if (!t || typeof t !== "object" || Array.isArray(t)) {
+    throw new Error(`${THEME_FILE} must be a JSON object`);
+  }
+  if (t.base !== "dark" && t.base !== "light") {
+    throw new Error(`${THEME_FILE}: base must be "dark" or "light"`);
+  }
+  const out = { base: t.base, label: undefined, variables: {}, editor: { base: t.base === "dark" ? "vs-dark" : "vs", rules: [], colors: {} } };
+  if (t.label !== undefined) {
+    if (typeof t.label !== "string" || !t.label.trim()) throw new Error(`${THEME_FILE}: label must be a non-empty string`);
+    out.label = t.label.trim().slice(0, 60);
+  }
+
+  if (t.variables !== undefined) {
+    if (!t.variables || typeof t.variables !== "object" || Array.isArray(t.variables)) {
+      throw new Error(`${THEME_FILE}: variables must be an object`);
+    }
+    const entries = Object.entries(t.variables);
+    if (entries.length > MAX_THEME_VARIABLES) throw new Error(`${THEME_FILE}: too many variables (max ${MAX_THEME_VARIABLES})`);
+    for (const [key, value] of entries) {
+      if (!THEME_VAR_RE.test(key)) {
+        throw new Error(`${THEME_FILE}: variable ${key} is not a Cojudge theme variable (--color-*, --hl-*, --scrollbar-*, --visual-*, --whiteboard-*)`);
+      }
+      out.variables[key] = themeVariableValue(key, value, key);
+    }
+  }
+
+  const editor = t.editor;
+  if (editor !== undefined) {
+    if (!editor || typeof editor !== "object" || Array.isArray(editor)) {
+      throw new Error(`${THEME_FILE}: editor must be an object`);
+    }
+    if (editor.base !== undefined) {
+      if (!MONACO_BASES.includes(editor.base)) {
+        throw new Error(`${THEME_FILE}: editor.base must be one of ${MONACO_BASES.join(", ")}`);
+      }
+      out.editor.base = editor.base;
+    }
+    if (editor.rules !== undefined) {
+      if (!Array.isArray(editor.rules)) throw new Error(`${THEME_FILE}: editor.rules must be an array`);
+      if (editor.rules.length > MAX_THEME_RULES) throw new Error(`${THEME_FILE}: too many editor rules (max ${MAX_THEME_RULES})`);
+      editor.rules.forEach((rule, i) => {
+        if (!rule || typeof rule !== "object" || Array.isArray(rule)) {
+          throw new Error(`${THEME_FILE}: editor.rules[${i}] must be an object`);
+        }
+        const token = rule.token === undefined ? "" : rule.token;
+        if (typeof token !== "string" || !/^[A-Za-z0-9_.*-]{0,64}$/.test(token)) {
+          throw new Error(`${THEME_FILE}: editor.rules[${i}].token is invalid`);
+        }
+        const clean = { token };
+        for (const field of ["foreground", "background"]) {
+          if (rule[field] === undefined) continue;
+          const m = typeof rule[field] === "string" && MONACO_HEX_RE.exec(rule[field]);
+          if (!m) throw new Error(`${THEME_FILE}: editor.rules[${i}].${field} must be a hex colour`);
+          clean[field] = m[1];
+        }
+        if (rule.fontStyle !== undefined) {
+          if (typeof rule.fontStyle !== "string" || !/^(?:(?:italic|bold|underline|strikethrough)\s*){0,4}$/.test(rule.fontStyle)) {
+            throw new Error(`${THEME_FILE}: editor.rules[${i}].fontStyle is invalid`);
+          }
+          clean.fontStyle = rule.fontStyle.trim();
+        }
+        out.editor.rules.push(clean);
+      });
+    }
+    if (editor.colors !== undefined) {
+      if (!editor.colors || typeof editor.colors !== "object" || Array.isArray(editor.colors)) {
+        throw new Error(`${THEME_FILE}: editor.colors must be an object`);
+      }
+      const entries = Object.entries(editor.colors);
+      if (entries.length > MAX_THEME_COLORS) throw new Error(`${THEME_FILE}: too many editor colours (max ${MAX_THEME_COLORS})`);
+      for (const [key, value] of entries) {
+        if (!/^[A-Za-z0-9.]{1,64}$/.test(key)) throw new Error(`${THEME_FILE}: editor.colors key ${key} is invalid`);
+        if (typeof value !== "string" || !/^#[0-9a-fA-F]{3,8}$/.test(value)) {
+          throw new Error(`${THEME_FILE}: editor.colors.${key} must be a hex colour`);
+        }
+        out.editor.colors[key] = value;
+      }
+    }
+  }
+  return out;
+}
+
+/** Read + validate `<plugin>/theme.json`; null when missing or invalid. */
+function readTheme(dir) {
+  try {
+    return validateTheme(readJson(path.join(dir, THEME_FILE)));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Enabled theme plugins, ready for the client: [{ id, name, label, version,
+ * base, variables, editor }]. Invalid themes are skipped rather than breaking
+ * the app, the same way a broken problem pack cannot stop the server.
+ */
+export function listThemes() {
+  const out = [];
+  for (const p of listInstalled()) {
+    if (p.kind !== "theme" || !p.enabled) continue;
+    const theme = readTheme(p.dir);
+    if (!theme) continue;
+    out.push({
+      id: p.id,
+      name: p.name,
+      label: theme.label || p.name,
+      version: p.version,
+      base: theme.base,
+      variables: theme.variables,
+      editor: theme.editor,
+    });
+  }
+  return out;
+}
+
+/**
+ * CSS for the selected theme. `data-palette` is on <html> alongside
+ * `data-theme`, so the selector stays specific enough to beat the built-in
+ * palettes no matter where the style tag lands in the document.
+ */
+export function themesCss(themes = listThemes()) {
+  return themes
+    .map((t) => {
+      const decls = Object.entries(t.variables).map(([k, v]) => `${k}:${v}`).join(";");
+      return decls ? `:root[data-theme][data-palette="${t.id}"]{${decls}}` : "";
+    })
+    .filter(Boolean)
+    .join("\n");
 }
 
 function readJson(file) {
@@ -537,7 +724,7 @@ function assertPlainTree(dir) {
  */
 async function stagePlugin(srcRoot, destRoot, { signal, onProgress } = {}) {
   fs.mkdirSync(destRoot, { recursive: true });
-  for (const name of [MANIFEST, "README.md", "LICENSE"]) {
+  for (const name of [MANIFEST, THEME_FILE, "README.md", "LICENSE"]) {
     const p = path.join(srcRoot, name);
     if (fs.existsSync(p) && fs.statSync(p).isFile()) fs.copyFileSync(p, path.join(destRoot, name));
   }
@@ -614,6 +801,20 @@ export async function install(src, { log = () => {}, signal, onProgress } = {}) 
     throwIfAborted(signal);
     const manifest = validateManifest(readJson(path.join(srcRoot, MANIFEST)));
     assertCompatible(manifest);
+    if (manifest.kind === "theme") {
+      // Built-in ids are already taken by Light, Dark and Dark (Warm); a pack
+      // using one would silently shadow it (and its editor theme).
+      if (BUILTIN_THEME_IDS.includes(manifest.id)) {
+        throw new Error(`${manifest.id} is a built-in theme id; pick another id for the plugin`);
+      }
+      const file = path.join(srcRoot, THEME_FILE);
+      if (!fs.existsSync(file)) throw new Error(`${manifest.id} is a theme plugin, so it needs ${THEME_FILE} at the root`);
+      try {
+        validateTheme(readJson(file));
+      } catch (e) {
+        throw new Error(`${manifest.id}: ${e?.message || e}`);
+      }
+    }
     const staged = path.join(tmp, "staged");
     await stagePlugin(srcRoot, staged, { signal, onProgress });
     const runtimeBin = manifest.kind === "runtime"
@@ -772,7 +973,10 @@ export async function upgrade(id, opts) {
   return install(p.source, opts);
 }
 
-/** Fetch the plugin catalog. Entries: {id, name, description, source, version}. */
+/** Catalog thumbnails are plain https URLs the browser loads itself. */
+const THUMBNAIL_RE = /^https?:\/\/[^\s"'<>]{1,400}$/;
+
+/** Fetch the plugin catalog. Entries: {id, name, description, source, version, thumbnail}. */
 export async function fetchCatalog() {
   const url = (process.env.COJUDGE_PLUGIN_INDEX || "").trim() || DEFAULT_INDEX_URL;
   let data;
@@ -785,9 +989,11 @@ export async function fetchCatalog() {
     if (!data) throw new Error(`Could not read plugin index ${url}`);
   }
   const list = Array.isArray(data) ? data : Array.isArray(data && data.plugins) ? data.plugins : [];
-  // Runtime plugins live in a separate array older versions do not read
-  // (they would install them as empty packs and keep using Docker).
+  // Runtime and theme plugins live in separate arrays older versions do not
+  // read (they would install them as empty packs and keep using Docker/built-in
+  // themes).
   if (data && Array.isArray(data.runtimes)) list.push(...data.runtimes.map((e) => ({ ...e, kind: "runtime" })));
+  if (data && Array.isArray(data.themes)) list.push(...data.themes.map((e) => ({ ...e, kind: "theme" })));
   const out = [];
   for (const e of list) {
     if (!e || !validId(e.id) || typeof e.source !== "string") continue;
@@ -798,7 +1004,13 @@ export async function fetchCatalog() {
       source: e.source,
       version: typeof e.version === "string" ? e.version : "",
       problems: typeof e.problems === "number" ? e.problems : undefined,
-      kind: e.kind === "runtime" ? "runtime" : "problems",
+      kind: e.kind === "runtime" ? "runtime" : e.kind === "theme" ? "theme" : "problems",
+      // Optional card image. Anything that is not a plain http(s) URL is
+      // dropped rather than passed through to the page.
+      thumbnail:
+        typeof e.thumbnail === "string" && THUMBNAIL_RE.test(e.thumbnail.trim())
+          ? e.thumbnail.trim()
+          : undefined,
     });
   }
   return out;
