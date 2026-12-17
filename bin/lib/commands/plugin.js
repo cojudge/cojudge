@@ -13,9 +13,9 @@ const USAGE = `Usage:
   cojudge plugin list                 List installed plugins
   cojudge plugin search [keyword]     Browse the plugin catalog
   cojudge plugin install <source>     Install from owner/repo[@ref], a GitHub URL, a catalog id, a local path,
-                                      or a .zip/.tar.gz (offline bundle or GitHub "Source code" download)
+                                      a .cojudge offline bundle, or a .zip/.tar.gz (e.g. GitHub "Source code")
   cojudge plugin pack <source> [--target <platform>|all] [-o <dir>] [--no-requires]
-                                      Write offline bundles (zip) to install on a computer without internet.
+                                      Write offline bundles (.cojudge) to install on a computer without internet.
                                       Runtimes get one zip per platform (default: this one), e.g. win32-x64
   cojudge plugin uninstall <id>       Remove a plugin
   cojudge plugin enable <id>          Enable a plugin
@@ -150,7 +150,7 @@ export async function handlePlugin(args) {
           else throw new Error(`Unknown option ${f}`);
         }
         const files = await withProgress((opts) => pack(source, { log: console.log, targets, outDir, withRequires, ...opts }));
-        console.log(`Done. Copy ${files.length === 1 ? "this file" : "these files"} to the other computer and run \`cojudge plugin install <file>\` (or Plugins → Explore → Install from file).`);
+        console.log(`Done. Copy ${files.length === 1 ? "this file" : "these files"} to the other computer and run \`cojudge plugin install <file>.cojudge\` (or Plugins → Explore → Install from file).`);
         return;
       }
       case "uninstall":

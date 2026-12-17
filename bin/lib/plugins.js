@@ -188,11 +188,11 @@ async function downloadVerified(url, sha256, file, { signal, onProgress } = {}) 
 }
 
 /**
- * Unpack an archive: .zip with unzip (tar on Windows, whose bsdtar reads zip),
+ * Unpack an archive: .zip / .cojudge with unzip (tar on Windows, whose bsdtar reads zip),
  * anything else (.tar.gz, .tar.xz) with `tar -xf`, which detects compression.
  */
 function extractArchive(file, out, signal, onProgress) {
-  const isZip = /\.zip$/i.test(file);
+  const isZip = /\.(zip|cojudge)$/i.test(file);
   // Verbose mode lists each member as it is written (GNU tar/unzip on stdout,
   // bsdtar on stderr), which drives a file counter: a JDK is thousands of
   // files and can take minutes on Windows with Defender scanning each one.
@@ -276,7 +276,7 @@ async function stageRuntime(manifest, staged, { log = () => {}, signal, onProgre
     // An offline bundle for another OS: say so instead of trying the network.
     const has = fs.readdirSync(offlineRoot).filter((d) => manifest.downloads[d]);
     throw new Error(
-      `This ${manifest.name} bundle is for ${has.join(", ") || "another platform"}, but this computer is ${key}. Use the ${manifest.id}-${manifest.version}-${key}.zip bundle instead.`,
+      `This ${manifest.name} bundle is for ${has.join(", ") || "another platform"}, but this computer is ${key}. Use the ${manifest.id}-${manifest.version}-${key}.cojudge bundle instead.`,
     );
   } else {
     archive = path.join(staged, "..", `runtime-${archiveName(dl)}`);
@@ -616,7 +616,13 @@ export function assertCompatible(manifest, current = cojudgeVersion()) {
 }
 
 /** Plugin bundle / source archive file names install accepts. */
-export const ARCHIVE_RE = /\.(zip|tar\.gz|tgz)$/i;
+/**
+ * Plugin files install accepts. Offline bundles use `.cojudge` (a zip inside,
+ * like .vsix): browsers such as Safari unpack downloaded .zip files on their
+ * own, which would leave a folder instead of the file to install.
+ */
+export const BUNDLE_EXT = ".cojudge";
+export const ARCHIVE_RE = /\.(cojudge|zip|tar\.gz|tgz)$/i;
 
 /**
  * Parse an install source. Returns {kind:'github', owner, repo, ref},
@@ -630,7 +636,7 @@ export function parseSource(src) {
   if (local || fs.existsSync(s)) {
     const p = path.resolve(s.startsWith("~") ? path.join(os.homedir(), s.slice(1)) : s);
     if (fs.existsSync(p) && fs.statSync(p).isFile()) {
-      if (!ARCHIVE_RE.test(p)) throw new Error(`Unsupported plugin file: ${s} (expected .zip or .tar.gz)`);
+      if (!ARCHIVE_RE.test(p)) throw new Error(`Unsupported plugin file: ${s} (expected .cojudge, .zip or .tar.gz)`);
       return { kind: "archive", path: p };
     }
     if (local || fs.statSync(p).isDirectory()) return { kind: "local", path: p };
@@ -1124,7 +1130,7 @@ function bundleSource(srcRoot) {
   }
 }
 
-/** `<id>-<version>-<this platform>.zip` (or `<id>-<version>.zip`) in `dir`. */
+/** `<id>-<version>-<this platform>.cojudge` (or `<id>-<version>.cojudge`) in `dir`. */
 function findSiblingBundle(dir, id) {
   let names;
   try {
@@ -1289,7 +1295,7 @@ export async function pack(src, { outDir = ".", targets, withRequires = true, sk
     }
 
     if (manifest.kind !== "runtime") {
-      const file = path.join(outDir, `${manifest.id}-${manifest.version}.zip`);
+      const file = path.join(outDir, `${manifest.id}-${manifest.version}${BUNDLE_EXT}`);
       fs.writeFileSync(info, JSON.stringify({ id: manifest.id, version: manifest.version, ...(source ? { source } : {}) }, null, 2));
       await writeZip(file, [...base, { name: `${OFFLINE_DIR}/${BUNDLE_INFO}`, file: info }], { signal });
       log(`Wrote ${file}`);
@@ -1313,7 +1319,7 @@ export async function pack(src, { outDir = ".", targets, withRequires = true, sk
       log(`Downloading ${manifest.name} for ${key}...`);
       await downloadVerified(dl.url, dl.sha256, archive, { signal, onProgress });
       fs.writeFileSync(info, JSON.stringify({ id: manifest.id, version: manifest.version, platform: key, ...(source ? { source } : {}) }, null, 2));
-      const file = path.join(outDir, `${manifest.id}-${manifest.version}-${key}.zip`);
+      const file = path.join(outDir, `${manifest.id}-${manifest.version}-${key}${BUNDLE_EXT}`);
       await writeZip(file, [
         ...base,
         { name: `${OFFLINE_DIR}/${BUNDLE_INFO}`, file: info },

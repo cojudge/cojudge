@@ -46,7 +46,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	const id = url.searchParams.get('upload');
 	const name = fileName(url);
 	if (!id) {
-		if (!name) return json({ error: 'Choose a .zip or .tar.gz plugin file' }, { status: 400 });
+		if (!name) return json({ error: 'Choose a .cojudge plugin file (or a .zip / .tar.gz)' }, { status: 400 });
 		const upload = crypto.randomUUID();
 		// One folder per upload, keeping the original names: the installer
 		// reports them, and required bundles are looked up next to the main one.
@@ -78,7 +78,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 		}
 	}
 
-	if (!name) return json({ error: 'Choose a .zip or .tar.gz plugin file' }, { status: 400 });
+	if (!name) return json({ error: 'Choose a .cojudge plugin file (or a .zip / .tar.gz)' }, { status: 400 });
 	if (!url.searchParams.has('offset')) {
 		if (!u.sizes.has(name)) {
 			fs.writeFileSync(path.join(u.dir, name), '');

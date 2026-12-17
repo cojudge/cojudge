@@ -76,6 +76,7 @@ export function getInstalled(id: string): InstalledPlugin | null;
 export function setEnabled(id: string, enabled: boolean): InstalledPlugin;
 export function uninstall(id: string): { id: string };
 export const ARCHIVE_RE: RegExp;
+export const BUNDLE_EXT: string;
 export const OFFLINE_DIR: string;
 export const ICON_FILE: string;
 export function parseSource(src: string): { kind: 'github'; owner: string; repo: string; ref?: string } | { kind: 'local' | 'archive'; path: string };

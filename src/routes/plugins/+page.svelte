@@ -117,7 +117,7 @@
 		return `https://github.com/${m[1]}/${m[2]}`;
 	}
 
-	/** GitHub release page of the catalog version: offline zips (runtimes: one per platform). */
+	/** GitHub release page of the catalog version: offline .cojudge files (runtimes: one per platform). */
 	function offlineUrl(e: CatalogEntry): string | null {
 		const base = githubUrl(e.source);
 		return base && e.version ? `${base}/releases/tag/v${encodeURIComponent(e.version)}` : null;
@@ -129,7 +129,7 @@
 	let uploadPct = $state<number | null>(null);
 
 	/**
-	 * Send picked .zip/.tar.gz files to the server in chunks, then install
+	 * Send picked .cojudge/.zip/.tar.gz files to the server in chunks, then install
 	 * the main one in the background. Extra files ride along as its required
 	 * bundles (e.g. the Java grader next to a C++ runtime), so nothing is
 	 * fetched. The grader is never the main file when something else is picked.
@@ -841,7 +841,7 @@
 		{#if !catalogLoaded}
 			<p class="empty">Loading catalog…</p>
 		{:else if catalogError}
-			<p class="notice error">Catalog unavailable ({catalogError}). You can still install from GitHub, or from a plugin zip with Install from file below.</p>
+			<p class="notice error">Catalog unavailable ({catalogError}). You can still install from GitHub, or from a .cojudge file with Install from file below.</p>
 		{/if}
 		<ul class="cards">
 			{#each visibleCatalog as e (e.id)}
@@ -856,7 +856,7 @@
 						<p class="src">
 							<code>{e.id}</code> · {e.source}{#if e.problems}{' · '}{e.problems} problems{/if}{#if e.kind === 'runtime'}{' · '}runs without Docker{/if}
 							{#if offlineUrl(e)}
-								{' · '}<a class="offline" href={offlineUrl(e)} target="_blank" rel="noopener noreferrer" title={e.kind === 'runtime' ? 'Download the zip for your platform, then use Install from file on the offline computer' : 'Download the zip, then use Install from file on the offline computer'}>Offline download ↗</a>
+								{' · '}<a class="offline" href={offlineUrl(e)} target="_blank" rel="noopener noreferrer" title={e.kind === 'runtime' ? 'Download the .cojudge file for your platform, then use Install from file on the offline computer' : 'Download the .cojudge file, then use Install from file on the offline computer'}>Offline download ↗</a>
 							{/if}
 						</p>
 						{#if runningJob && !mine && isInstallingSource(e.source)}
@@ -909,7 +909,7 @@
 				<input
 					bind:this={fileInput}
 					type="file"
-					accept=".zip,.tar.gz,.tgz"
+					accept=".cojudge,.zip,.tar.gz,.tgz"
 					multiple
 					hidden
 					onchange={(ev) => {
@@ -920,7 +920,7 @@
 				<button
 					type="button"
 					disabled={isBusy}
-					title="Install a plugin zip from its GitHub release, without internet. For a runtime, also pick the runtime-java zip."
+					title="Install a .cojudge file from a plugin's GitHub release, without internet. For a runtime, also pick the runtime-java file."
 					aria-label={uploadPct !== null ? `Uploading ${uploadName}` : 'Install from file'}
 					onclick={() => fileInput?.click()}
 				>
