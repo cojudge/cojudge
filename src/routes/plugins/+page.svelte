@@ -513,6 +513,27 @@
 	 * font (SF on macOS vs others), so measure the font once it has loaded.
 	 */
 	let helpEl = $state<HTMLElement | null>(null);
+	let revealing = $state(false);
+	let revealError = $state('');
+
+	/** Same as Manage problems' "Open folder": the OS file manager at the plugins folder. */
+	async function revealPluginsDir() {
+		revealing = true;
+		revealError = '';
+		try {
+			// Linux opens the parent of the given path, so point inside the folder.
+			const res = await fetch('/api/reveal-file', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ filePath: `${pluginsDir.replace(/[\\/]+$/, '')}/.` })
+			});
+			if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+		} catch {
+			revealError = 'Could not open the folder automatically; open the path above manually.';
+		} finally {
+			revealing = false;
+		}
+	}
 	async function alignHelp() {
 		await document.fonts?.ready;
 		const help = helpEl;
@@ -618,7 +639,11 @@
 				?
 				<span class="help-tip" id="plugins-help" role="tooltip">
 					Problem packs add problems and courses; runtimes run code on your computer without Docker; themes restyle the app and the code editor. Installed plugins work offline.
-					{#if pluginsDir}<span class="dir">Folder: <code>{pluginsDir}</code></span>{/if}
+					{#if pluginsDir}
+						<span class="dir">Folder: <code>{pluginsDir}</code></span>
+						<button class="open-dir" type="button" onclick={revealPluginsDir} disabled={revealing}>{revealing ? 'Opening…' : 'Open folder'}</button>
+						{#if revealError}<span class="dir error">{revealError}</span>{/if}
+					{/if}
 				</span>
 			</span>
 		</h1>
@@ -872,7 +897,10 @@
 		cursor: help;
 	}
 	.help-tip {
-		display: none;
+		display: block;
+		visibility: hidden;
+		opacity: 0;
+		transition: opacity 0.12s ease 0.25s, visibility 0s linear 0.37s;
 		position: absolute;
 		left: calc(100% + 0.5rem);
 		top: 50%;
@@ -892,9 +920,35 @@
 		white-space: normal;
 		overflow-wrap: anywhere;
 	}
+	/* Hover off closes after a short delay, and an invisible bridge covers
+	   the gap to the icon, so the pointer can move into the tip to select
+	   the path or press Open folder. Stays open while focus is inside it. */
+	.help-tip::before {
+		content: '';
+		position: absolute;
+		right: 100%;
+		top: 0;
+		bottom: 0;
+		width: 0.75rem;
+	}
 	.help:hover .help-tip,
-	.help:focus .help-tip {
+	.help:focus-within .help-tip {
 		display: block;
+		visibility: visible;
+		opacity: 1;
+		transition-delay: 0s;
+	}
+	.help-tip {
+		cursor: auto;
+		user-select: text;
+	}
+	.open-dir {
+		margin-top: 0.5rem;
+		font-size: 0.8rem;
+		padding: 0.25rem 0.6rem;
+	}
+	.dir.error {
+		color: var(--color-incorrect);
 	}
 	.dir {
 		display: block;
