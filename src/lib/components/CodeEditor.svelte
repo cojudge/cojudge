@@ -465,6 +465,10 @@
     }
 
     $: if (monacoRef) {
+        // Re-register first: on a direct load the plugin list can arrive
+        // after the editor mounts, when monacoThemeId() fell back to a
+        // built-in and custom-<plugin> was never defined.
+        registerEditorThemes(monacoRef);
         monacoRef.editor.setTheme(monacoThemeId(theme, $themePlugins));
     }
 </script>

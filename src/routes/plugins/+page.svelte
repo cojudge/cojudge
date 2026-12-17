@@ -811,6 +811,9 @@
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
+		/* A vertical list never scrolls sideways; wide card content wraps or
+		   clips instead of stretching the row past the page. */
+		overflow-x: hidden;
 	}
 	.back {
 		color: var(--color-text-secondary);
@@ -893,6 +896,10 @@
 		padding: 0;
 		margin: 0;
 		display: grid;
+		/* One column capped at the container: the implicit auto column
+		   sized to the widest card's max-content (long local path +
+		   thumb + actions) and overflowed the list. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.75rem;
 	}
 	.card {
@@ -900,6 +907,7 @@
 		gap: 1rem;
 		justify-content: space-between;
 		align-items: flex-start;
+		min-width: 0;
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
 		border-radius: var(--border-radius-md);
@@ -909,13 +917,13 @@
 		opacity: 0.6;
 	}
 	.thumb {
-		width: 56px;
-		height: 56px;
-		border-radius: 12px;
+		width: 64px;
+		height: 64px;
+		border-radius: 14px;
 		object-fit: cover;
 		flex-shrink: 0;
+		/* Backs transparent logo tiles; full-bleed tiles paint over it. */
 		background: var(--color-second-bg);
-		border: 1px solid var(--color-border);
 	}
 	.meta {
 		flex: 1;
@@ -929,6 +937,8 @@
 		margin: 0.15rem 0;
 		color: var(--color-text-secondary);
 		font-size: 0.9rem;
+		/* Local-path sources are one long token; let them break anywhere. */
+		overflow-wrap: anywhere;
 	}
 	.ver {
 		font-weight: normal;
@@ -942,7 +952,18 @@
 		display: flex;
 		gap: 0.5rem;
 		align-items: center;
+		justify-content: flex-end;
+		flex-wrap: wrap;
 		flex-shrink: 0;
+	}
+	/* Narrow windows: drop the buttons under the text instead of squeezing it. */
+	@media (max-width: 640px) {
+		.card {
+			flex-wrap: wrap;
+		}
+		.actions {
+			margin-left: auto;
+		}
 	}
 	/* Same look as the problem page's Run / Submit buttons (ExecutionPanel .btn). */
 	button {
