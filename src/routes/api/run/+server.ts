@@ -179,8 +179,8 @@ async function judgeRawResults(rawResults: string[], testCases: any[], problemDa
             ...tc,
             output: parsed[index]?.output ?? 'No output',
             logs: parsed[index]?.logs ?? '',
-            isCorrect: parsed[index]?.error ? false : markerResponses[index].isCorrect,
-            correctAnswer: markerResponses[index].correctAnswer,
+            isCorrect: parsed[index]?.error ? false : (markerResponses[index]?.isCorrect ?? false),
+            correctAnswer: markerResponses[index]?.correctAnswer ?? '',
             error: parsed[index]?.error ? 'invalid clone - same object' : null
         }));
 

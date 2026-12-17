@@ -268,11 +268,11 @@ async function executeSubmit(problemId: string, language: string, code: string, 
             ...tc,
             output: parsed[index]?.error ? parsed[index].output : ((markerResponses[index] as any)?.actualAnswer ?? markerResponses[index]?.output ?? 'No output'),
             logs: markerResponses[index]?.logs ?? '',
-            isCorrect: markerResponses[index].isCorrect,
-            correctAnswer: markerResponses[index].correctAnswer,
+            isCorrect: markerResponses[index]?.isCorrect ?? false,
+            correctAnswer: markerResponses[index]?.correctAnswer ?? '',
             error: null
         }));
-        const accepted = markerResponses.every((m: any) => m.isCorrect);
+        const accepted = markerResponses.length === testCases.length && markerResponses.every((m: any) => m.isCorrect);
         job.result = { accepted, totalTc, passedTc: (job.result?.passedTc ? job.result?.passedTc : 0) + testCases.length, results: finalResponse };
         job.status = 'completed';
     } catch (error: any) {

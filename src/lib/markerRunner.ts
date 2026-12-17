@@ -153,7 +153,7 @@ export function prepareMarker(problemId: string, functionName: string, params: P
                     throw new Error(combinedStderr);
                 }
 
-                const results = rstdout.split('---\n').filter(res => res.trim() !== '');
+                const results = rstdout.replace(/\r\n/g, '\n').split('---\n').filter(res => res.trim() !== '');
                 return results.map((x, i) => {
                     const arr = x.split('\n');
                     return {

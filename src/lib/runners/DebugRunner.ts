@@ -548,8 +548,8 @@ async function evaluateCompletedResults(session: DebugSession, state: DebugState
                 ...tc,
                 output: parsed[index]?.output ?? '',
                 logs: parsed[index]?.logs ?? '',
-                isCorrect: markerResponses[index].isCorrect,
-                correctAnswer: markerResponses[index].correctAnswer,
+                isCorrect: markerResponses[index]?.isCorrect ?? false,
+                correctAnswer: markerResponses[index]?.correctAnswer ?? '',
                 error: null
             }));
             session.resultsCache = state.results;
