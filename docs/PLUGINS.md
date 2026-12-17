@@ -45,6 +45,33 @@ with no restart.
 - The catalog URL can be overridden with `COJUDGE_PLUGIN_INDEX` (a URL or a
   local file).
 
+### Offline install (.cojudge)
+
+For a computer without internet: download the plugin's `.cojudge` file on
+any machine, carry it over, and install it with **Install from .cojudge file…** on
+the Explore tab or `cojudge plugin install <file>.cojudge`.
+
+- A `.cojudge` file is a zip (like `.vsix`). It has its own extension
+  because Safari and some other browsers unpack downloaded `.zip` files
+  automatically. `.zip` and `.tar.gz` still install, including GitHub's
+  "Source code (zip)".
+- Problem packs and themes: one file, any OS. The **Offline download ↗**
+  link on each Explore card opens the GitHub release for that version.
+- Runtimes: one file per platform (`runtime-php-8.4.20-win32-x64.cojudge`),
+  with the toolchain inside (`offline/<platform>/<archive>`, sha256-checked
+  against the manifest). Pick the `runtime-java` file as well, because Java
+  is the grader. In the file picker select both. On the CLI, keep them in
+  the same folder. A file for another platform is rejected with the name of
+  the right one.
+- Build them yourself with
+  `cojudge plugin pack <source> [--target <platform>|all] [-o <dir>]`
+  (runtimes default to this computer; required runtimes are packed too
+  unless `--no-requires`). A bundle records its GitHub source, so
+  **Upgrade** works once the computer is online.
+- Icons: a plugin may ship `icon.png` at its root (PNG, up to 1 MB).
+  Otherwise GitHub installs and `pack` copy the catalog thumbnail in as
+  `icon.png`, so the Installed tab shows it without internet.
+
 ## Writing a pack
 
 ```

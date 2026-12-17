@@ -188,11 +188,11 @@ async function downloadVerified(url, sha256, file, { signal, onProgress } = {}) 
 }
 
 /**
- * Unpack an archive: .zip with unzip (tar on Windows, whose bsdtar reads zip),
+ * Unpack an archive: .zip / .cojudge with unzip (tar on Windows, whose bsdtar reads zip),
  * anything else (.tar.gz, .tar.xz) with `tar -xf`, which detects compression.
  */
 function extractArchive(file, out, signal, onProgress) {
-  const isZip = /\.zip$/i.test(file);
+  const isZip = /\.(zip|cojudge)$/i.test(file);
   // Verbose mode lists each member as it is written (GNU tar/unzip on stdout,
   // bsdtar on stderr), which drives a file counter: a JDK is thousands of
   // files and can take minutes on Windows with Defender scanning each one.
@@ -233,22 +233,62 @@ function extractArchive(file, out, signal, onProgress) {
   });
 }
 
-/** Download + unpack this platform's toolchain into `<staged>/runtime/`. */
-async function stageRuntime(manifest, staged, { log = () => {}, signal, onProgress } = {}) {
+/**
+ * Offline bundles (`cojudge plugin pack`) carry the toolchain archive at
+ * `offline/<platform>/<archive file name>`, next to the manifest.
+ */
+export const OFFLINE_DIR = "offline";
+
+/** Hash a file on disk and compare with the manifest's sha256. */
+async function verifyFile(file, sha256, signal) {
+  const hash = crypto.createHash("sha256");
+  for await (const chunk of fs.createReadStream(file)) {
+    throwIfAborted(signal);
+    hash.update(chunk);
+  }
+  const got = hash.digest("hex");
+  if (got !== sha256) throw new Error(`Runtime checksum mismatch (expected ${sha256}, got ${got})`);
+}
+
+function archiveName(dl) {
+  return path.basename(new URL(dl.url).pathname);
+}
+
+/**
+ * Download (or take from an offline bundle) + unpack this platform's
+ * toolchain into `<staged>/runtime/`. `srcRoot` is the unpacked plugin tree.
+ */
+async function stageRuntime(manifest, staged, { log = () => {}, signal, onProgress, srcRoot } = {}) {
   const key = platformKey();
   const dl = manifest.downloads[key];
   if (!dl) {
     throw new Error(`${manifest.name} has no build for this platform (${key}); available: ${Object.keys(manifest.downloads).join(", ")}`);
   }
-  const archive = path.join(staged, "..", `runtime-${path.basename(new URL(dl.url).pathname)}`);
-  log(`Downloading ${manifest.name} for ${key}...`);
-  await downloadVerified(dl.url, dl.sha256, archive, { signal, onProgress });
+  const offlineRoot = srcRoot ? path.join(srcRoot, OFFLINE_DIR) : null;
+  const bundled = offlineRoot ? path.join(offlineRoot, key, archiveName(dl)) : null;
+  let archive;
+  if (bundled && fs.existsSync(bundled) && fs.lstatSync(bundled).isFile()) {
+    log(`Using the bundled ${manifest.name} build for ${key}...`);
+    onProgress?.({ phase: "verify" });
+    await verifyFile(bundled, dl.sha256, signal);
+    archive = bundled;
+  } else if (offlineRoot && fs.existsSync(offlineRoot)) {
+    // An offline bundle for another OS: say so instead of trying the network.
+    const has = fs.readdirSync(offlineRoot).filter((d) => manifest.downloads[d]);
+    throw new Error(
+      `This ${manifest.name} bundle is for ${has.join(", ") || "another platform"}, but this computer is ${key}. Use the ${manifest.id}-${manifest.version}-${key}.cojudge bundle instead.`,
+    );
+  } else {
+    archive = path.join(staged, "..", `runtime-${archiveName(dl)}`);
+    log(`Downloading ${manifest.name} for ${key}...`);
+    await downloadVerified(dl.url, dl.sha256, archive, { signal, onProgress });
+  }
   throwIfAborted(signal);
   const dest = path.join(staged, RUNTIME_DIR);
   fs.mkdirSync(dest, { recursive: true });
   onProgress?.({ phase: "extract" });
   await extractArchive(archive, dest, signal, onProgress);
-  fs.rmSync(archive, { force: true });
+  if (archive !== bundled) fs.rmSync(archive, { force: true });
   // `bin` may be "." when the archive holds the executable at its top level.
   const root = path.resolve(dest);
   const bin = path.resolve(dest, dl.bin);
@@ -503,6 +543,7 @@ export function listInstalled() {
       source: typeof state.source === "string" ? state.source : "",
       enabled: state.enabled !== false,
       installedAt: typeof state.installedAt === "number" ? state.installedAt : 0,
+      hasIcon: fs.existsSync(path.join(root, ICON_FILE)),
     });
   }
   return out.sort((a, b) => a.id.localeCompare(b.id));
@@ -574,14 +615,31 @@ export function assertCompatible(manifest, current = cojudgeVersion()) {
   }
 }
 
-/** Parse an install source. Returns {kind:'github', owner, repo, ref} or {kind:'local', path}. */
+/** Plugin bundle / source archive file names install accepts. */
+/**
+ * Plugin files install accepts. Offline bundles use `.cojudge` (a zip inside,
+ * like .vsix): browsers such as Safari unpack downloaded .zip files on their
+ * own, which would leave a folder instead of the file to install.
+ */
+export const BUNDLE_EXT = ".cojudge";
+export const ARCHIVE_RE = /\.(cojudge|zip|tar\.gz|tgz)$/i;
+
+/**
+ * Parse an install source. Returns {kind:'github', owner, repo, ref},
+ * {kind:'local', path} (a folder) or {kind:'archive', path} (a .zip /
+ * .tar.gz: an offline bundle or a GitHub "Source code" download).
+ */
 export function parseSource(src) {
   const s = String(src || "").trim();
   if (!s) throw new Error("Missing plugin source");
   const local = s.startsWith(".") || s.startsWith("/") || s.startsWith("~") || /^[A-Za-z]:[\\/]/.test(s);
-  if (local || (fs.existsSync(s) && fs.statSync(s).isDirectory())) {
-    const p = s.startsWith("~") ? path.join(os.homedir(), s.slice(1)) : s;
-    return { kind: "local", path: path.resolve(p) };
+  if (local || fs.existsSync(s)) {
+    const p = path.resolve(s.startsWith("~") ? path.join(os.homedir(), s.slice(1)) : s);
+    if (fs.existsSync(p) && fs.statSync(p).isFile()) {
+      if (!ARCHIVE_RE.test(p)) throw new Error(`Unsupported plugin file: ${s} (expected .cojudge, .zip or .tar.gz)`);
+      return { kind: "archive", path: p };
+    }
+    if (local || fs.statSync(p).isDirectory()) return { kind: "local", path: p };
   }
   let rest = s.replace(/^https?:\/\//i, "").replace(/^github\.com\//i, "");
   let ref;
@@ -598,7 +656,7 @@ export function parseSource(src) {
 }
 
 export function canonicalSource(parsed) {
-  if (parsed.kind === "local") return parsed.path;
+  if (parsed.kind === "local" || parsed.kind === "archive") return parsed.path;
   return `${parsed.owner}/${parsed.repo}${parsed.ref ? `@${parsed.ref}` : ""}`;
 }
 
@@ -813,7 +871,7 @@ function assertPlainTree(dir) {
  */
 async function stagePlugin(srcRoot, destRoot, { signal, onProgress } = {}) {
   fs.mkdirSync(destRoot, { recursive: true });
-  for (const name of [MANIFEST, THEME_FILE, "README.md", "LICENSE"]) {
+  for (const name of [MANIFEST, THEME_FILE, ICON_FILE, "README.md", "LICENSE"]) {
     const p = path.join(srcRoot, name);
     if (fs.existsSync(p) && fs.statSync(p).isFile()) fs.copyFileSync(p, path.join(destRoot, name));
   }
@@ -853,7 +911,53 @@ async function stagePlugin(srcRoot, destRoot, { signal, onProgress } = {}) {
  * copy (if any) is untouched until the final swap, so cancelling before
  * that point leaves the old version in place.
  */
-export async function install(src, { log = () => {}, signal, onProgress } = {}) {
+/**
+ * Get the plugin tree for a parsed source into reach: a local folder as is,
+ * a GitHub repo downloaded and unpacked into `tmp`, an archive file unpacked
+ * into `tmp`. Returns the folder holding the manifest.
+ */
+async function resolveSourceRoot(parsed, tmp, { log = () => {}, signal, onProgress } = {}) {
+  throwIfAborted(signal);
+  if (parsed.kind === "local") {
+    if (!fs.existsSync(path.join(parsed.path, MANIFEST))) {
+      throw new Error(`No ${MANIFEST} in ${parsed.path}`);
+    }
+    return parsed.path;
+  }
+  const out = path.join(tmp, "x");
+  fs.mkdirSync(out);
+  let what;
+  if (parsed.kind === "archive") {
+    what = path.basename(parsed.path);
+    log(`Unpacking ${what}...`);
+    onProgress?.({ phase: "extract" });
+    // Same unpacker as toolchains: unzip / tar both refuse `..` and absolute
+    // member paths; symlinks are rejected later where content is copied.
+    await extractArchive(parsed.path, out, signal, onProgress);
+  } else {
+    onProgress?.({ phase: "resolve" });
+    const { url, label, auth } = await resolveGithubTarball(parsed, signal);
+    what = `${parsed.owner}/${parsed.repo}`;
+    log(`Downloading ${what} (${label})...`);
+    const tgz = path.join(tmp, "plugin.tar.gz");
+    await downloadTo(url, tgz, { signal, onProgress, auth });
+    throwIfAborted(signal);
+    onProgress?.({ phase: "extract" });
+    await extractTarball(tgz, out, signal);
+  }
+  // Bundles keep the manifest at the top; GitHub archives (tarballs and the
+  // "Source code (zip)" release download) wrap everything in one folder.
+  if (fs.existsSync(path.join(out, MANIFEST))) return out;
+  const tops = fs.readdirSync(out);
+  if (tops.length !== 1) throw new Error(`Unexpected archive layout in ${what}`);
+  const root = path.join(out, tops[0]);
+  if (!fs.existsSync(path.join(root, MANIFEST))) {
+    throw new Error(`No ${MANIFEST} at the root of ${what}; is this a Cojudge plugin?`);
+  }
+  return root;
+}
+
+export async function install(src, { log = () => {}, signal, onProgress, recordSource } = {}) {
   const parsed = parseSource(src);
   // Stage next to the destination (same filesystem): the final swap is then
   // a rename, not a copy of a several-hundred-MB runtime, and symlinks in
@@ -862,31 +966,7 @@ export async function install(src, { log = () => {}, signal, onProgress } = {}) 
   fs.mkdirSync(getPluginsDir(), { recursive: true });
   const tmp = fs.mkdtempSync(path.join(getPluginsDir(), ".staging-"));
   try {
-    throwIfAborted(signal);
-    let srcRoot;
-    if (parsed.kind === "local") {
-      if (!fs.existsSync(path.join(parsed.path, MANIFEST))) {
-        throw new Error(`No ${MANIFEST} in ${parsed.path}`);
-      }
-      srcRoot = parsed.path;
-    } else {
-      onProgress?.({ phase: "resolve" });
-      const { url, label, auth } = await resolveGithubTarball(parsed, signal);
-      log(`Downloading ${parsed.owner}/${parsed.repo} (${label})...`);
-      const tgz = path.join(tmp, "plugin.tar.gz");
-      await downloadTo(url, tgz, { signal, onProgress, auth });
-      throwIfAborted(signal);
-      const out = path.join(tmp, "x");
-      fs.mkdirSync(out);
-      onProgress?.({ phase: "extract" });
-      await extractTarball(tgz, out, signal);
-      const tops = fs.readdirSync(out);
-      if (tops.length !== 1) throw new Error("Unexpected archive layout");
-      srcRoot = path.join(out, tops[0]);
-      if (!fs.existsSync(path.join(srcRoot, MANIFEST))) {
-        throw new Error(`No ${MANIFEST} at the root of ${parsed.owner}/${parsed.repo}`);
-      }
-    }
+    const srcRoot = await resolveSourceRoot(parsed, tmp, { log, signal, onProgress });
     throwIfAborted(signal);
     const manifest = validateManifest(readJson(path.join(srcRoot, MANIFEST)));
     assertCompatible(manifest);
@@ -906,8 +986,11 @@ export async function install(src, { log = () => {}, signal, onProgress } = {}) 
     }
     const staged = path.join(tmp, "staged");
     await stagePlugin(srcRoot, staged, { signal, onProgress });
+    if (!fs.existsSync(path.join(staged, ICON_FILE)) && parsed.kind === "github") {
+      await fetchCatalogIcon(manifest.id, path.join(staged, ICON_FILE), signal);
+    }
     const runtimeBin = manifest.kind === "runtime"
-      ? await stageRuntime(manifest, staged, { log, signal, onProgress })
+      ? await stageRuntime(manifest, staged, { log, signal, onProgress, srcRoot })
       : undefined;
 
     throwIfAborted(signal);
@@ -925,7 +1008,7 @@ export async function install(src, { log = () => {}, signal, onProgress } = {}) 
       fs.cpSync(staged, dest, { recursive: true, verbatimSymlinks: true });
     }
     writeState(manifest.id, {
-      source: canonicalSource(parsed),
+      source: recordSource || bundleSource(srcRoot) || canonicalSource(parsed),
       version: manifest.version,
       enabled: prev ? prev.enabled !== false : true,
       installedAt: Date.now(),
@@ -939,7 +1022,12 @@ export async function install(src, { log = () => {}, signal, onProgress } = {}) 
       const warm = warmUpRuntime(manifest.language, dest, { log, signal, onProgress })
         .finally(() => { warming = false; });
       try {
-        const reqsDone = await installRequirements(manifest, { log, signal, onProgress });
+        const reqsDone = await installRequirements(manifest, {
+          log,
+          signal,
+          onProgress,
+          bundleDir: parsed.kind === "archive" ? path.dirname(parsed.path) : undefined,
+        });
         if (reqsDone && warming) onProgress?.({ phase: "prepare" });
       } finally {
         await warm.catch(() => {});
@@ -962,7 +1050,7 @@ export async function install(src, { log = () => {}, signal, onProgress } = {}) 
  * is reported but does not undo the main install: the UI offers the missing
  * piece again where it is needed.
  */
-async function installRequirements(manifest, { log, signal, onProgress }) {
+async function installRequirements(manifest, { log, signal, onProgress, bundleDir }) {
   let any = false;
   for (const req of manifest.requires || []) {
     if (getInstalled(req.id)) continue;
@@ -970,11 +1058,15 @@ async function installRequirements(manifest, { log, signal, onProgress }) {
     any = true;
     log(`${manifest.name} also needs ${req.id}${req.for ? ` (${req.for})` : ""}; installing it...`);
     onProgress?.({ phase: "requires", id: req.id });
+    // Installed from an offline bundle: prefer the requirement's bundle from
+    // the same folder (packed alongside by `cojudge plugin pack`).
+    const sibling = bundleDir ? findSiblingBundle(bundleDir, req.id) : null;
     try {
-      await install(req.source, {
+      await install(sibling || req.source, {
         log,
         signal,
         onProgress: (e) => onProgress?.({ ...e, dependency: req.id }),
+        recordSource: sibling ? req.source : undefined,
       });
     } catch (e) {
       if (signal?.aborted || e?.name === "AbortError") throw e;
@@ -982,6 +1074,271 @@ async function installRequirements(manifest, { log, signal, onProgress }) {
     }
   }
   return any;
+}
+
+// ---------------------------------------------------------------------------
+// Offline bundles
+//
+// `cojudge plugin pack <source>` writes `<id>-<version>.zip` (problem packs,
+// themes) or `<id>-<version>-<platform>.zip` per platform (runtimes), with
+// the plugin files at the top and, for runtimes, the verified toolchain
+// archive under `offline/<platform>/`. `offline/bundle.json` records the
+// GitHub source, so an install from a bundle can later be upgraded online.
+// Installing a bundle needs no network; required runtimes (the Java grader)
+// are picked up from bundles in the same folder.
+// ---------------------------------------------------------------------------
+
+const BUNDLE_INFO = "bundle.json";
+
+/**
+ * Card image kept inside the plugin (`icon.png` at its root), so installed
+ * plugins show it without the catalog or internet. A repo may ship one;
+ * otherwise install and pack copy the catalog thumbnail in.
+ */
+export const ICON_FILE = "icon.png";
+const MAX_ICON = 1024 * 1024;
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/** Best effort: write the catalog thumbnail of `id` to `file` as PNG. Never throws. */
+async function fetchCatalogIcon(id, file, signal) {
+  try {
+    const entry = (await fetchCatalog()).find((e) => e.id === id);
+    if (!entry?.thumbnail || !/^https:\/\//.test(entry.thumbnail)) return false;
+    const res = await fetch(entry.thumbnail, {
+      headers: { "User-Agent": "cojudge-plugin-installer" },
+      redirect: "follow",
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
+    });
+    if (!res.ok) return false;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > MAX_ICON || !buf.subarray(0, 8).equals(PNG_MAGIC)) return false;
+    fs.writeFileSync(file, buf);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** GitHub source recorded in an offline bundle, or null. */
+function bundleSource(srcRoot) {
+  const info = readJson(path.join(srcRoot, OFFLINE_DIR, BUNDLE_INFO));
+  if (!info || typeof info.source !== "string") return null;
+  try {
+    return parseSource(info.source).kind === "github" ? info.source : null;
+  } catch {
+    return null;
+  }
+}
+
+/** `<id>-<version>-<this platform>.cojudge` (or `<id>-<version>.cojudge`) in `dir`. */
+function findSiblingBundle(dir, id) {
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return null;
+  }
+  const key = platformKey();
+  const mine = names.filter((n) => n.startsWith(`${id}-`) && ARCHIVE_RE.test(n));
+  const hit = mine.find((n) => n.includes(`-${key}.`)) || mine.find((n) => !/-(linux|darwin|win32)-/.test(n));
+  return hit ? path.join(dir, hit) : null;
+}
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(buf, crc = 0) {
+  crc = ~crc >>> 0;
+  for (let i = 0; i < buf.length; i++) crc = CRC_TABLE[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8);
+  return ~crc >>> 0;
+}
+
+/**
+ * Write a zip of `entries` ([{ name, file }], names with `/`). Plain files
+ * are deflated; toolchain archives (already compressed) are stored and
+ * streamed. No zip64, so each entry and the whole zip must stay under 4 GB.
+ * Kept dependency-free: neither `zip` nor bsdtar is on every OS.
+ */
+async function writeZip(outFile, entries, { signal } = {}) {
+  const zlib = await import("zlib");
+  const out = fs.createWriteStream(outFile);
+  const write = (buf) => new Promise((resolve, reject) => out.write(buf, (e) => (e ? reject(e) : resolve())));
+  const central = [];
+  let offset = 0;
+  try {
+    for (const { name, file } of entries) {
+      throwIfAborted(signal);
+      const nameBuf = Buffer.from(name, "utf8");
+      const size = fs.statSync(file).size;
+      const store = ARCHIVE_RE.test(name) || /\.tar\.xz$/i.test(name) || size > 64 * 1024 * 1024;
+      let data = null;
+      let crc = 0;
+      let csize = size;
+      if (store) {
+        for await (const chunk of fs.createReadStream(file)) crc = crc32(chunk, crc);
+      } else {
+        const raw = fs.readFileSync(file);
+        crc = crc32(raw);
+        data = zlib.deflateRawSync(raw);
+        csize = data.length;
+      }
+      if (offset + csize > 0xffffffff) throw new Error("Bundle too large (over 4 GB)");
+      const header = Buffer.alloc(30);
+      header.writeUInt32LE(0x04034b50, 0);
+      header.writeUInt16LE(20, 4);
+      header.writeUInt16LE(0x0800, 6); // UTF-8 names
+      header.writeUInt16LE(store ? 0 : 8, 8);
+      header.writeUInt32LE(0x00210000, 10); // 1980-01-01, fixed for reproducible bundles
+      header.writeUInt32LE(crc, 14);
+      header.writeUInt32LE(csize, 18);
+      header.writeUInt32LE(size, 22);
+      header.writeUInt16LE(nameBuf.length, 26);
+      await write(header);
+      await write(nameBuf);
+      if (data) await write(data);
+      else {
+        for await (const chunk of fs.createReadStream(file)) {
+          throwIfAborted(signal);
+          await write(chunk);
+        }
+      }
+      central.push({ nameBuf, crc, csize, size, store, offset });
+      offset += 30 + nameBuf.length + csize;
+    }
+    const cdStart = offset;
+    for (const e of central) {
+      const h = Buffer.alloc(46);
+      h.writeUInt32LE(0x02014b50, 0);
+      h.writeUInt16LE(0x031e, 4); // made by: Unix, so unzip keeps the mode below
+      h.writeUInt16LE(20, 6);
+      h.writeUInt16LE(0x0800, 8);
+      h.writeUInt16LE(e.store ? 0 : 8, 10);
+      h.writeUInt32LE(0x00210000, 12);
+      h.writeUInt32LE(e.crc, 16);
+      h.writeUInt32LE(e.csize, 20);
+      h.writeUInt32LE(e.size, 24);
+      h.writeUInt16LE(e.nameBuf.length, 28);
+      h.writeUInt32LE((0o100644 << 16) >>> 0, 38);
+      h.writeUInt32LE(e.offset, 42);
+      await write(h);
+      await write(e.nameBuf);
+      offset += 46 + e.nameBuf.length;
+    }
+    const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0);
+    end.writeUInt16LE(central.length, 8);
+    end.writeUInt16LE(central.length, 10);
+    end.writeUInt32LE(offset - cdStart, 12);
+    end.writeUInt32LE(cdStart, 16);
+    await write(end);
+    await new Promise((resolve, reject) => out.end((e) => (e ? reject(e) : resolve())));
+  } catch (e) {
+    out.destroy();
+    fs.rmSync(outFile, { force: true });
+    throw e;
+  }
+}
+
+/** Plugin files a bundle carries (what stagePlugin would copy). */
+function bundleEntries(srcRoot) {
+  const entries = [];
+  for (const name of [MANIFEST, THEME_FILE, ICON_FILE, "README.md", "LICENSE"]) {
+    const p = path.join(srcRoot, name);
+    if (fs.existsSync(p) && fs.lstatSync(p).isFile()) entries.push({ name, file: p });
+  }
+  const walk = (dir, rel) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const p = path.join(dir, e.name);
+      const r = `${rel}/${e.name}`;
+      if (e.isDirectory()) walk(p, r);
+      else if (e.isFile()) entries.push({ name: r, file: p });
+    }
+  };
+  for (const name of ["problems", "courses"]) {
+    const p = path.join(srcRoot, name);
+    if (fs.existsSync(p)) {
+      assertPlainTree(p);
+      walk(p, name);
+    }
+  }
+  return entries;
+}
+
+/**
+ * Build offline bundles for a plugin. `targets`: platform keys for runtimes
+ * ("all", or e.g. ["win32-x64"]; default: this computer). Required runtimes
+ * (the Java grader) are packed alongside unless `withRequires` is false.
+ * Returns the written file paths.
+ */
+export async function pack(src, { outDir = ".", targets, withRequires = true, skipMissing = false, log = () => {}, signal, onProgress } = {}) {
+  const parsed = parseSource(src);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cojudge-pack-"));
+  const written = [];
+  try {
+    const srcRoot = await resolveSourceRoot(parsed, tmp, { log, signal, onProgress });
+    const manifest = validateManifest(readJson(path.join(srcRoot, MANIFEST)));
+    const source = parsed.kind === "github" ? `${parsed.owner}/${parsed.repo}` : bundleSource(srcRoot);
+    fs.mkdirSync(outDir, { recursive: true });
+    const info = path.join(tmp, BUNDLE_INFO);
+    const base = bundleEntries(srcRoot);
+    if (!base.some((e) => e.name === ICON_FILE)) {
+      const icon = path.join(tmp, ICON_FILE);
+      if (await fetchCatalogIcon(manifest.id, icon, signal)) base.splice(1, 0, { name: ICON_FILE, file: icon });
+      else log(`No icon for ${manifest.id} in the catalog; the bundle has none`);
+    }
+
+    if (manifest.kind !== "runtime") {
+      const file = path.join(outDir, `${manifest.id}-${manifest.version}${BUNDLE_EXT}`);
+      fs.writeFileSync(info, JSON.stringify({ id: manifest.id, version: manifest.version, ...(source ? { source } : {}) }, null, 2));
+      await writeZip(file, [...base, { name: `${OFFLINE_DIR}/${BUNDLE_INFO}`, file: info }], { signal });
+      log(`Wrote ${file}`);
+      return [file];
+    }
+
+    const all = Object.keys(manifest.downloads);
+    const keys = !targets || targets.length === 0 ? [platformKey()] : targets.includes("all") ? all : targets;
+    for (const key of keys) {
+      throwIfAborted(signal);
+      const dl = manifest.downloads[key];
+      if (!dl) {
+        // A requirement (the grader) may support fewer platforms than the runtime needing it.
+        if (skipMissing) {
+          log(`${manifest.id} has no build for ${key}; skipped`);
+          continue;
+        }
+        throw new Error(`${manifest.id} has no build for ${key}; available: ${all.join(", ")}`);
+      }
+      const archive = path.join(tmp, `${key}-${archiveName(dl)}`);
+      log(`Downloading ${manifest.name} for ${key}...`);
+      await downloadVerified(dl.url, dl.sha256, archive, { signal, onProgress });
+      fs.writeFileSync(info, JSON.stringify({ id: manifest.id, version: manifest.version, platform: key, ...(source ? { source } : {}) }, null, 2));
+      const file = path.join(outDir, `${manifest.id}-${manifest.version}-${key}${BUNDLE_EXT}`);
+      await writeZip(file, [
+        ...base,
+        { name: `${OFFLINE_DIR}/${BUNDLE_INFO}`, file: info },
+        { name: `${OFFLINE_DIR}/${key}/${archiveName(dl)}`, file: archive },
+      ], { signal });
+      fs.rmSync(archive, { force: true });
+      log(`Wrote ${file}`);
+      written.push(file);
+    }
+    if (withRequires) {
+      for (const req of manifest.requires || []) {
+        log(`${manifest.id} needs ${req.id}${req.for ? ` (${req.for})` : ""}; packing it too...`);
+        written.push(...(await pack(req.source, { outDir, targets: keys, withRequires, skipMissing: true, log, signal, onProgress })));
+      }
+    }
+    return written;
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 }
 
 /** Environment for running a runtime plugin's tools (shared by warm-up and runs). */

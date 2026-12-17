@@ -16,6 +16,8 @@ export interface InstalledPlugin extends PluginManifest {
 	source: string;
 	enabled: boolean;
 	installedAt: number;
+	/** icon.png inside the installed plugin. */
+	hasIcon?: boolean;
 }
 export interface EnabledPlugin {
 	id: string;
@@ -73,7 +75,19 @@ export function listInstalled(): InstalledPlugin[];
 export function getInstalled(id: string): InstalledPlugin | null;
 export function setEnabled(id: string, enabled: boolean): InstalledPlugin;
 export function uninstall(id: string): { id: string };
-export function install(src: string, opts?: { log?: (msg: string) => void }): Promise<InstalledPlugin>;
+export const ARCHIVE_RE: RegExp;
+export const BUNDLE_EXT: string;
+export const OFFLINE_DIR: string;
+export const ICON_FILE: string;
+export function parseSource(src: string): { kind: 'github'; owner: string; repo: string; ref?: string } | { kind: 'local' | 'archive'; path: string };
+export function install(
+	src: string,
+	opts?: { log?: (msg: string) => void; signal?: AbortSignal; onProgress?: (p: object) => void; recordSource?: string }
+): Promise<InstalledPlugin>;
+export function pack(
+	src: string,
+	opts?: { outDir?: string; targets?: string[]; withRequires?: boolean; log?: (msg: string) => void; signal?: AbortSignal; onProgress?: (p: object) => void }
+): Promise<string[]>;
 export function upgrade(id: string, opts?: { log?: (msg: string) => void }): Promise<InstalledPlugin>;
 export function fetchCatalog(): Promise<CatalogEntry[]>;
 export const THEME_FILE: string;
