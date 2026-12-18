@@ -18,12 +18,15 @@
   <a href="https://github.com/cojudge/cojudge"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/cojudge/cojudge?style=flat-square"></a>
 </p>
 
+<p align="center">
+  <a href="https://trendshift.io/repositories/117879"><img alt="Cojudge: #6 Svelte repository of the day on Trendshift" src="https://trendshift.io/api/badge/trendshift/repositories/117879/daily?language=Svelte" width="250" height="55"></a>
+</p>
 
 <p align="center">
   <img src="screenshots/ide.gif" alt="Cojudge editor and visualizer demo" width="900">
 </p>
 
-<p align="center"><a href="https://cojudge.cloud"><b>Try the demo at cojudge.cloud</b></a> · <a href="#install">Install</a> · <a href="#features">Features</a> · <a href="#highlights">Highlights</a></p>
+<p align="center"><a href="https://cojudge.cloud"><b>Try the demo at cojudge.cloud</b></a> · <a href="#quickstart">Quickstart</a> · <a href="#features">Features</a> · <a href="#highlights">Highlights</a></p>
 
 ## Why Cojudge
 
