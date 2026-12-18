@@ -84,7 +84,7 @@ Explore our official plugins or <a href="docs/PLUGINS.md">create your own</a>. I
 </table>
 
 
-## Install
+## Quickstart
 
 macOS / Linux
 ```sh
@@ -119,31 +119,7 @@ You also need [Docker](https://docs.docker.com/get-docker/) running or [local ru
 - Node.js (v18+) and npm for CLI or source installs; desktop releases bundle Node.js
 - Docker (installed and running, only required while judging) for the debugger feature, otherwise all languages can be installed via [runtime plugins](https://github.com/cojudge/plugins) for judging without Docker
 
-## Quickstart
-
-### 1. Installation
-
-#### Desktop app
-Desktop builds bundle Node.js; Docker is only required when running, submitting, or debugging code. After installing the app, open the homepage menu and choose **CLI** to put `cojudge` on your PATH (no separate Node.js install).
-
-- **macOS / Linux** (recommended, no Gatekeeper `xattr` needed):
-  ```bash
-  curl -fsSL https://raw.githubusercontent.com/cojudge/cojudge/main/install-desktop.sh | sh
-  ```
-  On Linux, this installs the `.AppImage` to `~/.local/bin/cojudge-desktop` by default (set `COJUDGE_LINUX_FORMAT=deb` or `rpm` to install system packages instead).
-- **Windows** (PowerShell):
-  ```powershell
-  irm https://raw.githubusercontent.com/cojudge/cojudge/main/install-desktop.ps1 | iex
-  ```
-- **Alternatives / manual downloads**:
-  - **Windows** (winget):
-    ```powershell
-    winget install -e --id Cojudge.Cojudge --source winget
-    ```
-    Update with `winget upgrade Cojudge.Cojudge --source winget`.
-  - **Manual installers**: `.dmg`, `-setup.exe`, `.deb`, `.rpm`, and `.AppImage` are also attached to [GitHub Releases](https://github.com/cojudge/cojudge/releases). On macOS, browser-downloaded `.dmg`s are ad-hoc signed and require `xattr -dr com.apple.quarantine /Applications/Cojudge.app` after dragging to `/Applications`.
-
-#### CLI
+## CLI
 If you are not using the desktop app, the easiest way to install the `cojudge` CLI without dealing with NPM permission issues is to run our install script:
 
 #### Mac / Linux
@@ -163,12 +139,6 @@ cd cojudge
 ```
 
 This will install dependencies, build the app, and add a `cojudge` alias to your shell configuration.
-
-### 2. Usage
-Open the installed desktop app, or run `cojudge` to start the server and open it in your browser:
-```bash
-cojudge
-```
 
 ### CLI Commands
 | Command | Description |
