@@ -505,7 +505,7 @@ describe('runtimeEnv', () => {
 		const keys = ['JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS', 'CLASSPATH', 'CPATH', 'C_INCLUDE_PATH', 'CPLUS_INCLUDE_PATH', 'LIBRARY_PATH'];
 		for (const k of keys) vi.stubEnv(k, 'host');
 		try {
-			for (const lang of ['java', 'cpp', 'python', 'php', 'typescript']) {
+			for (const lang of ['java', 'cpp', 'python', 'php', 'typescript', 'go']) {
 				const env = runtimeEnv(lang, '/p', '/p/bin');
 				for (const k of keys) expect(env[k], `${lang} ${k}`).toBeUndefined();
 				expect(env.PATH?.startsWith('/p/bin')).toBe(true);
@@ -527,6 +527,25 @@ describe('runtimeEnv', () => {
 			expect(ts.NODE_OPTIONS).toBeUndefined();
 			expect(ts.NODE_PATH).toBeUndefined();
 			expect(ts.BUN_RUNTIME_TRANSPILER_CACHE_PATH).toBe('0');
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+	it('keeps host Go settings out and never downloads in Go runs', async () => {
+		const { runtimeEnv } = await import('../../../bin/lib/plugins.js');
+		const path = await import('path');
+		for (const k of ['GOROOT', 'GOFLAGS', 'GOOS', 'GOARCH', 'GOTOOLCHAIN', 'GOPROXY']) vi.stubEnv(k, 'host');
+		try {
+			const go = runtimeEnv('go', '/p', '/p/runtime/go/bin');
+			expect(go.GOROOT).toBeUndefined();
+			expect(go.GOFLAGS).toBeUndefined();
+			expect(go.GOOS).toBeUndefined();
+			expect(go.GOARCH).toBeUndefined();
+			expect(go.GOTOOLCHAIN).toBe('local');
+			expect(go.GOPROXY).toBe('off');
+			expect(go.GOENV).toBe('off');
+			expect(go.CGO_ENABLED).toBe('0');
+			expect(go.GOCACHE).toBe(path.join('/p', 'cache', 'go-build'));
 		} finally {
 			vi.unstubAllEnvs();
 		}

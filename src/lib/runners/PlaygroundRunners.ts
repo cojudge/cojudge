@@ -1,6 +1,6 @@
 import { cppImage, localCppCompileArgs, localCppSupportFiles } from "$lib/utils/cppUtil";
 import { csharpImage } from "$lib/utils/csharpUtil";
-import { goImage } from "$lib/utils/goUtil";
+import { goImage, localGoMod, localGoBuildArgs } from "$lib/utils/goUtil";
 import { JAVAC, LOCAL_JAVAC_ARGS, LOCAL_JAVA_ARGS, javaImage } from "$lib/utils/javaUtil";
 import { phpImage } from "$lib/utils/phpUtil";
 import { pythonImage } from "$lib/utils/pythonUtil";
@@ -437,6 +437,19 @@ export class PlaygroundGoRunner extends PlaygroundRunner {
     protected readonly image = goImage;
 
     async compile(): Promise<void> {
+        const local = await LocalWorkspace.forLanguage('go');
+        if (local) {
+            this.local = local;
+            const exe = LocalWorkspace.exeName('main');
+            this.localRun = { program: exe, args: [] };
+            await local.writeFiles({ 'go.mod': localGoMod('playground'), 'main.go': this.code });
+            const r = await local.exec('go', localGoBuildArgs(exe), Number(EXECUTION_TIMEOUT_SECONDS) * 4);
+            if (r.exitCode !== 0) {
+                await this.dispose();
+                throw new Error(r.exitCode === LINUX_TIMEOUT_CODE ? TIMEOUT_MESSAGE : `Compilation failed:\n${r.stderr || r.stdout}`);
+            }
+            return;
+        }
         this.container = await ContainerPool.acquire(goImage);
         if (!this.container) {
             await ensureImageAvailable(docker, goImage);

@@ -9,6 +9,21 @@ import { env } from '$env/dynamic/private';
 // stdlib: see docker/go/Dockerfile for instructions.
 export const goImage = env.COJUDGE_GO_IMAGE || 'golang:1.22-alpine';
 
+/**
+ * go.mod for local runs (runtime-go plugin), written instead of running
+ * `go mod init`. The `go 1.22` line keeps the language semantics of the
+ * Docker image (per-iteration loop variables, etc.) on a newer toolchain;
+ * runtimeEnv sets GOTOOLCHAIN=local so Go never fetches another toolchain.
+ */
+export function localGoMod(module: string): string {
+    return `module ${module}\n\ngo 1.22\n`;
+}
+
+/** `go build` arguments for local runs; `exe` is the platform file name. */
+export function localGoBuildArgs(exe: string): string[] {
+    return ['build', '-o', exe, '.'];
+}
+
 export const goListNodeClass = `
 type ListNode struct {
     Val int
