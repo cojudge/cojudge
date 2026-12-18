@@ -26,7 +26,7 @@
   <img src="screenshots/ide.gif" alt="Cojudge editor and visualizer demo" width="900">
 </p>
 
-<p align="center"><a href="https://cojudge.cloud"><b>Try the demo at cojudge.cloud</b></a> · <a href="#install">Install</a> · <a href="#features">Features</a> · <a href="#highlights">Highlights</a></p>
+<p align="center"><a href="https://cojudge.cloud"><b>Try the demo at cojudge.cloud</b></a> · <a href="#quickstart">Quickstart</a> · <a href="#features">Features</a> · <a href="#highlights">Highlights</a></p>
 
 ## Why Cojudge
 
