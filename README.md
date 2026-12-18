@@ -29,9 +29,9 @@
 
 - **Honest practice.** Nothing to reach for when a problem gets hard: no AI, no hints tab, no solutions forum (until you open the reference solution yourself).
 - **Works anywhere.** On a plane, on a train, on a locked-down network, or with Wi-Fi off on purpose. Everything runs on your machine.
-- **A real judge.** 151 built-in problems (plus more from [problem packs](https://github.com/cojudge/plugins)) with sample tests, hidden tests and reference solutions, judged in Docker sandboxes, with a step debugger and a visualizer. Optionally you can install [local runtimes](https://github.com/cojudge/plugins) for Java/C++/Python/PHP/TypeScript/Go/C#/Rust to solve problems without Docker. All problems are tested for all programming languages we support
+- **8 programming languages.** Java, C++, Python, TypeScript, Rust, C#, Go and PHP.
+- **A real judge.** 151 built-in problems (plus more from [problem packs](https://github.com/cojudge/plugins)) with sample tests, hidden tests and reference solutions, judged in Docker sandboxes, with a step debugger and a visualizer. For all 8 languages you can install [local runtimes](https://github.com/cojudge/plugins) to solve problems without Docker. All problems are tested for all programming languages we support.
 - **Free and open source.** MIT-licensed. Your code and progress stay local.
-
 
 ## Features
 
@@ -102,7 +102,6 @@ You also need [Docker](https://docs.docker.com/get-docker/) running to judge cod
 
 - **151 built-in problems** in two courses (Blind 75, NeetCode 150), each with sample tests, hidden tests and a reference solution
 - **Problem packs (plugins)**: add more problems and courses from any GitHub repo, public or private, with `cojudge plugin` or the in-app Plugins page. Official packs: [Basic 50](https://github.com/cojudge/basic-50) for beginners, [NeetCode 250](https://github.com/cojudge/neetcode-250) the 950-problem [LeetCode 1000](https://github.com/cojudge/leetcode-1000), and the [CSES Problem Set](https://github.com/cojudge/cses) (394 stdin/stdout problems). Installed packs work offline. [Browse packs or create your own](https://github.com/cojudge/plugins)
-- **8 languages for every problem**: Java, C++, Python, TypeScript, Rust, C#, Go and PHP
 - **Debugger** for all 8 languages, plus a data-structure visualizer
 - **Custom test cases**: add your own inputs and compare the expected output with yours
 - **Dynamic judging**: each problem can use custom `isCorrect(output)` logic, so any valid answer passes, not just one exact string
@@ -118,7 +117,7 @@ You also need [Docker](https://docs.docker.com/get-docker/) running to judge cod
 ## Requirements
 
 - Node.js (v18+) and npm for CLI or source installs; desktop releases bundle Node.js
-- Docker (installed and running, only required while judging) (Optional for Java/C++/Python/PHP/Typescript/Go as you can use [runtime plugins](https://github.com/cojudge/plugins) instead)
+- Docker (installed and running, only required while judging) for the debugger feature, otherwise all languages can be installed via [runtime plugins](https://github.com/cojudge/plugins) for judging without Docker
 
 ## Quickstart
 
