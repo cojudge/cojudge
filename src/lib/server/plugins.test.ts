@@ -505,7 +505,7 @@ describe('runtimeEnv', () => {
 		const keys = ['JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS', 'CLASSPATH', 'CPATH', 'C_INCLUDE_PATH', 'CPLUS_INCLUDE_PATH', 'LIBRARY_PATH'];
 		for (const k of keys) vi.stubEnv(k, 'host');
 		try {
-			for (const lang of ['java', 'cpp', 'python', 'php', 'typescript', 'go']) {
+			for (const lang of ['java', 'cpp', 'python', 'php', 'typescript', 'go', 'csharp', 'rust']) {
 				const env = runtimeEnv(lang, '/p', '/p/bin');
 				for (const k of keys) expect(env[k], `${lang} ${k}`).toBeUndefined();
 				expect(env.PATH?.startsWith('/p/bin')).toBe(true);
@@ -549,5 +549,57 @@ describe('runtimeEnv', () => {
 		} finally {
 			vi.unstubAllEnvs();
 		}
+	});
+	it('keeps C# runs on the plugin SDK, offline and without build servers', async () => {
+		const { runtimeEnv } = await import('../../../bin/lib/plugins.js');
+		const path = await import('path');
+		for (const k of ['DOTNET_INSTALL_DIR', 'MSBuildSDKsPath', 'NUGET_PACKAGES']) vi.stubEnv(k, 'host');
+		try {
+			const cs = runtimeEnv('csharp', '/p', '/p/runtime');
+			expect(cs.DOTNET_ROOT).toBe('/p/runtime');
+			expect(cs.DOTNET_INSTALL_DIR).toBeUndefined();
+			expect(cs.MSBuildSDKsPath).toBeUndefined();
+			expect(cs.NUGET_PACKAGES).toBe(path.join('/p', 'cache', 'nuget'));
+			expect(cs.DOTNET_CLI_HOME).toBe(path.join('/p', 'cache', 'dotnet-home'));
+			expect(cs.DOTNET_MULTILEVEL_LOOKUP).toBe('0');
+			expect(cs.DOTNET_CLI_TELEMETRY_OPTOUT).toBe('1');
+			expect(cs.MSBUILDDISABLENODEREUSE).toBe('1');
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+	it('writes a C# project that pins LangVersion 12 and has no package sources', async () => {
+		const { localCsharpProjectFiles, LOCAL_DOTNET_BUILD_ARGS } = await import('../../../bin/lib/plugins.js');
+		const files = localCsharpProjectFiles();
+		expect(files['app.csproj']).toContain('<LangVersion>12</LangVersion>');
+		expect(files['nuget.config']).toContain('<clear />');
+		expect(LOCAL_DOTNET_BUILD_ARGS).toContain('-nodeReuse:false');
+	});
+	it('cleans local C# compiler output for display', async () => {
+		const { cleanDotnetBuildOutput } = await import('../../../bin/lib/plugins.js');
+		expect(cleanDotnetBuildOutput("Solution.cs(8,5): error CS0103: The name 'x' does not exist [/tmp/cojudge-run-a/app.csproj]\nBuild FAILED.\n    6 Warning(s)\n", ''))
+			.toBe("Solution.cs(8,5): error CS0103: The name 'x' does not exist");
+	});
+	it('keeps host Rust settings out of Rust runs', async () => {
+		const { runtimeEnv } = await import('../../../bin/lib/plugins.js');
+		for (const k of ['RUSTFLAGS', 'RUSTC_WRAPPER', 'RUSTUP_TOOLCHAIN']) vi.stubEnv(k, 'host');
+		try {
+			const rs = runtimeEnv('rust', '/p', '/p/runtime/rust/bin');
+			expect(rs.RUSTFLAGS).toBeUndefined();
+			expect(rs.RUSTC_WRAPPER).toBeUndefined();
+			expect(rs.RUSTUP_TOOLCHAIN).toBeUndefined();
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+	it('links Rust with the bundled linker on every OS', async () => {
+		const { localRustcArgs } = await import('../../../bin/lib/plugins.js');
+		const linux = localRustcArgs('main.rs', 'main', 'linux', 'x64');
+		expect(linux).toEqual(expect.arrayContaining(['--edition', '2021', '-O', '--target', 'x86_64-unknown-linux-musl', 'linker=rust-lld']));
+		expect(localRustcArgs('main.rs', 'main', 'linux', 'arm64')).toContain('aarch64-unknown-linux-musl');
+		expect(localRustcArgs('main.rs', 'main.exe', 'win32', 'x64')).toEqual(expect.arrayContaining(['linker=rust-lld', 'link-self-contained=yes']));
+		const mac = localRustcArgs('main.rs', 'main', 'darwin', 'arm64');
+		expect(mac).toContain('linker=cojudge-cc');
+		expect(mac).not.toContain('--target');
 	});
 });

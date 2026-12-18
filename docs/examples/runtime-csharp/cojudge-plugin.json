@@ -1,0 +1,49 @@
+{
+  "id": "runtime-csharp",
+  "name": "C# runtime (.NET 10)",
+  "version": "10.0.405",
+  "description": "Run C# without Docker, using the official .NET 10 SDK. Checking answers also needs the grader (runtime-java), installed alongside. Requires Cojudge 0.14.11 or newer.",
+  "homepage": "https://dotnet.microsoft.com",
+  "minCojudge": "0.14.11",
+  "kind": "runtime",
+  "language": "csharp",
+  "requires": [
+    {
+      "id": "runtime-java",
+      "source": "cojudge/runtime-java",
+      "for": "grading answers"
+    }
+  ],
+  "downloads": {
+    "darwin-arm64": {
+      "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-osx-arm64.tar.gz",
+      "sha256": "e9a9245d260d7d1b988906d5758749454d2b1448fd3cabee219cf753eedcec32",
+      "bin": "."
+    },
+    "darwin-x64": {
+      "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-osx-x64.tar.gz",
+      "sha256": "760e29533f567fcf68635b7dcfb3518d268e2e1465986a50ce0a8f0a05a68610",
+      "bin": "."
+    },
+    "linux-arm64": {
+      "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-arm64.tar.gz",
+      "sha256": "3b0d8c79e3d1344218bc998a5e6bef2024a6d033826d246911a23d810097af69",
+      "bin": "."
+    },
+    "linux-x64": {
+      "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-x64.tar.gz",
+      "sha256": "503f51433c556f1e9c7dacfd2f30d0c77fa4a4d0d9fb0d80859255a15f7fd56f",
+      "bin": "."
+    },
+    "win32-arm64": {
+      "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-win-arm64.zip",
+      "sha256": "bd6299210afa1a9147ae8c06b4f26e0abde0b86f9dda5810aecab24a7f6ac990",
+      "bin": "."
+    },
+    "win32-x64": {
+      "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-win-x64.zip",
+      "sha256": "d88229e853e254122027af63a802d62bbc70e3e83779b1a7adfebb00def9c794",
+      "bin": "."
+    }
+  }
+}

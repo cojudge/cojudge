@@ -4,7 +4,10 @@ export const LOCAL_RUNTIME_PLUGINS: Record<string, string> = {
     cpp: 'runtime-cpp',
     python: 'runtime-python',
     php: 'runtime-php',
-    typescript: 'runtime-typescript'
+    typescript: 'runtime-typescript',
+    go: 'runtime-go',
+    csharp: 'runtime-csharp',
+    rust: 'runtime-rust'
 };
 
 /** Plugins page URL that opens Explore and highlights `pluginId`. */
