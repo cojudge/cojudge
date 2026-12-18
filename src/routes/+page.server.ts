@@ -22,8 +22,21 @@ const MOVED_OUT_PACKS = [
     { id: 'leetcode-1000', name: 'LeetCode 1000' }
 ];
 import { isExamModeEnabled } from '$lib/server/examMode';
+import { env } from '$env/dynamic/private';
 
-export const load: PageServerLoad = async ({ url }) => {
+const DEMO_COOKIE = 'cojudge_demo';
+
+export const load: PageServerLoad = async ({ url, cookies }) => {
+    // Demo site: `/` is a marketing landing page. `?demo` enters the app and
+    // remembers it for the browser session so "back home" links stay in-app;
+    // `?landing` forces the landing page.
+    if (env.IS_DEMO_SITE === 'true') {
+        if (url.searchParams.has('demo')) {
+            cookies.set(DEMO_COOKIE, '1', { path: '/', httpOnly: true, sameSite: 'lax' });
+        } else if (url.searchParams.has('landing') || (!url.search && cookies.get(DEMO_COOKIE) !== '1')) {
+            return { showLanding: true as const };
+        }
+    }
     // Existing installs (content folder seeded before) that used to get
     // these packs bundled are offered the plugins once (client dismisses).
     const isExistingInstall = existsSync(path.join(getContentRoot(), '.cojudge-seed.json'));
@@ -90,6 +103,7 @@ export const load: PageServerLoad = async ({ url }) => {
         // Absolute path of the user-editable content folder (~/cojudge by
         // default), shown in the "Manage Problems" popup.
         contentDir: getContentRoot(),
-        suggestedPlugins
+        suggestedPlugins,
+        showLanding: false as const
     };
 };
