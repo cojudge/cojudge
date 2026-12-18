@@ -14,7 +14,6 @@
     type Method = { label: string; prompt: string; command: string };
     const installs: Record<OsKey, { label: string; methods: Method[] }> = {
         mac: { label: 'macOS', methods: [
-            { label: 'Homebrew', prompt: '$', command: 'brew install --cask cojudge/tap/cojudge' },
             { label: 'curl', prompt: '$', command: `curl -fsSL ${RAW}/install-desktop.sh | sh` }
         ] },
         linux: { label: 'Linux', methods: [
