@@ -1,5 +1,5 @@
 name: Release desktop installers
-run-name: Release Cojudge v${{ inputs.version }}
+run-name: ${{ inputs.build_only && 'Test build' || 'Release' }} Cojudge v${{ inputs.version }}
 
 on:
   workflow_dispatch:
@@ -8,6 +8,11 @@ on:
         description: Version from package.json, without the leading v
         required: true
         type: string
+      build_only:
+        description: Build and upload installers as workflow artifacts only (no tag, release, winget or Homebrew)
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -50,6 +55,7 @@ jobs:
           NODE
 
       - name: Ensure release does not exist
+        if: ${{ !inputs.build_only }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ inputs.version }}
@@ -319,6 +325,7 @@ jobs:
 
   publish:
     needs: build
+    if: ${{ !inputs.build_only }}
     runs-on: ubuntu-22.04
     permissions:
       contents: write
