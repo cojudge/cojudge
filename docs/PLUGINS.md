@@ -115,7 +115,7 @@ A runtime plugin ships no problems. It pins a toolchain build per platform,
 which is downloaded, sha256-verified and unpacked into
 `~/cojudge/plugins/<id>/runtime/` at install time. While it is enabled, that
 language compiles and runs as local processes instead of in Docker (problems,
-stdio problems, checkers and the Playground; not the debugger). Disable it to go back to Docker. Supported: `java`, `cpp`, `python`, `php`, `typescript`, `go`.
+stdio problems, checkers and the Playground; not the debugger). Disable it to go back to Docker. Supported: `java`, `cpp`, `python`, `php`, `typescript`, `go`, `csharp`, `rust`.
 
 ```json
 {
@@ -140,8 +140,8 @@ stdio problems, checkers and the Playground; not the debugger). Disable it to go
 - `.tar.gz` unpacks with `tar`; `.zip` with `tar` on Windows (bsdtar) and
   `unzip` elsewhere.
 - `requires` lists runtime plugins installed alongside (`{ id, source, for }`).
-  `runtime-cpp`, `runtime-python`, `runtime-php`, `runtime-typescript` and
-  `runtime-go` require `runtime-java`: problem Markers, checkers and
+  `runtime-cpp`, `runtime-python`, `runtime-php`, `runtime-typescript`,
+  `runtime-go`, `runtime-csharp` and `runtime-rust` require `runtime-java`: problem Markers, checkers and
   reference solutions are Java, so Java is the *grader* for every language.
   If it is missing, the editor offers "Install grader" (or "Use local
   grader" when it is installed but switched to Docker); the Playground
@@ -170,6 +170,21 @@ stdio problems, checkers and the Playground; not the debugger). Disable it to go
   `<plugin>/cache`; host `GOROOT`/`GOFLAGS`/`GOOS`/`GOARCH` are ignored.
   Install runs a one-time warm-up build that compiles the standard library
   packages the runners use.
+- C# uses the official .NET 10 SDK from Microsoft (`bin: "."`; Docker uses
+  the .NET 8 SDK). Each run writes its own `app.csproj` with
+  `<LangVersion>12</LangVersion>`, so the accepted C# matches Docker, and a
+  `nuget.config` with no package sources (restore stays offline; the
+  targeting packs ship with the SDK). Cojudge sets `DOTNET_ROOT`, turns off
+  telemetry, first-run setup, multilevel lookup and the MSBuild/Roslyn build
+  servers, and keeps `DOTNET_CLI_HOME`/`NUGET_PACKAGES` in `<plugin>/cache`.
+  Install runs a one-time warm-up build (~15s); later builds take ~2s.
+- Rust uses a repackaged official toolchain (`rustc` plus `rust-std` merged
+  into one sysroot, `bin: "rust/bin"`; Docker uses 1.78), built with
+  `--edition 2021 -O` like Docker. No system linker is needed: Linux builds
+  static musl binaries linked by the bundled `rust-lld`, Windows uses the
+  `windows-gnu` target with its self-contained MinGW objects and `rust-lld`,
+  and macOS links through `cojudge-cc`, a wrapper around a bundled Zig.
+  Host `RUSTFLAGS`/`RUSTC_WRAPPER`/`RUSTUP_TOOLCHAIN` are ignored.
 - Archives may be `.tar.gz`, `.tar.xz` or `.zip`; they are unpacked inside
   the plugins folder so toolchain symlinks stay intact.
 - The debugger still needs Docker; in local mode the Debug button is
@@ -179,7 +194,7 @@ stdio problems, checkers and the Playground; not the debugger). Disable it to go
   switched off, offers "Use local runtime".
 - Try it from a checkout: `cojudge plugin install ./docs/examples/runtime-java`
   (or `./docs/examples/runtime-cpp`, `runtime-python`, `runtime-php`,
-  `runtime-typescript`, `runtime-go`)
+  `runtime-typescript`, `runtime-go`, `runtime-csharp`, `runtime-rust`)
   (Eclipse Temurin JDK 25, ~130 MB download).
 - Switch per language with the engine dropdown next to the editor's
   language picker (Local JDK / Docker); it enables/disables the plugin.

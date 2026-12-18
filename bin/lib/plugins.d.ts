@@ -69,6 +69,10 @@ export function assertCompatible(manifest: PluginManifest, current?: string | nu
 export function runtimeBinDir(language: string): string | null;
 export function runtimePlugin(language: string): { id: string; name: string; enabled: boolean; bin: string; dir: string } | null;
 export function runtimeEnv(language: string, pluginDir: string, binDir: string): NodeJS.ProcessEnv;
+export function localRustcArgs(src: string, out: string, platform?: NodeJS.Platform, arch?: string): string[];
+export function localCsharpProjectFiles(): Record<string, string>;
+export const LOCAL_DOTNET_BUILD_ARGS: string[];
+export function cleanDotnetBuildOutput(stdout: string, stderr: string): string;
 export function validId(id: unknown): boolean;
 export function validateManifest(m: unknown): PluginManifest;
 export function listInstalled(): InstalledPlugin[];

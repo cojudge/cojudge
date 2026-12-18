@@ -7,12 +7,15 @@ import tar from 'tar-stream';
 import { resolveProblemFile } from "$lib/server/contentPaths";
 import { ProgramRunner, RunnerCrashError } from "./ProgramRunner";
 import ContainerPool from "./ContainerPool";
+import { LocalWorkspace } from "./LocalWorkspace";
+import { localRustcArgs } from "$lib/server/plugins";
 import { cojudgeContainerLabels } from "$lib/server/containerSession";
 
 const docker = new Dockerode();
 
 export class RustRunner extends ProgramRunner {
     private container: Dockerode.Container | null = null;
+    private local: LocalWorkspace | null = null;
     private compiled = false;
 
     constructor(problemId: string, testCases: any[], code: string) {
@@ -30,6 +33,16 @@ export class RustRunner extends ProgramRunner {
             const runnerCode = interactive
                 ? generateRustInteractiveRunner(problemData.functionName, this.testCases, this.code, interactive)
                 : generateRustRunner(problemData.functionName, problemData.params, this.testCases, this.code, className, problemData.checkGraphClone);
+
+            this.local = await LocalWorkspace.forLanguage('rust');
+            if (this.local) {
+                await this.local.writeFiles({ 'main.rs': runnerCode });
+                const r = await this.local.exec('rustc', localRustcArgs('main.rs', LocalWorkspace.exeName('main')), Number(EXECUTION_TIMEOUT_SECONDS) * 4);
+                if (r.exitCode === LINUX_TIMEOUT_CODE) throw new Error(TIMEOUT_MESSAGE);
+                if (r.exitCode !== 0) throw new Error(r.stderr || r.stdout);
+                this.compiled = true;
+                return;
+            }
 
             this.container = await ContainerPool.acquire(rustImage);
             if (!this.container) {
@@ -73,6 +86,10 @@ export class RustRunner extends ProgramRunner {
             if (inspect.ExitCode !== 0) throw new Error(stderr || stdout);
             this.compiled = true;
         } catch (e) {
+            if (this.local) {
+                await this.local.dispose();
+                this.local = null;
+            }
             if (this.container) {
                 await ContainerPool.markForCleanup(this.container);
                 this.container = null;
@@ -82,6 +99,7 @@ export class RustRunner extends ProgramRunner {
     }
 
     async run(): Promise<string[]> {
+        if (this.compiled && this.local) return this.runLocal(this.local);
         if (!this.container || !this.compiled) {
             throw new Error('RustRunner: not compiled. Call compile() first.');
         }
@@ -118,6 +136,24 @@ export class RustRunner extends ProgramRunner {
                 await ContainerPool.release(rustImage, this.container);
                 this.container = null;
             }
+            this.compiled = false;
+        }
+    }
+
+    private async runLocal(ws: LocalWorkspace): Promise<string[]> {
+        try {
+            const r = await ws.execProgram(LocalWorkspace.exeName('main'), [], Number(EXECUTION_TIMEOUT_SECONDS));
+            this.lastRunMetrics = { executionTimeMs: r.elapsedMs, memoryKB: 0 };
+            if (r.exitCode === LINUX_TIMEOUT_CODE) throw new Error(TIMEOUT_MESSAGE);
+            if (r.exitCode !== 0) throw new RunnerCrashError(r.stderr || r.stdout, r.stdout);
+            const stdout = this.parseInternalTiming(r.stdout);
+            return stdout.split('---\n').filter((res) => res.trim() !== '');
+        } catch (error: any) {
+            if (error && typeof error.partialStdout === 'string') throw error;
+            throw new Error(`${error}`);
+        } finally {
+            await ws.dispose();
+            this.local = null;
             this.compiled = false;
         }
     }

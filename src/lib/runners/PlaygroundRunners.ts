@@ -8,6 +8,7 @@ import { rustImage } from "$lib/utils/rustUtil";
 import { tsImage } from "$lib/utils/tsUtil";
 import { ensureImageAvailable, EXECUTION_TIMEOUT_SECONDS, LINUX_TIMEOUT_CODE, TIMEOUT_MESSAGE } from "$lib/utils/util";
 import { LocalWorkspace } from "./LocalWorkspace";
+import { cleanDotnetBuildOutput, localCsharpProjectFiles, localRustcArgs, LOCAL_DOTNET_BUILD_ARGS } from "$lib/server/plugins";
 import Dockerode from "dockerode";
 import tar from 'tar-stream';
 import ContainerPool from "./ContainerPool";
@@ -321,6 +322,18 @@ export class PlaygroundCSharpRunner extends PlaygroundRunner {
     protected readonly image = csharpImage;
 
     async compile(): Promise<void> {
+        const local = await LocalWorkspace.forLanguage('csharp');
+        if (local) {
+            this.local = local;
+            this.localRun = { tool: 'dotnet', args: ['out/app.dll'] };
+            await local.writeFiles({ ...localCsharpProjectFiles(), 'Program.cs': this.code });
+            const r = await local.exec('dotnet', LOCAL_DOTNET_BUILD_ARGS, Number(EXECUTION_TIMEOUT_SECONDS) * 4);
+            if (r.exitCode !== 0) {
+                await this.dispose();
+                throw new Error(r.exitCode === LINUX_TIMEOUT_CODE ? TIMEOUT_MESSAGE : `Compilation failed:\n${cleanDotnetBuildOutput(r.stdout, r.stderr)}`);
+            }
+            return;
+        }
         this.container = await ContainerPool.acquire(csharpImage);
         if (!this.container) {
             await ensureImageAvailable(docker, csharpImage);
@@ -385,6 +398,19 @@ export class PlaygroundRustRunner extends PlaygroundRunner {
     protected readonly image = rustImage;
 
     async compile(): Promise<void> {
+        const local = await LocalWorkspace.forLanguage('rust');
+        if (local) {
+            this.local = local;
+            const exe = LocalWorkspace.exeName('main');
+            this.localRun = { program: exe, args: [] };
+            await local.writeFiles({ 'main.rs': this.code });
+            const r = await local.exec('rustc', localRustcArgs('main.rs', exe), Number(EXECUTION_TIMEOUT_SECONDS) * 4);
+            if (r.exitCode !== 0) {
+                await this.dispose();
+                throw new Error(r.exitCode === LINUX_TIMEOUT_CODE ? TIMEOUT_MESSAGE : `Compilation failed:\n${r.stderr || r.stdout}`);
+            }
+            return;
+        }
         this.container = await ContainerPool.acquire(rustImage);
         if (!this.container) {
             await ensureImageAvailable(docker, rustImage);

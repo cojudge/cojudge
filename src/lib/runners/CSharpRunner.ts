@@ -8,12 +8,15 @@ import tar from 'tar-stream';
 import { resolveProblemFile } from "$lib/server/contentPaths";
 import { ProgramRunner, RunnerCrashError } from "./ProgramRunner";
 import ContainerPool from "./ContainerPool";
+import { LocalWorkspace } from "./LocalWorkspace";
+import { cleanDotnetBuildOutput, localCsharpProjectFiles, LOCAL_DOTNET_BUILD_ARGS } from "$lib/server/plugins";
 import { cojudgeContainerLabels } from "$lib/server/containerSession";
 
 const docker = new Dockerode();
 
 export class CSharpRunner extends ProgramRunner {
     private container: Dockerode.Container | null = null;
+    private local: LocalWorkspace | null = null;
     private compiled = false;
 
     constructor(problemId: string, testCases: any[], code: string) {
@@ -29,6 +32,32 @@ export class CSharpRunner extends ProgramRunner {
             const runnerCode = interactive
                 ? generateCSharpInteractiveRunner(problemData.functionName, this.testCases, interactive)
                 : generateCSharpRunner(problemData.functionName, problemData.params, this.testCases, problemData.outputType, problemData.checkGraphClone);
+
+            const sources: Record<string, string> = {
+                'ListNode.cs': csharpListNodeClass,
+                'TreeNode.cs': csharpTreeNodeClass,
+                'GraphNode.cs': csharpGraphNodeClass,
+                'Program.cs': runnerCode
+            };
+            if (problemData.classProblem) {
+                const className = problemData.classProblem.userClassName || 'MedianFinder';
+                const operations = extractOperations(this.testCases, className);
+                sources[`${className}.cs`] = this.code;
+                sources['Solution.cs'] = generateCSharpClassSolution(className, problemData.params, problemData.outputType, operations);
+            } else {
+                sources['Solution.cs'] = this.code;
+            }
+
+            this.local = await LocalWorkspace.forLanguage('csharp');
+            if (this.local) {
+                await this.local.writeFiles({ ...localCsharpProjectFiles(), ...sources });
+                // Generous limit: without the install warm-up, the first build sets up the SDK.
+                const r = await this.local.exec('dotnet', LOCAL_DOTNET_BUILD_ARGS, Number(EXECUTION_TIMEOUT_SECONDS) * 4);
+                if (r.exitCode === LINUX_TIMEOUT_CODE) throw new Error(TIMEOUT_MESSAGE);
+                if (r.exitCode !== 0) throw new Error(cleanDotnetBuildOutput(r.stdout, r.stderr) || 'Build failed');
+                this.compiled = true;
+                return;
+            }
 
             this.container = await ContainerPool.acquire(csharpImage);
             if (!this.container) {
@@ -56,19 +85,7 @@ export class CSharpRunner extends ProgramRunner {
             }
 
             const pack = tar.pack();
-            pack.entry({ name: 'ListNode.cs' }, Buffer.from(csharpListNodeClass));
-            pack.entry({ name: 'TreeNode.cs' }, Buffer.from(csharpTreeNodeClass));
-            pack.entry({ name: 'GraphNode.cs' }, Buffer.from(csharpGraphNodeClass));
-            if (problemData.classProblem) {
-                const className = problemData.classProblem.userClassName || 'MedianFinder';
-                const operations = extractOperations(this.testCases, className);
-                const wrapperCode = generateCSharpClassSolution(className, problemData.params, problemData.outputType, operations);
-                pack.entry({ name: `${className}.cs` }, Buffer.from(this.code));
-                pack.entry({ name: 'Solution.cs' }, Buffer.from(wrapperCode));
-            } else {
-                pack.entry({ name: 'Solution.cs' }, Buffer.from(this.code));
-            }
-            pack.entry({ name: 'Program.cs' }, Buffer.from(runnerCode));
+            for (const [name, content] of Object.entries(sources)) pack.entry({ name }, Buffer.from(content));
             pack.finalize();
             await this.container.putArchive(pack as any, { path: '/app' });
 
@@ -101,6 +118,10 @@ export class CSharpRunner extends ProgramRunner {
             }
             this.compiled = true;
         } catch (e) {
+            if (this.local) {
+                await this.local.dispose();
+                this.local = null;
+            }
             if (this.container) {
                 await ContainerPool.markForCleanup(this.container);
                 this.container = null;
@@ -110,6 +131,7 @@ export class CSharpRunner extends ProgramRunner {
     }
 
     async run(): Promise<string[]> {
+        if (this.compiled && this.local) return this.runLocal(this.local);
         if (!this.compiled || !this.container) throw new Error('CSharpRunner: not compiled. Call compile() first.');
         try {
             const exec = await this.container.exec({
@@ -148,6 +170,24 @@ export class CSharpRunner extends ProgramRunner {
                 await ContainerPool.release(csharpImage, this.container);
                 this.container = null;
             }
+            this.compiled = false;
+        }
+    }
+
+    private async runLocal(ws: LocalWorkspace): Promise<string[]> {
+        try {
+            const r = await ws.exec('dotnet', ['out/app.dll'], Number(EXECUTION_TIMEOUT_SECONDS));
+            this.lastRunMetrics = { executionTimeMs: r.elapsedMs, memoryKB: 0 };
+            if (r.exitCode === LINUX_TIMEOUT_CODE) throw new Error(TIMEOUT_MESSAGE);
+            if (r.exitCode !== 0) throw new RunnerCrashError(r.stderr || r.stdout, r.stdout);
+            const stdout = this.parseInternalTiming(r.stdout);
+            return stdout.split('---\n').filter((res) => res.trim() !== '');
+        } catch (error: any) {
+            if (error && typeof error.partialStdout === 'string') throw error;
+            throw new Error(`${error}`);
+        } finally {
+            await ws.dispose();
+            this.local = null;
             this.compiled = false;
         }
     }

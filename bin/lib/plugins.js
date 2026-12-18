@@ -105,7 +105,7 @@ export function validateManifest(m) {
 // `bin` is the archive-relative directory holding the executables.
 // ---------------------------------------------------------------------------
 
-export const RUNTIME_LANGUAGES = ["java", "cpp", "python", "php", "typescript", "go"];
+export const RUNTIME_LANGUAGES = ["java", "cpp", "python", "php", "typescript", "go", "csharp", "rust"];
 const MAX_RUNTIME_ARCHIVE = 1024 * 1024 * 1024;
 export const RUNTIME_DIR = "runtime";
 
@@ -1402,14 +1402,129 @@ export function runtimeEnv(language, pluginDir, binDir) {
     env.GOCACHE = path.join(pluginDir, "cache", "go-build");
     env.GOPATH = path.join(pluginDir, "cache", "gopath");
   }
+  if (language === "csharp") {
+    // The plugin's SDK only: no global/multilevel .NET installs, no
+    // telemetry or first-run setup, and no long-lived MSBuild/Roslyn build
+    // servers (they would outlive the run and lock the temp workspace on
+    // Windows). Per-user SDK state stays inside the plugin. Runs write a
+    // nuget.config with no package sources, so restore never goes online.
+    for (const k of [
+      "DOTNET_INSTALL_DIR", "DOTNET_HOST_PATH", "MSBuildSDKsPath", "MSBUILD_EXE_PATH",
+      "MSBuildExtensionsPath", "NUGET_PACKAGES", "DOTNET_ROLL_FORWARD",
+    ]) delete env[k];
+    env.DOTNET_ROOT = binDir;
+    env.DOTNET_CLI_HOME = path.join(pluginDir, "cache", "dotnet-home");
+    env.NUGET_PACKAGES = path.join(pluginDir, "cache", "nuget");
+    env.DOTNET_MULTILEVEL_LOOKUP = "0";
+    env.DOTNET_CLI_TELEMETRY_OPTOUT = "1";
+    env.DOTNET_NOLOGO = "1";
+    env.DOTNET_SKIP_FIRST_TIME_EXPERIENCE = "1";
+    env.DOTNET_GENERATE_ASPNET_CERTIFICATE = "false";
+    env.DOTNET_ADD_GLOBAL_TOOLS_TO_PATH = "false";
+    env.DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE = "1";
+    env.DOTNET_CLI_USE_MSBUILD_SERVER = "0";
+    env.MSBUILDDISABLENODEREUSE = "1";
+    env.UseSharedCompilation = "false";
+  }
+  if (language === "rust") {
+    // Host rustup/cargo settings must not change how rustc builds. The
+    // linker (rust-lld, or Zig on macOS) ships inside the plugin; put its
+    // directories on PATH so `-C linker=...` resolves to them.
+    for (const k of [
+      "RUSTFLAGS", "RUSTC_WRAPPER", "RUSTUP_TOOLCHAIN", "RUSTC", "SDKROOT",
+      "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_TARGET", "MACOSX_DEPLOYMENT_TARGET",
+    ]) delete env[k];
+    const root = path.dirname(binDir);
+    const extra = [];
+    const rustlib = path.join(root, "lib", "rustlib");
+    let triples = [];
+    try { triples = fs.readdirSync(rustlib); } catch {}
+    for (const t of triples) {
+      const dir = path.join(rustlib, t, "bin");
+      if (fs.existsSync(path.join(dir, process.platform === "win32" ? "rust-lld.exe" : "rust-lld"))) extra.push(dir);
+    }
+    if (fs.existsSync(path.join(root, "zig"))) {
+      extra.push(path.join(root, "zig"));
+      env.ZIG_GLOBAL_CACHE_DIR = path.join(pluginDir, "cache");
+      env.ZIG_LOCAL_CACHE_DIR = path.join(pluginDir, "cache");
+    }
+    if (extra.length) env.PATH = [binDir, ...extra, process.env.PATH || ""].join(path.delimiter);
+  }
   return env;
+}
+
+/**
+ * rustc flags for local runs (runtime-rust), shared by the runners and the
+ * install warm-up. No system linker or C toolchain is needed:
+ * - Linux: the static musl target (its CRT and libc ship with rust-std),
+ *   linked by the bundled rust-lld.
+ * - Windows: the windows-gnu host target with its self-contained MinGW
+ *   objects, linked by rust-lld.
+ * - macOS: `cojudge-cc`, a wrapper around the bundled Zig (`zig cc`), which
+ *   carries the macOS system library stubs Xcode would otherwise provide.
+ * Edition 2021 and -O match the Docker image.
+ */
+export function localRustcArgs(src, out, platform = process.platform, arch = process.arch) {
+  const base = ["--edition", "2021", "-O", src, "-o", out];
+  if (platform === "darwin") return [...base, "-C", "linker=cojudge-cc"];
+  const lld = ["-C", "linker=rust-lld", "-C", "linker-flavor=ld.lld"];
+  if (platform === "win32") return [...base, ...lld, "-C", "link-self-contained=yes"];
+  const cpu = arch === "arm64" ? "aarch64" : "x86_64";
+  return [...base, "--target", `${cpu}-unknown-linux-musl`, ...lld];
+}
+
+/**
+ * Project files for local C# builds (runtime-csharp), written instead of
+ * running `dotnet new console`. LangVersion 12 keeps the C# accepted by the
+ * Docker image (.NET 8 SDK) on the newer SDK; the empty nuget.config keeps
+ * restore offline (the targeting packs ship with the SDK).
+ */
+export function localCsharpProjectFiles() {
+  return {
+    "app.csproj": [
+      '<Project Sdk="Microsoft.NET.Sdk">',
+      "  <PropertyGroup>",
+      "    <OutputType>Exe</OutputType>",
+      "    <TargetFramework>net10.0</TargetFramework>",
+      "    <LangVersion>12</LangVersion>",
+      "    <ImplicitUsings>enable</ImplicitUsings>",
+      "    <Nullable>enable</Nullable>",
+      "    <AssemblyName>app</AssemblyName>",
+      "    <InvariantGlobalization>true</InvariantGlobalization>",
+      "    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>",
+      "    <GenerateDocumentationFile>false</GenerateDocumentationFile>",
+      "  </PropertyGroup>",
+      "</Project>",
+      "",
+    ].join("\n"),
+    "nuget.config": '<?xml version="1.0" encoding="utf-8"?>\n<configuration>\n  <packageSources>\n    <clear />\n  </packageSources>\n</configuration>\n',
+  };
+}
+
+/** `dotnet build` arguments for local C# runs: output to `out/`, no build servers. */
+export const LOCAL_DOTNET_BUILD_ARGS = [
+  "build", "-nologo", "-v", "q", "-clp:NoSummary;ErrorsOnly", "-nodeReuse:false",
+  "-p:UseSharedCompilation=false", "-p:GenerateFullPaths=false", "-o", "out",
+];
+
+/**
+ * Compiler output of a local C# build, cleaned for display: MSBuild prints
+ * errors to stdout (twice, plus a summary) and tags each line with its
+ * project (` [/tmp/.../app.csproj]`).
+ */
+export function cleanDotnetBuildOutput(stdout, stderr) {
+  const text = `${stdout}\n${stderr}`.replace(/ \[[^\]\n]*\.csproj\]/g, "").trim();
+  // Keep just the error lines (not the "Build FAILED" / counts footer).
+  const errors = [...new Set(text.split("\n").filter((l) => /: error [A-Z]+\d+:/.test(l)))];
+  return errors.length ? errors.join("\n") : text;
 }
 
 /**
  * One-time work so the user's first run is not slow, by building a small
  * program now. Zig compiles libc++ on first use (~30s on Linux, several
  * minutes on Windows where it also builds the MinGW CRT and Defender scans
- * every object); Go compiles the standard library packages into GOCACHE.
+ * every object); Go compiles the standard library packages into GOCACHE;
+ * the .NET SDK sets itself up on its first build; Rust checks its linker.
  * Failure or timeout is logged only: the first real compile finishes the job.
  */
 const WARMUP_TIMEOUT_MS = 10 * 60 * 1000;
@@ -1430,6 +1545,23 @@ const WARMUPS = {
       "main.go": 'package main\n\nimport (\n\t"bufio"\n\t"container/heap"\n\t"fmt"\n\t"math"\n\t"os"\n\t"sort"\n\t"strconv"\n\t"strings"\n\t"time"\n)\n\nvar _ heap.Interface\n\nfunc main() {\n\tw := bufio.NewWriter(os.Stdout)\n\tdefer w.Flush()\n\ts := []int{2, 1}\n\tsort.Ints(s)\n\tfmt.Fprintln(w, strings.TrimSpace(strconv.Itoa(s[0])), math.MaxInt32, time.Now().IsZero())\n}\n',
     },
     args: (out) => ["build", "-o", out, "."],
+  },
+  csharp: {
+    // The first build sets up the SDK (~15s); later builds take ~2s.
+    label: "C# compiler (one-time, may take a minute)",
+    tool: "dotnet",
+    files: {
+      ...localCsharpProjectFiles(),
+      "Program.cs": 'var d = new Dictionary<int, string> { { 1, "ok" } };\nvar q = new PriorityQueue<int, int>();\nq.Enqueue(1, 1);\nConsole.WriteLine(d[q.Dequeue()]);\n',
+    },
+    args: () => LOCAL_DOTNET_BUILD_ARGS,
+  },
+  rust: {
+    // std is prebuilt, so this mainly checks the bundled linker works.
+    label: "Rust compiler",
+    tool: "rustc",
+    files: { "main.rs": 'use std::collections::HashMap;\nfn main() { let mut m = HashMap::new(); m.insert(1, "ok"); println!("{}", m[&1]); }\n' },
+    args: (out) => localRustcArgs("main.rs", out),
   },
 };
 
