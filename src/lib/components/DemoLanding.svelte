@@ -89,7 +89,6 @@
 
     <section class="hero">
         <div class="hero-left">
-            <p class="eyebrow">Offline · Open source · 8 languages</p>
             <h1>Solve 1000+ curated algorithmic problems in 8 languages offline.</h1>
             <p class="lead">
                 All problems are verified and picked from classic problemsets such as Blind 75, NeetCode 150 and CSES. Tackle difficult problems with only you, the problem and the judge.
@@ -192,7 +191,6 @@
         max-width: 1160px; margin: 0 auto; padding: 56px 24px 40px;
         display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 48px; align-items: start;
     }
-    .eyebrow { color: var(--accent); font-weight: 600; font-size: 0.85rem; letter-spacing: 0.04em; text-transform: uppercase; margin: 0 0 12px; }
     h1 { font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1.1; margin: 0 0 16px; letter-spacing: -0.02em; }
     .lead { color: var(--muted); font-size: 1.08rem; line-height: 1.6; margin: 0 0 28px; }
     .term {
