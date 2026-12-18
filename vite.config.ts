@@ -15,6 +15,8 @@ export default defineConfig({
 	plugins: [
 		sveltekit()
 	],
+	// The demo landing page imports README screenshots and the app icon.
+	server: { fs: { allow: ['screenshots', 'src-tauri/icons'] } },
 	...(extraAllowedHosts.length > 0
 		? { preview: { allowedHosts: ['localhost', '127.0.0.1', '::1', ...extraAllowedHosts] } }
 		: {})
