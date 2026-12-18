@@ -1,5 +1,6 @@
 import fs from "fs";
 import { getParam } from "../utils.js";
+import { STDIO_STARTER_CODE } from "../stdioStarters.js";
 import {
   ensureUserContentSeededSync,
   resolveProblemArgSync,
@@ -38,7 +39,12 @@ export function handleInit(argsToUse) {
   }
 
   const lang = getParam(argsToUse, "--lang");
-  const availableLangs = Object.keys(metadata.starterCode || {});
+  // stdio problems are whole programs: metadata has no starterCode, so use
+  // the same per-language templates as the editor (metadata may override).
+  const starters = metadata.mode === "stdio"
+    ? { ...STDIO_STARTER_CODE, ...(metadata.starterCode || {}) }
+    : metadata.starterCode || {};
+  const availableLangs = Object.keys(starters);
 
   if (!lang) {
     console.log(`Please specify a language using --lang <language>`);
@@ -46,7 +52,12 @@ export function handleInit(argsToUse) {
     process.exit(1);
   }
 
-  const starterCode = metadata.starterCode && metadata.starterCode[lang];
+  const starterCode = starters[lang];
+  if (typeof starterCode !== "string") {
+    console.error(`Error: No starter code for '${lang}' in '${slug}'.`);
+    console.log(`Available languages for '${slug}': ${availableLangs.join(", ")}`);
+    process.exit(1);
+  }
 
   const extMap = {
     java: ".java",
