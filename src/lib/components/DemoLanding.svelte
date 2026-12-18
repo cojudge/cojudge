@@ -14,15 +14,14 @@
     type Method = { label: string; prompt: string; command: string };
     const installs: Record<OsKey, { label: string; methods: Method[] }> = {
         mac: { label: 'macOS', methods: [
-            { label: 'Homebrew', prompt: '$', command: 'brew install --cask cojudge/tap/cojudge' },
             { label: 'curl', prompt: '$', command: `curl -fsSL ${RAW}/install-desktop.sh | sh` }
         ] },
         linux: { label: 'Linux', methods: [
             { label: 'curl', prompt: '$', command: `curl -fsSL ${RAW}/install-desktop.sh | sh` }
         ] },
         windows: { label: 'Windows', methods: [
-            { label: 'winget', prompt: '>', command: 'winget install -e --id Cojudge.Cojudge --source winget' },
-            { label: 'PowerShell', prompt: '>', command: `irm ${RAW}/install-desktop.ps1 | iex` }
+            { label: 'PowerShell', prompt: '>', command: `irm ${RAW}/install-desktop.ps1 | iex` },
+            { label: 'winget', prompt: '>', command: 'winget install -e --id Cojudge.Cojudge --source winget' }
         ] }
     };
     const osOrder: OsKey[] = ['mac', 'linux', 'windows'];
@@ -90,10 +89,9 @@
 
     <section class="hero">
         <div class="hero-left">
-            <p class="eyebrow">Offline · Open source · 8 languages</p>
             <h1>Solve 1000+ curated algorithmic problems in 8 languages offline.</h1>
             <p class="lead">
-                All problems are verified and picked from classic problemsets such as Blind 75, NeetCode 150 and CSES. Tackle difficult problems with only you, the problem and the judge.
+                All problems are verified and picked from classic problemsets such as <a class="src" href="https://www.teamblind.com/post/new-year-gift-curated-list-of-top-75-leetcode-questions-to-save-your-time-oam1oreu" target="_blank" rel="noreferrer">Blind 75<svg class="ext" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M10 14 20 4"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a>, <a class="src" href="https://neetcode.io/practice?tab=neetcode150" target="_blank" rel="noreferrer">NeetCode 150<svg class="ext" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M10 14 20 4"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a> and <a class="src" href="https://cses.fi/problemset/" target="_blank" rel="noreferrer">CSES<svg class="ext" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M10 14 20 4"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a>. Tackle difficult problems with only you, the problem and the judge.
             </p>
 
             <div class="term">
@@ -193,8 +191,10 @@
         max-width: 1160px; margin: 0 auto; padding: 56px 24px 40px;
         display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 48px; align-items: start;
     }
-    .eyebrow { color: var(--accent); font-weight: 600; font-size: 0.85rem; letter-spacing: 0.04em; text-transform: uppercase; margin: 0 0 12px; }
     h1 { font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1.1; margin: 0 0 16px; letter-spacing: -0.02em; }
+    .lead .src { color: var(--ink); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+    .lead .src .ext { display: inline-block; margin-left: 3px; vertical-align: 0.05em; opacity: 0.7; }
+    .lead .src:hover { color: var(--accent); }
     .lead { color: var(--muted); font-size: 1.08rem; line-height: 1.6; margin: 0 0 28px; }
     .term {
         display: flex; align-items: stretch; background: #141210; color: #f3ede3;
