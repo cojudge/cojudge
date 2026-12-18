@@ -75,7 +75,7 @@ Courses grouped by pattern, with solved counts per category, bookmarks and searc
 <tr>
 <td width="40%" valign="middle">
 <h3>Plugins</h3>
-Explore our official plugins or <a href="https://github.com/cojudge/plugins">create your own</a>. Install different runtimes, themes and problem packs to customize Cojudge to the way works best for you. Installed plugins work fully offline.
+Explore our official plugins or <a href="docs/PLUGINS.md">create your own</a>. Install different runtimes, themes and problem packs to customize Cojudge to the way works best for you. Installed plugins work fully offline.
 </td>
 <td width="60%">
 <img src="screenshots/plugins.jpg" alt="Plugins page" width="100%" />
