@@ -72,6 +72,8 @@ npm run desktop:build
 
 The platform defaults are DMG on macOS, NSIS EXE on Windows, and DEB on Linux. The build downloads a pinned Node.js runtime, verifies its SHA-256 checksum, builds SvelteKit, and installs only backend production dependencies.
 
+Set `COJUDGE_BUNDLE_JAVA=1` to include the built-in Java grader (a trimmed JDK, ~32 MB; see `docs/PLUGINS.md`, "Built-in Java grader"). Without it the app has no bundled runtime, which is what in-app updater builds use.
+
 Create an ad-hoc signed macOS build for local testing:
 
 ```bash
@@ -98,8 +100,8 @@ The `Release desktop installers` workflow is manually triggered:
 
 The workflow builds all platforms before publishing anything. When every build succeeds, it creates tag `v<version>` and a GitHub Release containing:
 
-- Installers: `Cojudge_<version>_universal.dmg`, `Cojudge_<version>_x64-setup.exe`, `Cojudge_<version>_amd64.deb`, `Cojudge-<version>-1.x86_64.rpm`, `Cojudge_<version>_amd64.AppImage`
-- Tauri updater bundles + signatures (`*.app.tar.gz`, `*.AppImage`, `*-setup.exe`/`*.nsis.zip`, plus `*.sig`)
+- Installers: `Cojudge_<version>_universal.dmg`, `Cojudge_<version>_x64-setup.exe`, `Cojudge_<version>_amd64.deb`, `Cojudge-<version>-1.x86_64.rpm` (these carry the built-in Java grader), `Cojudge_<version>_amd64.AppImage` (no grader: it is also the Linux updater bundle)
+- Tauri updater bundles + signatures, built separately without the Java grader so updates stay small (`*.app.tar.gz`, `*.AppImage`, `*_x64-update.exe`, plus `*.sig`)
 - `latest.json` — the signed updater manifest polled by the desktop app at `https://github.com/cojudge/cojudge/releases/latest/download/latest.json`
 
 ## Automatic Updates

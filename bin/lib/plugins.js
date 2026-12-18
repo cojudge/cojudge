@@ -1166,7 +1166,7 @@ function crc32(buf, crc = 0) {
  * streamed. No zip64, so each entry and the whole zip must stay under 4 GB.
  * Kept dependency-free: neither `zip` nor bsdtar is on every OS.
  */
-async function writeZip(outFile, entries, { signal } = {}) {
+export async function writeZip(outFile, entries, { signal } = {}) {
   const zlib = await import("zlib");
   const out = fs.createWriteStream(outFile);
   const write = (buf) => new Promise((resolve, reject) => out.write(buf, (e) => (e ? reject(e) : resolve())));
@@ -1430,6 +1430,84 @@ async function warmUpRuntime(language, dir, { log, signal, onProgress }) {
     log(`Warning: compiler warm-up failed (the first run will be slower): ${e?.message || e}`);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Built-in runtimes
+//
+// Desktop installers carry offline bundles under `<app>/bundled-runtimes/`
+// (a trimmed Java grader: see scripts/prepare-bundled-java.mjs). On first
+// start each one for this platform is installed exactly as if the user had
+// picked the .cojudge file on the Plugins page, so from then on it is an
+// ordinary plugin: it can be disabled, uninstalled or upgraded from its
+// GitHub source. Seeding happens once per plugin id (recorded in
+// `<plugins>/.bundled-seed.json`), so an uninstall sticks, and an existing
+// install of the same id is left alone. Updater bundles ship without these
+// files, so upgrading Cojudge never downloads a runtime.
+// ---------------------------------------------------------------------------
+
+export const BUNDLED_RUNTIMES_DIR = "bundled-runtimes";
+const BUNDLED_SEED_STATE = ".bundled-seed.json";
+
+/** Offline bundles for this platform in `dir`: [{ id, file }]. */
+export function bundledRuntimeFiles(dir) {
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return [];
+  }
+  const suffix = `-${platformKey()}${BUNDLE_EXT}`;
+  const out = [];
+  for (const name of names.sort()) {
+    if (!name.endsWith(suffix)) continue;
+    // <id>-<version>-<platform>.cojudge; ids contain dashes, versions start with a digit.
+    const m = /^([a-z0-9][a-z0-9-]*?)-\d/.exec(name);
+    if (m && validId(m[1])) out.push({ id: m[1], file: path.join(dir, name) });
+  }
+  return out;
+}
+
+let bundledSeeding = null;
+
+/**
+ * Install the built-in runtimes from `dir` that were never seeded before.
+ * Safe to call repeatedly: concurrent callers share one run. Failures are
+ * logged and retried on the next start (nothing is recorded).
+ */
+export function ensureBundledRuntimes(dir, { log = () => {} } = {}) {
+  if (!bundledSeeding) bundledSeeding = seedBundledRuntimes(dir, log).catch((e) => {
+    log(`Built-in runtime setup failed: ${e?.message || e}`);
+  });
+  return bundledSeeding;
+}
+
+/** Resolves once any built-in runtime seeding started in this process is done. */
+export function bundledRuntimesReady() {
+  return bundledSeeding || Promise.resolve();
+}
+
+async function seedBundledRuntimes(dir, log) {
+  const bundles = bundledRuntimeFiles(dir);
+  if (!bundles.length) return;
+  const stateFile = path.join(getPluginsDir(), BUNDLED_SEED_STATE);
+  const seeded = readJson(stateFile) || {};
+  const record = (id, how) => {
+    seeded[id] = { at: Date.now(), how };
+    fs.mkdirSync(getPluginsDir(), { recursive: true });
+    fs.writeFileSync(stateFile, JSON.stringify(seeded, null, 2) + "\n", "utf8");
+  };
+  for (const { id, file } of bundles) {
+    if (seeded[id]) continue;
+    if (getInstalled(id)) {
+      record(id, "already-installed");
+      continue;
+    }
+    log(`Setting up built-in ${id}...`);
+    await install(file, { log });
+    record(id, "installed");
+    log(`Built-in ${id} is ready`);
   }
 }
 

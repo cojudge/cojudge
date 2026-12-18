@@ -89,6 +89,11 @@ export function pack(
 	opts?: { outDir?: string; targets?: string[]; withRequires?: boolean; log?: (msg: string) => void; signal?: AbortSignal; onProgress?: (p: object) => void }
 ): Promise<string[]>;
 export function upgrade(id: string, opts?: { log?: (msg: string) => void }): Promise<InstalledPlugin>;
+export const BUNDLED_RUNTIMES_DIR: string;
+export function bundledRuntimeFiles(dir: string): { id: string; file: string }[];
+export function ensureBundledRuntimes(dir: string, opts?: { log?: (msg: string) => void }): Promise<void>;
+export function bundledRuntimesReady(): Promise<void>;
+export function writeZip(outFile: string, entries: { name: string; file: string }[], opts?: { signal?: AbortSignal }): Promise<void>;
 export function fetchCatalog(): Promise<CatalogEntry[]>;
 export const THEME_FILE: string;
 export function validateTheme(t: unknown): ThemeSpec;

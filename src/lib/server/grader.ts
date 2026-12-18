@@ -1,5 +1,5 @@
 import Dockerode from 'dockerode';
-import { runtimePlugin } from './plugins';
+import { bundledRuntimesReady, runtimePlugin } from './plugins';
 
 /**
  * The "grader": problem Markers / Checkers / reference solutions are Java, so
@@ -26,6 +26,8 @@ async function dockerReachable(timeoutMs = 2000): Promise<boolean> {
 }
 
 export async function graderStatus(): Promise<GraderStatus> {
+    // First start of a desktop install: the built-in grader may still be unpacking.
+    await bundledRuntimesReady();
     const java = runtimePlugin('java');
     if (java?.enabled) return 'local';
     if (await dockerReachable()) return 'docker';

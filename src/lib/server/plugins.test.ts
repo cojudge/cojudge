@@ -532,3 +532,82 @@ describe('runtimeEnv', () => {
 		}
 	});
 });
+
+describe('built-in runtimes', () => {
+	let tmp: string;
+	let originalEnv: NodeJS.ProcessEnv;
+
+	beforeEach(async () => {
+		tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'cojudge-bundled-rt-'));
+		originalEnv = { ...process.env };
+		process.env.COJUDGE_CONTENT_DIR = path.join(tmp, 'user');
+		delete process.env.COJUDGE_PLUGINS_DIR;
+		vi.resetModules();
+	});
+
+	afterEach(async () => {
+		process.env = originalEnv;
+		await fs.rm(tmp, { recursive: true, force: true });
+	});
+
+	/** An offline bundle like scripts/prepare-bundled-java.mjs writes, with a fake toolchain. */
+	async function makeBundle(dir: string) {
+		const { writeZip, platformKey } = await import('./plugins');
+		const key = platformKey();
+		const work = path.join(tmp, 'work');
+		await fs.mkdir(path.join(work, 'jdk', 'bin'), { recursive: true });
+		await fs.writeFile(path.join(work, 'jdk', 'bin', 'javac'), '');
+		const archive = path.join(work, 'jdk.tar.gz');
+		execFileSync('tar', ['-czf', archive, '-C', work, 'jdk']);
+		const sha = (await import('node:crypto')).createHash('sha256').update(await fs.readFile(archive)).digest('hex');
+		await writeJson(path.join(work, 'cojudge-plugin.json'), {
+			id: 'runtime-java', name: 'Java runtime', version: '25.0.5', kind: 'runtime', language: 'java',
+			downloads: { [key]: { url: 'https://example.invalid/jdk.tar.gz', sha256: sha, bin: 'jdk/bin' } }
+		});
+		await writeJson(path.join(work, 'bundle.json'), { id: 'runtime-java', version: '25.0.5', platform: key, source: 'cojudge/runtime-java' });
+		await fs.mkdir(dir, { recursive: true });
+		await writeZip(path.join(dir, `runtime-java-25.0.5-${key}.cojudge`), [
+			{ name: 'cojudge-plugin.json', file: path.join(work, 'cojudge-plugin.json') },
+			{ name: 'offline/bundle.json', file: path.join(work, 'bundle.json') },
+			{ name: `offline/${key}/jdk.tar.gz`, file: archive }
+		]);
+		// Bundles for other platforms are ignored.
+		await fs.writeFile(path.join(dir, 'runtime-java-25.0.5-plan9-mips.cojudge'), '');
+	}
+
+	it('installs the bundle once, as if picked on the Plugins page', async () => {
+		const dir = path.join(tmp, 'bundled-runtimes');
+		await makeBundle(dir);
+		const plugins = await import('./plugins');
+		expect(plugins.bundledRuntimeFiles(dir).map((b) => b.id)).toEqual(['runtime-java']);
+		await plugins.ensureBundledRuntimes(dir);
+		const installed = plugins.getInstalled('runtime-java');
+		expect(installed?.source).toBe('cojudge/runtime-java');
+		expect(plugins.runtimeBinDir('java')).toBe(path.join(installed!.dir, 'runtime', 'jdk', 'bin'));
+
+		// An uninstall sticks: a later start does not seed it again.
+		plugins.uninstall('runtime-java');
+		vi.resetModules();
+		const again = await import('./plugins');
+		await again.ensureBundledRuntimes(dir);
+		expect(again.getInstalled('runtime-java')).toBeNull();
+	});
+
+	it('leaves an existing install of the same id alone', async () => {
+		const dir = path.join(tmp, 'bundled-runtimes');
+		await makeBundle(dir);
+		const plugins = await import('./plugins');
+		await plugins.install(plugins.bundledRuntimeFiles(dir)[0].file);
+		const before = plugins.getInstalled('runtime-java')!.installedAt;
+		vi.resetModules();
+		const again = await import('./plugins');
+		await again.ensureBundledRuntimes(dir);
+		expect(again.getInstalled('runtime-java')!.installedAt).toBe(before);
+	});
+
+	it('does nothing without bundles', async () => {
+		const plugins = await import('./plugins');
+		await plugins.ensureBundledRuntimes(path.join(tmp, 'missing'));
+		expect(plugins.listInstalled()).toEqual([]);
+	});
+});

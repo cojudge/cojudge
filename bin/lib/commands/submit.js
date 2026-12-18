@@ -62,7 +62,7 @@ Examples:
 
   const ext = path.extname(filename);
   const lang = getLangFromExt(ext);
-  ensureExecutor(lang);
+  await ensureExecutor(lang);
   let code = "";
   try {
     code = fs.readFileSync(filename, "utf8");

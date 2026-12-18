@@ -156,3 +156,4 @@ build/**/*
 /src-tauri/resources/backend/
 /src-tauri/binaries/node-*
 /src-tauri/binaries/cojudge-node-*
+/bundled-runtimes/

@@ -2,7 +2,7 @@ import { execSync, exec } from "child_process";
 import { fileURLToPath } from "url";
 import path from "path";
 import fs from "fs";
-import { runtimeBinDir } from "./plugins.js";
+import { BUNDLED_RUNTIMES_DIR, ensureBundledRuntimes, runtimeBinDir } from "./plugins.js";
 
 export const rootDir = process.env.COJUDGE_ROOT
   ? path.resolve(process.env.COJUDGE_ROOT)
@@ -108,8 +108,13 @@ export function isDockerRunning() {
   }
 }
 
-/** Exit unless `lang` can run: locally via an enabled runtime plugin, or in Docker. */
-export function ensureExecutor(lang) {
+/**
+ * Exit unless `lang` can run: locally via an enabled runtime plugin, or in
+ * Docker. Installs the app's built-in runtimes first (the desktop CLI may run
+ * before the app ever started).
+ */
+export async function ensureExecutor(lang) {
+  await ensureBundledRuntimes(path.join(rootDir, BUNDLED_RUNTIMES_DIR), { log: console.log });
   if (runtimeBinDir(lang)) return "local";
   if (isDockerRunning()) return "docker";
   console.error("\x1b[31mError: Docker engine not detected. Please ensure Docker is running.\x1b[0m");

@@ -69,22 +69,45 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # First-install builds carry the built-in Java grader
+          # (`bundle_java`: platform keys, or 1 for this runner's platform;
+          # see scripts/prepare-bundled-java.mjs) and no updater artifacts.
+          # Updater builds (`*-updater`, the AppImage) carry no runtime, so
+          # upgrading Cojudge never downloads a JDK.
           - id: macos
             os: macos-15
             target: universal-apple-darwin
             rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
-            # NOTE: `app` must be included alongside `dmg` — the bundler only
-            # creates signed updater artifacts (.app.tar.gz + .sig) for the
-            # updater-enabled targets (app, appimage, msi, nsis). With `dmg`
-            # alone it warns "no updater-enabled targets were built" and skips them.
-            bundles: dmg,app
+            bundles: dmg
+            bundle_java: darwin-arm64,darwin-x64
+            extra_args: --config src-tauri/tauri.installer-only.conf.json
             artifact: src-tauri/target/universal-apple-darwin/release/bundle/dmg/Cojudge_${{ inputs.version }}_universal.dmg
+          # NOTE: the bundler only creates signed updater artifacts
+          # (.app.tar.gz + .sig) for updater-enabled targets (app, appimage, msi, nsis).
+          - id: macos-updater
+            os: macos-15
+            target: universal-apple-darwin
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+            bundles: app
+            artifact: src-tauri/target/universal-apple-darwin/release/bundle/macos/Cojudge.app.tar.gz
           - id: windows
             os: windows-2022
             target: x86_64-pc-windows-msvc
             rust_targets: x86_64-pc-windows-msvc
             bundles: nsis
+            bundle_java: 1
+            extra_args: --config src-tauri/tauri.installer-only.conf.json
             artifact: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Cojudge_${{ inputs.version }}_x64-setup.exe
+          # In-app updates only: same installer without the Java grader. The
+          # name keeps it out of the `_x64-setup.exe` patterns used by winget
+          # and install-desktop.ps1.
+          - id: windows-updater
+            os: windows-2022
+            target: x86_64-pc-windows-msvc
+            rust_targets: x86_64-pc-windows-msvc
+            bundles: nsis
+            rename_to: Cojudge_${{ inputs.version }}_x64-update.exe
+            artifact: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Cojudge_${{ inputs.version }}_x64-update.exe
           # Same app, but the installer carries the ~2 MB WebView2 bootstrapper
           # instead of the full offline WebView2 runtime. Extra download only:
           # no updater artifacts, and the name avoids the `_x64-setup.exe`
@@ -94,6 +117,7 @@ jobs:
             target: x86_64-pc-windows-msvc
             rust_targets: x86_64-pc-windows-msvc
             bundles: nsis
+            bundle_java: 1
             extra_args: --config src-tauri/tauri.windows-small.conf.json
             rename_to: Cojudge_${{ inputs.version }}_x64-setup-small.exe
             artifact: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Cojudge_${{ inputs.version }}_x64-setup-small.exe
@@ -102,12 +126,14 @@ jobs:
             target: x86_64-unknown-linux-gnu
             rust_targets: x86_64-unknown-linux-gnu
             bundles: deb
+            bundle_java: 1
             artifact: src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/Cojudge_${{ inputs.version }}_amd64.deb
           - id: linux-rpm
             os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             rust_targets: x86_64-unknown-linux-gnu
             bundles: rpm
+            bundle_java: 1
             artifact: src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/rpm/Cojudge-${{ inputs.version }}-1.x86_64.rpm
           - id: linux-appimage
             os: ubuntu-22.04
@@ -219,9 +245,15 @@ jobs:
         shell: bash
         run: echo 'APPLE_SIGNING_IDENTITY=-' >> "$GITHUB_ENV"
 
+      # jlink only links for its own platform: the x64 JDK runs under Rosetta.
+      - name: Install Rosetta for the x64 Java grader
+        if: runner.os == 'macOS' && contains(matrix.bundle_java, 'darwin-x64')
+        run: softwareupdate --install-rosetta --agree-to-license || true
+
       - name: Build installer
         env:
           COJUDGE_DESKTOP_TARGET: ${{ matrix.target }}
+          COJUDGE_BUNDLE_JAVA: ${{ matrix.bundle_java }}
         run: npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} ${{ matrix.extra_args }}
 
       - name: Rename installer
@@ -230,6 +262,9 @@ jobs:
         run: |
           dir=src-tauri/target/${{ matrix.target }}/release/bundle/nsis
           mv "$dir/Cojudge_${{ inputs.version }}_x64-setup.exe" "$dir/${{ matrix.rename_to }}"
+          if [ -f "$dir/Cojudge_${{ inputs.version }}_x64-setup.exe.sig" ]; then
+            mv "$dir/Cojudge_${{ inputs.version }}_x64-setup.exe.sig" "$dir/${{ matrix.rename_to }}.sig"
+          fi
 
       - name: Smoke test Windows installer
         if: runner.os == 'Windows'
@@ -268,7 +303,7 @@ jobs:
           retention-days: 7
 
       - name: Upload updater artifacts
-        if: matrix.id != 'windows-small'
+        if: matrix.id == 'macos-updater' || matrix.id == 'windows-updater' || matrix.id == 'linux-appimage'
         uses: actions/upload-artifact@v4
         with:
           name: desktop-updater-${{ matrix.id }}
@@ -276,7 +311,7 @@ jobs:
             src-tauri/target/**/bundle/**/*.sig
             src-tauri/target/**/bundle/**/*.tar.gz
             src-tauri/target/**/bundle/**/*.AppImage
-            src-tauri/target/**/bundle/nsis/*setup.exe
+            src-tauri/target/**/bundle/nsis/*-update.exe
             src-tauri/target/**/bundle/nsis/*.nsis.zip
           if-no-files-found: warn
           compression-level: 0
@@ -322,13 +357,15 @@ jobs:
             `Cojudge_${version}_universal.dmg`,
             `Cojudge_${version}_x64-setup.exe`,
             `Cojudge_${version}_x64-setup-small.exe`,
-            `Cojudge_${version}_x64-portable.zip`
+            `Cojudge_${version}_x64-portable.zip`,
+            `Cojudge_${version}_x64-update.exe`
           ];
           const files = readdirSync('release', { withFileTypes: true })
             .filter((entry) => entry.isFile())
             .map((entry) => entry.name);
-          if (files.includes(`Cojudge_${version}_x64-setup-small.exe.sig`)) {
-            throw new Error('The small Windows installer must not be signed for the updater');
+          for (const name of [`Cojudge_${version}_x64-setup-small.exe`, `Cojudge_${version}_x64-setup.exe`]) {
+            // First-install builds carry the Java grader; the updater must not serve them.
+            if (files.includes(`${name}.sig`)) throw new Error(`${name} must not be signed for the updater`);
           }
 
           for (const name of expectedInstallers) {
@@ -338,8 +375,8 @@ jobs:
           // Updater bundles + signatures must exist for win/mac/linux auto-update.
           const hasMacTarGz = files.some((n) => n.endsWith('.app.tar.gz'));
           const hasMacSig = files.some((n) => n.endsWith('.app.tar.gz.sig'));
-          const hasWinBundle = files.some((n) => n.endsWith('-setup.exe') || n.endsWith('.nsis.zip'));
-          const hasWinSig = files.some((n) => n.endsWith('-setup.exe.sig') || n.endsWith('.nsis.zip.sig'));
+          const hasWinBundle = files.some((n) => n.endsWith('_x64-update.exe') || n.endsWith('.nsis.zip'));
+          const hasWinSig = files.some((n) => n.endsWith('_x64-update.exe.sig') || n.endsWith('.nsis.zip.sig'));
           const hasLinuxAppImage = files.some((n) => n.endsWith('.AppImage') && !n.endsWith('.sig'));
           const hasLinuxSig = files.some((n) => n.endsWith('.AppImage.sig'));
           if (!hasMacTarGz || !hasMacSig) throw new Error(`Missing macOS updater bundle/sig: ${JSON.stringify(files)}`);
@@ -374,8 +411,9 @@ jobs:
 
           // macOS universal updater bundle (same file serves both archs)
           const macBundle = pick([/\.app\.tar\.gz$/]);
-          // Windows: prefer nsis.zip (classic updater bundle), else setup.exe (supported since updater 2.10)
-          const winBundle = pick([/\.nsis\.zip$/, /-setup\.exe$/]);
+          // Windows: prefer nsis.zip (classic updater bundle), else the runtime-free
+          // updater installer (setup .exe supported since updater 2.10)
+          const winBundle = pick([/\.nsis\.zip$/, /_x64-update\.exe$/]);
           // Linux: AppImage is the auto-updatable bundle (deb/rpm need manual reinstall)
           const linuxBundle = pick([/\.AppImage$/]);
 
@@ -445,6 +483,8 @@ jobs:
             ## Automatic updates
 
             Cojudge checks `github.com/cojudge/cojudge/releases` for new versions automatically on startup (desktop only).
+            Installers include a built-in Java runtime (shown as `runtime-java` on the Plugins page), so you can solve and judge problems right after installing, without Docker. In-app updates don't download it again; if you upgraded from an older version, install it from the Plugins page when you need it.
+
             Use the menu → **Check for Updates** button (under Light/Dark theme) to check manually, install in-app, and restart to apply.
 
             - macOS (universal `.dmg` / `.app.tar.gz`): in-app install supported when launched from `/Applications`.

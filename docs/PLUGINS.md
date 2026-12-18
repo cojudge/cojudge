@@ -171,6 +171,31 @@ stdio problems, checkers and the Playground; not the debugger). Disable it to go
   in Explore ("Run without Docker", highlighted) or, if it is installed but
   switched off, offers "Use local runtime".
 - Try it from a checkout: `cojudge plugin install ./docs/examples/runtime-java`
+
+### Built-in Java grader (desktop installers)
+
+Desktop installers (DMG, `_x64-setup.exe`, `.deb`, `.rpm`) carry an offline
+bundle of `runtime-java` under `<app>/bundled-runtimes/`, so a new install can
+solve and judge problems without Docker or a download. It is a trimmed JDK
+(`jlink` of `java.base` + `jdk.compiler`: ~56 MB unpacked, ~32 MB in the
+installer) built by `scripts/prepare-bundled-java.mjs` from the Temurin build
+pinned in `docs/examples/runtime-java`.
+
+- On first start (server startup, or `cojudge run`/`submit`) the bundle is
+  installed exactly like a `.cojudge` file picked on the Plugins page, with
+  source `cojudge/runtime-java`. From then on it is an ordinary plugin:
+  disable, uninstall or upgrade it as usual (Upgrade fetches the full JDK
+  from GitHub).
+- It is seeded once per plugin id (`plugins/.bundled-seed.json`): an
+  uninstall sticks, and an existing `runtime-java` install is left alone.
+- In-app updater bundles (`.app.tar.gz`, `_x64-update.exe`, AppImage) carry
+  no runtime, so upgrading Cojudge never downloads one. Users upgrading from
+  an older version keep their current setup (Docker or an installed
+  `runtime-java`) and get "Install grader" where it is needed.
+- Build it locally: `COJUDGE_BUNDLE_JAVA=1 node scripts/prepare-bundled-java.mjs bundled-runtimes`
+  (a checkout's server reads `./bundled-runtimes/`). `npm run desktop:prepare`
+  stages it into the app when `COJUDGE_BUNDLE_JAVA` is set. Temurin 25 has no
+  `jmods`, so each platform is linked on a matching machine.
   (or `./docs/examples/runtime-cpp`, `runtime-python`, `runtime-php`,
   `runtime-typescript`)
   (Eclipse Temurin JDK 25, ~130 MB download).
