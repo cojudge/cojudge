@@ -3,7 +3,8 @@
 		"targets": ["nsis"],
 		"windows": {
 			"webviewInstallMode": {
-				"type": "offlineInstaller"
+				"type": "embedBootstrapper",
+				"silent": true
 			}
 		}
 	}
