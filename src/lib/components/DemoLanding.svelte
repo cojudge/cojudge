@@ -20,8 +20,8 @@
             { label: 'curl', prompt: '$', command: `curl -fsSL ${RAW}/install-desktop.sh | sh` }
         ] },
         windows: { label: 'Windows', methods: [
-            { label: 'winget', prompt: '>', command: 'winget install -e --id Cojudge.Cojudge --source winget' },
-            { label: 'PowerShell', prompt: '>', command: `irm ${RAW}/install-desktop.ps1 | iex` }
+            { label: 'PowerShell', prompt: '>', command: `irm ${RAW}/install-desktop.ps1 | iex` },
+            { label: 'winget', prompt: '>', command: 'winget install -e --id Cojudge.Cojudge --source winget' }
         ] }
     };
     const osOrder: OsKey[] = ['mac', 'linux', 'windows'];
