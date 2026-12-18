@@ -91,7 +91,7 @@
         <div class="hero-left">
             <h1>Solve 1000+ curated algorithmic problems in 8 languages offline.</h1>
             <p class="lead">
-                All problems are verified and picked from classic problemsets such as Blind 75, NeetCode 150 and CSES. Tackle difficult problems with only you, the problem and the judge.
+                All problems are verified and picked from classic problemsets such as <a class="src" href="https://www.teamblind.com/post/new-year-gift-curated-list-of-top-75-leetcode-questions-to-save-your-time-oam1oreu" target="_blank" rel="noreferrer">Blind 75<svg class="ext" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M10 14 20 4"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a>, <a class="src" href="https://neetcode.io/practice?tab=neetcode150" target="_blank" rel="noreferrer">NeetCode 150<svg class="ext" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M10 14 20 4"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a> and <a class="src" href="https://cses.fi/problemset/" target="_blank" rel="noreferrer">CSES<svg class="ext" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M10 14 20 4"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a>. Tackle difficult problems with only you, the problem and the judge.
             </p>
 
             <div class="term">
@@ -192,6 +192,9 @@
         display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 48px; align-items: start;
     }
     h1 { font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1.1; margin: 0 0 16px; letter-spacing: -0.02em; }
+    .lead .src { color: var(--ink); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+    .lead .src .ext { display: inline-block; margin-left: 3px; vertical-align: 0.05em; opacity: 0.7; }
+    .lead .src:hover { color: var(--accent); }
     .lead { color: var(--muted); font-size: 1.08rem; line-height: 1.6; margin: 0 0 28px; }
     .term {
         display: flex; align-items: stretch; background: #141210; color: #f3ede3;
