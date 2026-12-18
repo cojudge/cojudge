@@ -105,7 +105,7 @@ export function validateManifest(m) {
 // `bin` is the archive-relative directory holding the executables.
 // ---------------------------------------------------------------------------
 
-export const RUNTIME_LANGUAGES = ["java", "cpp", "python", "php", "typescript"];
+export const RUNTIME_LANGUAGES = ["java", "cpp", "python", "php", "typescript", "go"];
 const MAX_RUNTIME_ARCHIVE = 1024 * 1024 * 1024;
 export const RUNTIME_DIR = "runtime";
 
@@ -1383,30 +1383,70 @@ export function runtimeEnv(language, pluginDir, binDir) {
     env.ZIG_GLOBAL_CACHE_DIR = path.join(pluginDir, "cache");
     env.ZIG_LOCAL_CACHE_DIR = path.join(pluginDir, "cache");
   }
+  if (language === "go") {
+    // The plugin's go finds its own GOROOT next to the binary. Ignore the
+    // host's Go settings and config file (GOENV=off), never download a
+    // toolchain or module (go.mod has no requirements), no cgo (no C
+    // compiler needed), and keep the build cache inside the plugin so the
+    // install warm-up is reused and uninstalling removes it.
+    for (const k of [
+      "GOROOT", "GOFLAGS", "GO111MODULE", "GOOS", "GOARCH", "GOEXPERIMENT",
+      "GOAMD64", "GOARM64", "GOMODCACHE",
+    ]) delete env[k];
+    env.GOENV = "off";
+    env.GOTOOLCHAIN = "local";
+    env.GOPROXY = "off";
+    env.GOWORK = "off";
+    env.GOTELEMETRY = "off";
+    env.CGO_ENABLED = "0";
+    env.GOCACHE = path.join(pluginDir, "cache", "go-build");
+    env.GOPATH = path.join(pluginDir, "cache", "gopath");
+  }
   return env;
 }
 
 /**
- * One-time work so the user's first run is not slow: Zig compiles libc++ on
- * first use (~30s on Linux, several minutes on Windows where it also builds
- * the MinGW CRT and Defender scans every object), so build a hello world now.
+ * One-time work so the user's first run is not slow, by building a small
+ * program now. Zig compiles libc++ on first use (~30s on Linux, several
+ * minutes on Windows where it also builds the MinGW CRT and Defender scans
+ * every object); Go compiles the standard library packages into GOCACHE.
  * Failure or timeout is logged only: the first real compile finishes the job.
  */
 const WARMUP_TIMEOUT_MS = 10 * 60 * 1000;
 
+const WARMUPS = {
+  cpp: {
+    label: "C++ compiler (one-time, may take a few minutes)",
+    tool: "zig",
+    files: { "main.cpp": "#include <iostream>\n#include <vector>\n#include <string>\nint main(){ std::vector<std::string> v{\"ok\"}; std::cout << v[0] << std::endl; }\n" },
+    args: (out) => ["c++", "-std=c++17", "-O2", "-o", out, "main.cpp"],
+  },
+  go: {
+    label: "Go compiler (one-time, may take a minute)",
+    tool: "go",
+    // The packages the generated problem runners import, plus common picks.
+    files: {
+      "go.mod": "module warmup\n\ngo 1.22\n",
+      "main.go": 'package main\n\nimport (\n\t"bufio"\n\t"container/heap"\n\t"fmt"\n\t"math"\n\t"os"\n\t"sort"\n\t"strconv"\n\t"strings"\n\t"time"\n)\n\nvar _ heap.Interface\n\nfunc main() {\n\tw := bufio.NewWriter(os.Stdout)\n\tdefer w.Flush()\n\ts := []int{2, 1}\n\tsort.Ints(s)\n\tfmt.Fprintln(w, strings.TrimSpace(strconv.Itoa(s[0])), math.MaxInt32, time.Now().IsZero())\n}\n',
+    },
+    args: (out) => ["build", "-o", out, "."],
+  },
+};
+
 async function warmUpRuntime(language, dir, { log, signal, onProgress }) {
-  if (language !== "cpp") return;
+  const spec = WARMUPS[language];
+  if (!spec) return;
   const state = readJson(path.join(dir, STATE)) || {};
   const bin = path.join(dir, RUNTIME_DIR, state.runtimeBin || "");
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "cojudge-warmup-"));
-  log("Preparing the C++ compiler (one-time, may take a few minutes)...");
+  log(`Preparing the ${spec.label}...`);
   onProgress?.({ phase: "prepare" });
   try {
-    fs.writeFileSync(path.join(work, "main.cpp"), "#include <iostream>\n#include <vector>\n#include <string>\nint main(){ std::vector<std::string> v{\"ok\"}; std::cout << v[0] << std::endl; }\n");
-    const exe = path.join(bin, process.platform === "win32" ? "zig.exe" : "zig");
+    for (const [name, content] of Object.entries(spec.files)) fs.writeFileSync(path.join(work, name), content);
+    const exe = path.join(bin, process.platform === "win32" ? `${spec.tool}.exe` : spec.tool);
     const out = process.platform === "win32" ? "main.exe" : "main";
     await new Promise((resolve, reject) => {
-      const child = spawn(exe, ["c++", "-std=c++17", "-O2", "-o", out, "main.cpp"], {
+      const child = spawn(exe, spec.args(out), {
         cwd: work, env: runtimeEnv(language, dir, bin), stdio: ["ignore", "ignore", "pipe"], windowsHide: true,
       });
       let stderr = "";

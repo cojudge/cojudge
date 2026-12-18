@@ -115,7 +115,7 @@ A runtime plugin ships no problems. It pins a toolchain build per platform,
 which is downloaded, sha256-verified and unpacked into
 `~/cojudge/plugins/<id>/runtime/` at install time. While it is enabled, that
 language compiles and runs as local processes instead of in Docker (problems,
-stdio problems, checkers and the Playground; not the debugger). Disable it to go back to Docker. Supported: `java`, `cpp`, `python`, `php`, `typescript`.
+stdio problems, checkers and the Playground; not the debugger). Disable it to go back to Docker. Supported: `java`, `cpp`, `python`, `php`, `typescript`, `go`.
 
 ```json
 {
@@ -140,8 +140,8 @@ stdio problems, checkers and the Playground; not the debugger). Disable it to go
 - `.tar.gz` unpacks with `tar`; `.zip` with `tar` on Windows (bsdtar) and
   `unzip` elsewhere.
 - `requires` lists runtime plugins installed alongside (`{ id, source, for }`).
-  `runtime-cpp`, `runtime-python`, `runtime-php` and `runtime-typescript`
-  require `runtime-java`: problem Markers, checkers and
+  `runtime-cpp`, `runtime-python`, `runtime-php`, `runtime-typescript` and
+  `runtime-go` require `runtime-java`: problem Markers, checkers and
   reference solutions are Java, so Java is the *grader* for every language.
   If it is missing, the editor offers "Install grader" (or "Use local
   grader" when it is installed but switched to Docker); the Playground
@@ -163,6 +163,13 @@ stdio problems, checkers and the Playground; not the debugger). Disable it to go
   needed); x64 gets the `baseline` build (no AVX2 required). Host
   `NODE_OPTIONS`/`NODE_PATH` are ignored, and unknown imports fail instead
   of being fetched.
+- Go uses the official toolchain from go.dev (`bin: "go/bin"`; Docker uses
+  1.22). Each run writes a `go.mod` with `go 1.22`, so language semantics
+  match Docker. Cojudge sets `GOTOOLCHAIN=local` and `GOPROXY=off` (nothing
+  is ever downloaded), `GOENV=off`, `CGO_ENABLED=0`, and keeps `GOCACHE` in
+  `<plugin>/cache`; host `GOROOT`/`GOFLAGS`/`GOOS`/`GOARCH` are ignored.
+  Install runs a one-time warm-up build that compiles the standard library
+  packages the runners use.
 - Archives may be `.tar.gz`, `.tar.xz` or `.zip`; they are unpacked inside
   the plugins folder so toolchain symlinks stay intact.
 - The debugger still needs Docker; in local mode the Debug button is
@@ -172,7 +179,7 @@ stdio problems, checkers and the Playground; not the debugger). Disable it to go
   switched off, offers "Use local runtime".
 - Try it from a checkout: `cojudge plugin install ./docs/examples/runtime-java`
   (or `./docs/examples/runtime-cpp`, `runtime-python`, `runtime-php`,
-  `runtime-typescript`)
+  `runtime-typescript`, `runtime-go`)
   (Eclipse Temurin JDK 25, ~130 MB download).
 - Switch per language with the engine dropdown next to the editor's
   language picker (Local JDK / Docker); it enables/disables the plugin.

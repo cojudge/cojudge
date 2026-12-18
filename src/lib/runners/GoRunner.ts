@@ -1,4 +1,4 @@
-import { goImage, generateGoRunner, generateGoInteractiveRunner, generateGoClassSolution } from "$lib/utils/goUtil";
+import { goImage, generateGoRunner, generateGoInteractiveRunner, generateGoClassSolution, localGoMod, localGoBuildArgs } from "$lib/utils/goUtil";
 import { getInteractive } from "$lib/utils/interactiveUtil";
 import { ensureImageAvailable, EXECUTION_TIMEOUT_SECONDS, LINUX_TIMEOUT_CODE, TIMEOUT_MESSAGE } from "$lib/utils/util";
 import Dockerode from "dockerode";
@@ -7,12 +7,14 @@ import tar from 'tar-stream';
 import { resolveProblemFile } from "$lib/server/contentPaths";
 import { ProgramRunner, RunnerCrashError } from "./ProgramRunner";
 import ContainerPool from "./ContainerPool";
+import { LocalWorkspace } from "./LocalWorkspace";
 import { cojudgeContainerLabels } from "$lib/server/containerSession";
 
 const docker = new Dockerode();
 
 export class GoRunner extends ProgramRunner {
     private container: Dockerode.Container | null = null;
+    private local: LocalWorkspace | null = null;
     private compiled = false;
 
     constructor(problemId: string, testCases: any[], code: string) {
@@ -30,6 +32,17 @@ export class GoRunner extends ProgramRunner {
             const runnerCode = interactive
                 ? generateGoInteractiveRunner(problemData.functionName, this.testCases, interactive)
                 : generateGoRunner(problemData.functionName, problemData.params, this.testCases, problemData.outputType, className, problemData.checkGraphClone);
+
+            this.local = await LocalWorkspace.forLanguage('go');
+            if (this.local) {
+                await this.local.writeFiles({ 'go.mod': localGoMod('solution'), 'solution.go': this.code, 'main.go': runnerCode });
+                // Generous limit: without the install warm-up, the first build compiles the standard library.
+                const r = await this.local.exec('go', localGoBuildArgs(LocalWorkspace.exeName('main')), Number(EXECUTION_TIMEOUT_SECONDS) * 4);
+                if (r.exitCode === LINUX_TIMEOUT_CODE) throw new Error(TIMEOUT_MESSAGE);
+                if (r.exitCode !== 0) throw new Error(r.stderr || r.stdout);
+                this.compiled = true;
+                return;
+            }
 
             this.container = await ContainerPool.acquire(goImage);
             if (!this.container) {
@@ -86,6 +99,10 @@ export class GoRunner extends ProgramRunner {
             if (inspect.ExitCode !== 0) throw new Error(stderr || stdout);
             this.compiled = true;
         } catch (e) {
+            if (this.local) {
+                await this.local.dispose();
+                this.local = null;
+            }
             if (this.container) {
                 await ContainerPool.markForCleanup(this.container);
                 this.container = null;
@@ -95,6 +112,7 @@ export class GoRunner extends ProgramRunner {
     }
 
     async run(): Promise<string[]> {
+        if (this.compiled && this.local) return this.runLocal(this.local);
         if (!this.container || !this.compiled) {
             throw new Error('GoRunner: not compiled. Call compile() first.');
         }
@@ -131,6 +149,24 @@ export class GoRunner extends ProgramRunner {
                 await ContainerPool.release(goImage, this.container);
                 this.container = null;
             }
+            this.compiled = false;
+        }
+    }
+
+    private async runLocal(ws: LocalWorkspace): Promise<string[]> {
+        try {
+            const r = await ws.execProgram(LocalWorkspace.exeName('main'), [], Number(EXECUTION_TIMEOUT_SECONDS));
+            this.lastRunMetrics = { executionTimeMs: r.elapsedMs, memoryKB: 0 };
+            if (r.exitCode === LINUX_TIMEOUT_CODE) throw new Error(TIMEOUT_MESSAGE);
+            if (r.exitCode !== 0) throw new RunnerCrashError(r.stderr || r.stdout, r.stdout);
+            const stdout = this.parseInternalTiming(r.stdout);
+            return stdout.split('---\n').filter((res) => res.trim() !== '');
+        } catch (error: any) {
+            if (error && typeof error.partialStdout === 'string') throw error;
+            throw new Error(`${error}`);
+        } finally {
+            await ws.dispose();
+            this.local = null;
             this.compiled = false;
         }
     }
