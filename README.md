@@ -74,8 +74,8 @@ Courses grouped by pattern, with solved counts per category, bookmarks and searc
 </tr>
 <tr>
 <td width="40%" valign="middle">
-<h3>Problem packs (plugins)</h3>
-Add problems and courses from any GitHub repo, public or private: <code>cojudge plugin install leetcode-1000</code>, or one click on the Plugins page. Enable, disable, upgrade or remove packs at any time; installed packs work offline. <a href="https://github.com/cojudge/plugins#create-your-own-problem-set">Create your own</a>
+<h3>Plugins</h3>
+Explore our official plugins or <a href="docs/PLUGINS.md">create your own</a>. Install different runtimes, themes and problem packs to customize Cojudge to the way works best for you. Installed plugins work fully offline.
 </td>
 <td width="60%">
 <img src="screenshots/plugins.jpg" alt="Plugins page" width="100%" />
