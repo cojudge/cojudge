@@ -498,7 +498,29 @@
     function selectCourse(courseId: string) {
         showBookmarks = false;
         if (browser) localStorage.setItem(COURSE_STORAGE_KEY, courseId);
+        // Already-visited course: switch instantly from memory. The link's
+        // normal navigation still runs and refreshes it in the background.
+        if (courseCache.has(courseId)) optimisticCourseId = courseId;
     }
+
+    // Per-course payloads seen so far, so revisiting a tab doesn't wait for
+    // the server round-trip (#263).
+    type CourseView = { id: string; info: any; problems: Problem[] };
+    const courseCache = new Map<string, CourseView>();
+    let optimisticCourseId: string | null = null;
+    $: if (data?.selectedCourseId) {
+        courseCache.set(data.selectedCourseId, {
+            id: data.selectedCourseId,
+            info: data.selectedCourseInfo,
+            problems: (data.problems ?? []) as Problem[]
+        });
+        optimisticCourseId = null;
+    }
+    $: view = (optimisticCourseId && courseCache.get(optimisticCourseId)) || {
+        id: data?.selectedCourseId ?? null,
+        info: data?.selectedCourseInfo ?? null,
+        problems: (data?.problems ?? []) as Problem[]
+    };
 
     // Pending course-tab navigation (SvelteKit client nav waits for
     // __data.json, which can take seconds on slow connections). Shows a
@@ -508,7 +530,8 @@
     $: pendingCourseId = isCourseNavigating
         ? ($navigating?.to?.url?.searchParams?.get('course') ?? null)
         : null;
-    $: isTabPending = (courseId: string) => isCourseNavigating && pendingCourseId === courseId;
+    $: isTabPending = (courseId: string) =>
+        isCourseNavigating && pendingCourseId === courseId && optimisticCourseId !== courseId;
 
     // Selected course data from the server loader
     let courses: CourseSummary[] = [];
@@ -550,13 +573,13 @@
         draggedCourseId = null;
         dropTarget = null;
     }
-    $: selectedCourseId = data?.selectedCourseId ?? null;
-    $: selectedCourseProblems = (data?.problems ?? []) as Problem[];
-    $: courseDescription = data?.selectedCourseInfo?.description ?? "";
-    $: categoryOrder = data?.selectedCourseInfo?.["category-order"] ?? [];
+    $: selectedCourseId = view.id;
+    $: selectedCourseProblems = view.problems;
+    $: courseDescription = view.info?.description ?? "";
+    $: categoryOrder = view.info?.["category-order"] ?? [];
     // Course-provided display names for category keys (courseinfo.json "category-labels").
     let categoryLabels: Record<string, string> = {};
-    $: categoryLabels = data?.selectedCourseInfo?.["category-labels"] ?? {};
+    $: categoryLabels = view.info?.["category-labels"] ?? {};
     $: hasCustomContent =
         courses.some((c) => c.source === 'custom') ||
         selectedCourseProblems.some((p) => p.source === 'custom');
