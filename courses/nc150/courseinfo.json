@@ -20,6 +20,25 @@
         "math",
         "binary"
     ],
+    "category-labels": {
+        "array": "Arrays & Hashing",
+        "two-pointer": "Two Pointers",
+        "stack": "Stack",
+        "sliding-window": "Sliding Window",
+        "binary-search": "Binary Search",
+        "linked-list": "Linked List",
+        "tree": "Trees",
+        "trie": "Tries",
+        "heap": "Heap / Priority Queue",
+        "backtracking": "Backtracking",
+        "graph": "Graphs",
+        "dp-1d": "1-D Dynamic Programming",
+        "dp-2d": "2-D Dynamic Programming",
+        "interval": "Intervals",
+        "greedy": "Greedy",
+        "math": "Math & Geometry",
+        "binary": "Bit Manipulation"
+    },
     "problems-of-category": {
         "array": [
             "contains-duplicate",

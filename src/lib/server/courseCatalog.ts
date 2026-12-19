@@ -10,6 +10,9 @@ export type CourseInfo = {
     /** Optional per-course display numbers (problem id -> number shown
      *  in place of the metadata title prefix). */
     'problem-numbers'?: Record<string, number>;
+    /** Optional display labels for category keys ("dp-1d" ->
+     *  "1-D Dynamic Programming"); unlisted keys are prettified. */
+    'category-labels'?: Record<string, string>;
 };
 
 export type Course = {
@@ -65,12 +68,24 @@ export function parseCourseInfo(value: unknown): CourseInfo | null {
         }
     }
 
+    let categoryLabels: Record<string, string> | undefined = undefined;
+    const rawLabels = value['category-labels'];
+    if (rawLabels !== undefined) {
+        if (!isRecord(rawLabels)) return null;
+        categoryLabels = {};
+        for (const [category, label] of Object.entries(rawLabels)) {
+            if (!category.trim() || typeof label !== 'string' || !label.trim()) return null;
+            categoryLabels[category] = label.trim();
+        }
+    }
+
     return {
         title: value.title,
         description: value.description ?? '',
         'category-order': categoryOrder ? [...categoryOrder] as string[] : [],
         'problems-of-category': Object.fromEntries(mappingEntries),
-        ...(problemNumbers !== undefined ? { 'problem-numbers': problemNumbers } : {})
+        ...(problemNumbers !== undefined ? { 'problem-numbers': problemNumbers } : {}),
+        ...(categoryLabels !== undefined ? { 'category-labels': categoryLabels } : {})
     };
 }
 

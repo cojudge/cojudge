@@ -551,6 +551,9 @@
     $: selectedCourseProblems = (data?.problems ?? []) as Problem[];
     $: courseDescription = data?.selectedCourseInfo?.description ?? "";
     $: categoryOrder = data?.selectedCourseInfo?.["category-order"] ?? [];
+    // Course-provided display names for category keys (courseinfo.json "category-labels").
+    let categoryLabels: Record<string, string> = {};
+    $: categoryLabels = data?.selectedCourseInfo?.["category-labels"] ?? {};
     $: hasCustomContent =
         courses.some((c) => c.source === 'custom') ||
         selectedCourseProblems.some((p) => p.source === 'custom');
@@ -2470,7 +2473,7 @@
         const rb = orderMap[b] ?? Number.POSITIVE_INFINITY;
         if (ra !== rb) return ra - rb;
         // fallback stable sort by pretty name
-        return pretty(a).localeCompare(pretty(b));
+        return (categoryLabels[a] ?? pretty(a)).localeCompare(categoryLabels[b] ?? pretty(b));
     }) as key}
         <div class="group" class:stale={isCourseNavigating}>
             <button
@@ -2482,7 +2485,7 @@
                     <span class="chevron"
                         >{isGroupOpenMap[key] ? "▾" : "▸"}</span
                     >
-                    <span class="group-title">{pretty(key)}</span>
+                    <span class="group-title">{categoryLabels[key] ?? pretty(key)}</span>
                 </div>
                 <div class="group-right">
                     <span class="group-count"
