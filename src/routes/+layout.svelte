@@ -6,6 +6,7 @@
 	import { isDesktopRuntime } from '$lib/firebaseSettings';
 	import favicon from '$lib/assets/favicon.svg';
 	import { themePlugins } from '$lib/themes';
+	import backgroundImage, { backgroundAreaForPath } from '$lib/stores/backgroundImage';
 	import '../app.css';
 
 	let { children, data } = $props();
@@ -14,6 +15,17 @@
 	// editor and the theme pickers can offer them.
 	$effect(() => {
 		themePlugins.set(data.themes ?? []);
+	});
+
+	// Background image only on the areas the user enabled (home / problem pages).
+	const backgroundArea = $derived(backgroundAreaForPath($page.url.pathname));
+	const showBackground = $derived(
+		!!$backgroundImage.image && backgroundArea !== null && $backgroundImage.showOn[backgroundArea]
+	);
+	// Lets opaque page wrappers (the problem workspace) turn transparent while it shows.
+	$effect(() => {
+		if (showBackground) document.documentElement.dataset.bgImage = '';
+		else delete document.documentElement.dataset.bgImage;
 	});
 
 	let zoom = 1;
@@ -75,3 +87,30 @@
 
 {@render children?.()}
 <AppDialog />
+
+<!-- User background image: painted behind the app (negative z-index), so it shows in
+     empty areas while cards, tables and the editor keep their solid backgrounds. -->
+{#if showBackground}
+	<div
+		class="app-background-image"
+		aria-hidden="true"
+		style:background-image={`url("${$backgroundImage.image}")`}
+		style:opacity={$backgroundImage.opacity}
+	></div>
+{/if}
+
+<style>
+	.app-background-image {
+		position: fixed;
+		inset: 0;
+		z-index: -1;
+		pointer-events: none;
+		background-position: center;
+		background-size: cover;
+		background-repeat: no-repeat;
+	}
+	/* The problem page paints its gaps with a solid .workspace; let the image show there. */
+	:global(html[data-bg-image] .workspace) {
+		background-color: transparent;
+	}
+</style>

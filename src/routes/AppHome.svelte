@@ -34,6 +34,8 @@
     import gameResultsStore, { type GameResult } from '$lib/stores/gameResultsStore';
     import CloudSyncModal from "$lib/components/CloudSyncModal.svelte";
     import DockerSettingsModal from "$lib/components/DockerSettingsModal.svelte";
+    import BackgroundImageModal from "$lib/components/BackgroundImageModal.svelte";
+    import backgroundImage from "$lib/stores/backgroundImage";
     import UpdatePromptModal from "$lib/components/UpdatePromptModal.svelte";
     import {
         APP_UPDATE_RELEASES_URL,
@@ -89,6 +91,7 @@
     let manageProblemsError = '';
     let showCliSettings = false;
     let showDockerSettings = false;
+    let showBackgroundSettings = false;
     let dockerConnected = false;
     let dockerStatusChecking = false;
     let cliSettingsCard: HTMLElement | null = null;
@@ -551,6 +554,9 @@
     $: selectedCourseProblems = (data?.problems ?? []) as Problem[];
     $: courseDescription = data?.selectedCourseInfo?.description ?? "";
     $: categoryOrder = data?.selectedCourseInfo?.["category-order"] ?? [];
+    // Course-provided display names for category keys (courseinfo.json "category-labels").
+    let categoryLabels: Record<string, string> = {};
+    $: categoryLabels = data?.selectedCourseInfo?.["category-labels"] ?? {};
     $: hasCustomContent =
         courses.some((c) => c.source === 'custom') ||
         selectedCourseProblems.some((p) => p.source === 'custom');
@@ -674,14 +680,25 @@
 
     let totalProblems = 0;
     let solvedCount = 0;
+    // Per-difficulty solved/total for the current course (#256).
+    const DIFFICULTIES = ['Easy', 'Medium', 'Hard'] as const;
+    let difficultyProgress: { label: string; solved: number; total: number }[] = [];
     $: (function computeOverall() {
         const source = (typeof baseProblems !== 'undefined' ? baseProblems : selectedCourseProblems) as Problem[];
         totalProblems = source.length;
         let done = 0;
+        const byDifficulty = DIFFICULTIES.map((label) => ({ label, solved: 0, total: 0 }));
         for (const p of source) {
-            if (checkMap[p.id]) done++;
+            const solved = !!checkMap[p.id];
+            if (solved) done++;
+            const bucket = byDifficulty.find((d) => d.label.toLowerCase() === p.difficulty?.toLowerCase());
+            if (bucket) {
+                bucket.total++;
+                if (solved) bucket.solved++;
+            }
         }
         solvedCount = done;
+        difficultyProgress = byDifficulty.filter((d) => d.total > 0);
     })();
 
     function downloadProgressBackup(data: Record<string, unknown>) {
@@ -999,7 +1016,7 @@
             return;
         }
         // Note: Docker settings modal handles its own Escape/Tab via DockerSettingsModal.
-        if (showDockerSettings) return;
+        if (showDockerSettings || showBackgroundSettings) return;
         if (showUpdatePrompt && event.key === 'Escape') {
             // The install keeps running in the background; the dialog must
             // stay dismissible so it can never trap the user on this screen.
@@ -1326,6 +1343,17 @@
         } finally {
             dockerStatusChecking = false;
         }
+    }
+
+    function openBackgroundSettings() {
+        showDropdown = false;
+        showBackgroundSettings = true;
+    }
+
+    async function closeBackgroundSettings() {
+        showBackgroundSettings = false;
+        await tick();
+        dropdownToggleButton?.focus();
     }
 
     async function closeDockerSettings() {
@@ -1935,6 +1963,24 @@
                     <button
                         class="dropdown-item"
                         role="menuitem"
+                        onclick={openBackgroundSettings}
+                        title="Show your own image behind Cojudge"
+                    >
+                        <span class="dropdown-item-content">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                                <circle cx="9" cy="9" r="2"></circle>
+                                <path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"></path>
+                            </svg>
+                            Background image
+                        </span>
+                        <span class:configured={!!$backgroundImage.image} class="firebase-menu-status">
+                            {$backgroundImage.image ? 'On' : 'Off'}
+                        </span>
+                    </button>
+                    <button
+                        class="dropdown-item"
+                        role="menuitem"
                         onclick={() => void openUpdateFromMenu()}
                         title={isDesktopMode ? 'Check GitHub Releases for a newer Cojudge build' : 'Open Cojudge on GitHub'}
                     >
@@ -2138,6 +2184,7 @@
             </div>
         </div>
     {/if}
+    <BackgroundImageModal open={showBackgroundSettings} onClose={closeBackgroundSettings} />
     {#if showDockerSettings && isDesktopMode && !$page.data.isDemoSite}
         <DockerSettingsModal open={showDockerSettings} onClose={closeDockerSettings} onSaved={handleDockerSaved} />
     {/if}
@@ -2415,6 +2462,16 @@
                 ></div>
             </div>
         </div>
+        {#if difficultyProgress.length > 0}
+            <div class="difficulty-progress" aria-label="Solved by difficulty">
+                {#each difficultyProgress as d (d.label)}
+                    <span class="difficulty-stat {d.label.toLowerCase()}">
+                        <span class="difficulty-stat-label">{d.label}</span>
+                        {d.solved} / {d.total}
+                    </span>
+                {/each}
+            </div>
+        {/if}
         {#if showBookmarks}
             <p>Problems you bookmarked for later. Toggle the bookmark icon next to any problem to add or remove it here.</p>
         {:else}
@@ -2470,7 +2527,7 @@
         const rb = orderMap[b] ?? Number.POSITIVE_INFINITY;
         if (ra !== rb) return ra - rb;
         // fallback stable sort by pretty name
-        return pretty(a).localeCompare(pretty(b));
+        return (categoryLabels[a] ?? pretty(a)).localeCompare(categoryLabels[b] ?? pretty(b));
     }) as key}
         <div class="group" class:stale={isCourseNavigating}>
             <button
@@ -2482,7 +2539,7 @@
                     <span class="chevron"
                         >{isGroupOpenMap[key] ? "▾" : "▸"}</span
                     >
-                    <span class="group-title">{pretty(key)}</span>
+                    <span class="group-title">{categoryLabels[key] ?? pretty(key)}</span>
                 </div>
                 <div class="group-right">
                     <span class="group-count"
@@ -2702,6 +2759,26 @@
         min-width: 72px;
         text-align: center;
     }
+    .difficulty-progress {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--spacing-3);
+        margin: calc(-1 * var(--spacing-1)) 0 var(--spacing-3);
+        font-size: 0.85rem;
+        color: var(--color-text);
+    }
+    .difficulty-stat {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-variant-numeric: tabular-nums;
+    }
+    .difficulty-stat-label {
+        font-weight: 600;
+    }
+    .difficulty-stat.easy .difficulty-stat-label { color: var(--color-easy); }
+    .difficulty-stat.medium .difficulty-stat-label { color: var(--color-medium); }
+    .difficulty-stat.hard .difficulty-stat-label { color: var(--color-hard); }
     .intro-progressbar {
         position: relative;
         flex: 1 1 auto;
@@ -2890,6 +2967,12 @@
     .btn:disabled {
         opacity: 0.6;
         cursor: not-allowed;
+    }
+    /* --color-btn is usually unset (transparent); keep the header buttons solid over a
+       background image. Scoped so styled buttons (e.g. the primary Done) keep their colours. */
+    :global(html[data-bg-image]) .playground-btn,
+    :global(html[data-bg-image]) .dropdown-trigger {
+        background: var(--color-btn, var(--color-bg));
     }
     .hidden-file-input { display: none; }
     .home-modal-shell {

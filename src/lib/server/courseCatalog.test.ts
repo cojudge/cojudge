@@ -22,6 +22,15 @@ const blind75Info: CourseInfo = {
 };
 
 describe('course catalog', () => {
+    it('parses optional category-labels and rejects malformed ones', () => {
+        const parsed = parseCourseInfo({ ...blind75Info, 'category-labels': { array: ' Arrays & Hashing ' } });
+        expect(parsed?.['category-labels']).toEqual({ array: 'Arrays & Hashing' });
+        expect(parseCourseInfo(blind75Info)).not.toHaveProperty('category-labels');
+        expect(parseCourseInfo({ ...blind75Info, 'category-labels': ['Arrays'] })).toBeNull();
+        expect(parseCourseInfo({ ...blind75Info, 'category-labels': { array: '' } })).toBeNull();
+        expect(parseCourseInfo({ ...blind75Info, 'category-labels': { array: 3 } })).toBeNull();
+    });
+
     it('discovers only valid, safely named course entries', async () => {
         const coursesDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cojudge-courses-'));
         try {
