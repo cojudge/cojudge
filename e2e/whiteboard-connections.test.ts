@@ -229,7 +229,11 @@ test('focus mode hides controls, persists and supports macOS Option+Z', async ({
 	const styles = page.getByLabel('Element styles');
 	await expect(styles).toBeVisible();
 	await page.getByLabel('Open main menu').click();
-	await page.getByRole('button', { name: 'Focus mode' }).click();
+	const toggle = page.getByRole('button', { name: 'Focus mode' });
+	await toggle.click();
+	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByRole('button', { name: 'Canvas grid' })).toBeVisible();
+	await page.getByLabel('Open main menu').click();
 	await expect(styles).toBeHidden();
 	await expect(page.getByLabel('Zoom in')).toBeHidden();
 	await expect(page.getByLabel('Open help')).toBeHidden();

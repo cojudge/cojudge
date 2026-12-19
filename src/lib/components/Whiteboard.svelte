@@ -2262,8 +2262,6 @@
 
 	function toggleFocusMode(): void {
 		focusMode = !focusMode;
-		showMainMenu = false;
-		canvasElement?.focus({ preventScroll: true });
 		try {
 			localStorage.setItem(focusModeKey, String(focusMode));
 		} catch {
