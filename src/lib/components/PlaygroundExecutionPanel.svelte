@@ -1389,10 +1389,10 @@
         margin-top: auto;
         justify-content: flex-end;
         align-items: center;
-        /* Equal 17px top/bottom so the row sits centred between the top
+        /* Equal 15px top/bottom so the row sits centred between the top
            border and the window's bottom edge (the playground panel is
            flush with it) instead of hugging the border. */
-        padding: 17px var(--spacing-3);
+        padding: 15px var(--spacing-3);
         border-top: 1px solid var(--color-border);
     }
 
