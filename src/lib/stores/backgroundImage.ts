@@ -1,5 +1,5 @@
 // User-chosen background image (#257): picked from a local file and drawn as
-// a translucent, click-through layer over the whole app. Device-local: the
+// a click-through layer behind the app (cards and panels stay opaque). Device-local: the
 // image lives in IndexedDB (too large for localStorage) and the opacity in
 // localStorage. Not part of cloud sync or progress backups.
 import { writable } from 'svelte/store';
@@ -7,9 +7,9 @@ import { writable } from 'svelte/store';
 // Plain check instead of $app/environment so the pure helpers stay unit-testable.
 const browser = typeof window !== 'undefined' && typeof localStorage !== 'undefined';
 
-export const BACKGROUND_OPACITY_MIN = 0.05;
-export const BACKGROUND_OPACITY_MAX = 0.6;
-export const BACKGROUND_OPACITY_DEFAULT = 0.15;
+export const BACKGROUND_OPACITY_MIN = 0.1;
+export const BACKGROUND_OPACITY_MAX = 1;
+export const BACKGROUND_OPACITY_DEFAULT = 0.5;
 /** Larger files would bloat IndexedDB and slow down the first paint. */
 export const BACKGROUND_MAX_BYTES = 10 * 1024 * 1024;
 export const BACKGROUND_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif';

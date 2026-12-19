@@ -128,7 +128,7 @@
                     oninput={(e) => setBackgroundOpacity(Number((e.currentTarget as HTMLInputElement).value))}
                 />
             </label>
-            <p class="hint">PNG, JPEG, WebP or GIF up to 10 MB. Keep it low so code stays readable.</p>
+            <p class="hint">PNG, JPEG, WebP or GIF up to 10 MB. It shows behind the app; panels and the editor stay solid.</p>
 
             <div class="home-modal-actions">
                 <button class="btn modal-primary-btn" type="button" onclick={close} disabled={busy}>Done</button>

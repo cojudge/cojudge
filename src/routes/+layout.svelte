@@ -77,7 +77,8 @@
 {@render children?.()}
 <AppDialog />
 
-<!-- User background image: a translucent layer over the app that never takes clicks. -->
+<!-- User background image: painted behind the app (negative z-index), so it shows in
+     empty areas while cards, tables and the editor keep their solid backgrounds. -->
 {#if $backgroundImage.image}
 	<div
 		class="app-background-image"
@@ -91,7 +92,7 @@
 	.app-background-image {
 		position: fixed;
 		inset: 0;
-		z-index: 2147483000;
+		z-index: -1;
 		pointer-events: none;
 		background-position: center;
 		background-size: cover;
