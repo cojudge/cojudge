@@ -324,7 +324,9 @@ fn open_new_window(app: &tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn new_window(app: tauri::AppHandle) -> Result<(), String> {
+async fn new_window(app: tauri::AppHandle) -> Result<(), String> {
+    // WebView2 window creation deadlocks in synchronous IPC callbacks on
+    // Windows. Async commands execute outside that callback on Tauri's runtime.
     open_new_window(&app)
 }
 
@@ -1053,9 +1055,12 @@ fn main() {
         ])
         .on_menu_event(|app, event| {
             if event.id().0.as_str() == NEW_WINDOW_MENU_ID {
-                if let Err(error) = open_new_window(app) {
-                    eprintln!("failed to open a new window: {error}");
-                }
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(error) = new_window(app).await {
+                        eprintln!("failed to open a new window: {error}");
+                    }
+                });
             }
         })
         .setup(|app| {
