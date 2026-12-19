@@ -28,9 +28,11 @@ with no restart.
 ### Built-in problem sets
 
 Blind 75 and NeetCode 150 ship with Cojudge itself, so there is no pack to
-uninstall — but they can be hidden like any pack. The Plugins page lists them
-under **Built-in problem sets** on the Installed tab with the same
-Enabled/Disabled toggle, and the CLI takes the same verbs:
+uninstall — but they can be hidden like any pack. On the Plugins page they
+appear in the **Installed** list as built-in entries (marked “Built-in”, with
+the Blind/NeetCode tile icons) with the same Enabled/Disabled toggle, just no
+Upgrade or Uninstall. They count as the oldest installs for the Latest/Oldest
+sort (first under Oldest, last under Latest), and the CLI takes the same verbs:
 
 ```bash
 cojudge plugin list              # also shows the built-in sets and their state

@@ -19,6 +19,10 @@
 		installedAt?: number;
 		/** icon.png bundled in the installed plugin (shown offline). */
 		hasIcon?: boolean;
+		/** A built-in problem set shown as a fake installed item: toggle-only,
+		 *  no Upgrade/Uninstall (see builtinRows). */
+		builtin?: boolean;
+		problems?: number;
 	};
 	/** A problem set that ships with Cojudge (Blind 75, NeetCode 150, ...):
 	 *  no install/uninstall, just an on/off tab toggle. */
@@ -195,23 +199,52 @@
 
 	const installedById = $derived(new Map(installed.map((p) => [p.id, p])));
 	const catalogById = $derived(new Map(catalog.map((e) => [e.id, e])));
+	/** Tile icons shipped with Cojudge for its built-in problem sets
+	 *  (static/builtin/, served offline like an installed plugin's icon.png). */
+	const BUILTIN_ICONS: Record<string, string> = {
+		blind75: '/builtin/blind75.png',
+		nc150: '/builtin/nc150.png'
+	};
 	/** Thumbnail for a card: catalog entries carry one, installed plugins reuse it by id. */
 	function thumbnailOf(id: string, own?: string): string | undefined {
 		const mine = installedById.get(id);
 		if (mine?.hasIcon) return `/api/plugins/icon/${encodeURIComponent(id)}?v=${mine.installedAt ?? 0}`;
+		if (BUILTIN_ICONS[id]) return BUILTIN_ICONS[id];
 		return own ?? catalogById.get(id)?.thumbnail;
 	}
 
-	const sortedInstalled = $derived(
-		installed
+	/** Built-in problem sets as fake installed items: same card, same
+	 *  search/filter/pagination, but toggle-only (no Upgrade/Uninstall). */
+	const builtinRows = $derived<Installed[]>(
+		builtinCourses.map((c) => ({
+			id: c.id,
+			name: c.title,
+			version: '',
+			description: c.problems > 0 ? `Ships with Cojudge · ${c.problems} problems` : 'Ships with Cojudge',
+			source: '',
+			enabled: c.enabled,
+			kind: 'problems',
+			installedAt: 0,
+			builtin: true,
+			problems: c.problems
+		}))
+	);
+	/** Installed list incl. built-ins, oldest first. Built-ins carry
+	 *  installedAt 0 (they ship with Cojudge, before any pack), so Latest
+	 *  puts them on the last page and Oldest on the first — they sort like
+	 *  the oldest installs instead of repeating in a section on every page. */
+	const sortedAll = $derived(
+		[...builtinRows, ...installed]
 			.map((p, i) => ({ p, i }))
 			.sort((a, b) => (a.p.installedAt ?? 0) - (b.p.installedAt ?? 0) || a.i - b.i)
 			.map((x) => x.p)
 	);
 	const ordered = $derived<(Installed | CatalogEntry)[]>(
 		(() => {
-			const oldestFirst: (Installed | CatalogEntry)[] = tab === 'installed' ? sortedInstalled : catalog;
-			return sortOrder === 'latest' ? [...oldestFirst].reverse() : oldestFirst;
+			if (tab !== 'installed') {
+				return sortOrder === 'latest' ? [...catalog].reverse() : catalog;
+			}
+			return sortOrder === 'latest' ? [...sortedAll].reverse() : sortedAll;
 		})()
 	);
 	const filtered = $derived(ordered.filter(matches));
@@ -220,12 +253,6 @@
 	const pageItems = $derived(filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize));
 	const visibleInstalled = $derived(tab === 'installed' ? (pageItems as Installed[]) : []);
 	const visibleCatalog = $derived(tab === 'explore' ? (pageItems as CatalogEntry[]) : []);
-	/** Built-in sets under the same search/kind filters (they are problem packs). */
-	const filteredBuiltin = $derived(
-		builtinCourses.filter((c) =>
-			matches({ id: c.id, name: c.title, description: c.description, source: 'built-in', kind: 'problems' })
-		)
-	);
 	const isLastVisibleCourse = $derived(visibleCourseCount <= 1);
 
 	function goToPage(i: number) {
@@ -309,7 +336,7 @@
 		tick().then(fitPageSize);
 	});
 
-	const installedKey = $derived(installed.map((p) => p.id).join('\n'));
+	const installedKey = $derived([...installed, ...builtinCourses].map((p) => p.id).join('\n'));
 
 	function setTab(next: 'installed' | 'explore') {
 		if (tab !== next) pageIndex = 0;
@@ -731,7 +758,7 @@
 			<span class="help" bind:this={helpEl} tabindex="0" role="button" aria-label="About plugins" aria-describedby="plugins-help">
 				?
 				<span class="help-tip" id="plugins-help" role="tooltip">
-					Problem packs add problems and courses; runtimes run code on your computer without Docker; themes restyle the app and the code editor. Installed plugins work offline. The built-in problem sets (Blind 75, NeetCode 150) listed under Built-in problem sets can be shown or hidden here too.
+					Problem packs add problems and courses; runtimes run code on your computer without Docker; themes restyle the app and the code editor. Installed plugins work offline. The built-in problem sets (Blind 75, NeetCode 150) appear in the Installed list too, marked Built-in — they can be shown or hidden here, but not upgraded or uninstalled.
 					{#if pluginsDir}
 						<span class="dir">Folder: <code>{pluginsDir}</code></span>
 						<button class="open-dir" type="button" onclick={revealPluginsDir} disabled={revealing}>{revealing ? 'Opening…' : 'Open folder'}</button>
@@ -744,7 +771,7 @@
 
 	<div class="tabs" role="tablist">
 		<button role="tab" aria-selected={tab === 'installed'} class:active={tab === 'installed'} onclick={() => setTab('installed')}>
-			Installed ({installed.length})
+			Installed ({installed.length + builtinCourses.length})
 		</button>
 		<button role="tab" aria-selected={tab === 'explore'} class:active={tab === 'explore'} onclick={openExplore}>
 			Explore
@@ -798,7 +825,7 @@
 
 	{#if tab === 'installed'}
 		<div class="list-area" bind:this={listArea}>
-		{#if installed.length === 0}
+		{#if installed.length === 0 && builtinCourses.length === 0}
 			<p class="empty">No plugins installed yet. You can install problem packs, runtimes and themes from <button class="link" onclick={openExplore}>Explore</button>.</p>
 		{/if}
 		<ul class="cards">
@@ -808,7 +835,7 @@
 						<img class="thumb" src={thumbnailOf(p.id)} alt="" width="56" height="56" loading="lazy" decoding="async" onerror={(ev) => ((ev.currentTarget as HTMLImageElement).style.display = 'none')} />
 					{/if}
 					<div class="meta">
-						<h2>{p.name} <span class="ver">v{p.version}</span>{@render kindTag(p.kind)}</h2>
+						<h2>{p.name} {#if p.version}<span class="ver">v{p.version}</span>{/if}{@render kindTag(p.kind)}{#if p.builtin}<span class="tag tag-builtin">Built-in</span>{/if}</h2>
 						<p>{p.description}</p>
 						<p class="src"><code>{p.id}</code>{#if p.source}{' · '}{p.source}{/if}{#if p.kind === 'runtime'}{' · '}runs without Docker{/if}</p>
 						{#if runningJob?.targetId === p.id}
@@ -821,12 +848,21 @@
 								<svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
 							</a>
 						{/if}
-						<label class="toggle" title={p.enabled ? 'Disable' : 'Enable'}>
+						<label
+							class="toggle"
+							title={p.builtin
+								? p.enabled && isLastVisibleCourse
+									? 'Keep at least one problem set enabled'
+									: p.enabled ? 'Hide this problem set' : 'Show this problem set'
+								: p.enabled ? 'Disable' : 'Enable'}
+						>
 							<input
 								type="checkbox"
 								checked={p.enabled}
-								disabled={isBusy}
-								onchange={() => act(p.enabled ? 'disable' : 'enable', { id: p.id }, `${p.enabled ? 'Disabled' : 'Enabled'} ${p.name}`)}
+								disabled={isBusy || (p.builtin && p.enabled && isLastVisibleCourse)}
+								onchange={() => p.builtin
+									? act(p.enabled ? 'disableCourse' : 'enableCourse', { id: p.id }, `${p.enabled ? 'Hidden' : 'Shown'} ${p.name}`)
+									: act(p.enabled ? 'disable' : 'enable', { id: p.id }, `${p.enabled ? 'Disabled' : 'Enabled'} ${p.name}`)}
 							/>
 							{p.enabled ? 'Enabled' : 'Disabled'}
 						</label>
@@ -841,53 +877,24 @@
 						{/if}
 						{#if runningJob?.targetId === p.id}
 							{@render cancelButton()}
-						{:else if p.source && githubUrl(p.source)}
+						{:else if !p.builtin && p.source && githubUrl(p.source)}
 							<button disabled={isBusy} onclick={() => startInstall('upgrade', { id: p.id })}>Upgrade</button>
 						{/if}
-						<button
-							class="danger"
-							disabled={isBusy}
-							onclick={async () => (await showConfirm(`Uninstall ${p.name}? Your progress is kept.`, { title: 'Uninstall plugin?', confirmLabel: 'Uninstall', tone: 'danger' })) && act('uninstall', { id: p.id }, `Uninstalled ${p.name}`)}
-						>
-							Uninstall
-						</button>
+						{#if !p.builtin}
+							<button
+								class="danger"
+								disabled={isBusy}
+								onclick={async () => (await showConfirm(`Uninstall ${p.name}? Your progress is kept.`, { title: 'Uninstall plugin?', confirmLabel: 'Uninstall', tone: 'danger' })) && act('uninstall', { id: p.id }, `Uninstalled ${p.name}`)}
+							>
+								Uninstall
+							</button>
+						{/if}
 					</div>
 				</li>
 			{/each}
 		</ul>
 		{#if filtered.length === 0 && (query.trim() || kindFilter !== 'all')}
 			<p class="empty">No plugins match. <button class="link" onclick={() => { query = ''; kindFilter = 'all'; pageIndex = 0; }}>Clear filters</button></p>
-		{/if}
-		{#if filteredBuiltin.length > 0}
-			<h2 class="builtin-heading">Built-in problem sets</h2>
-			<ul class="cards">
-				{#each filteredBuiltin as c (c.id)}
-					<li class="card" class:disabled={!c.enabled}>
-						<div class="meta">
-							<h2>{c.title}<span class="tag tag-builtin">Built-in</span></h2>
-							<p>Ships with Cojudge{#if c.problems}{' · '}{c.problems} problems{/if}</p>
-							<p class="src"><code>{c.id}</code></p>
-						</div>
-						<div class="actions">
-							<label
-								class="toggle"
-								title={c.enabled && isLastVisibleCourse
-									? 'Keep at least one problem set enabled'
-									: c.enabled ? 'Hide this problem set' : 'Show this problem set'}
-							>
-								<input
-									type="checkbox"
-									checked={c.enabled}
-									disabled={isBusy || (c.enabled && isLastVisibleCourse)}
-									onchange={() => act(c.enabled ? 'disableCourse' : 'enableCourse', { id: c.id }, `${c.enabled ? 'Hidden' : 'Shown'} ${c.title}`)}
-								/>
-								{c.enabled ? 'Enabled' : 'Disabled'}
-							</label>
-						</div>
-					</li>
-				{/each}
-			</ul>
-			<p class="builtin-note">Built-in sets can't be uninstalled. Disabling hides the course tab; the problems stay available through other sets that list them.</p>
 		{/if}
 		</div>
 	{:else}
@@ -1394,15 +1401,6 @@
 	}
 	.tag:hover { opacity: 1; }
 	.tag-builtin { color: var(--color-text-secondary); cursor: default; }
-	.builtin-heading {
-		margin: 1.25rem 0 0.5rem;
-		font-size: 1rem;
-	}
-	.builtin-note {
-		color: var(--color-text-secondary);
-		font-size: 0.85rem;
-		margin: 0.5rem 0 0;
-	}
 	.tag-problems { color: var(--color-highlight); }
 	.tag-runtime { color: var(--color-easy); }
 	.tag-theme { color: var(--color-medium); }
