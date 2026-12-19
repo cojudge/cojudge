@@ -547,6 +547,9 @@
     $: pendingCourseId = isCourseNavigating
         ? ($navigating?.to?.url?.searchParams?.get('course') ?? null)
         : null;
+    // A cached course is already the requested content, even while its
+    // background navigation is refreshing the server data.
+    $: isCourseContentStale = isCourseNavigating && pendingCourseId !== view.id;
     $: isTabPending = (courseId: string) =>
         isCourseNavigating && pendingCourseId === courseId && optimisticCourseId !== courseId;
 
@@ -860,6 +863,7 @@
             await tauriInternals?.invoke('new_window');
         } catch (error) {
             console.error('Failed to open a new window:', error);
+            showImportNotice(`Failed to open a new window: ${normalizeUpdateErrorMessage(error)}`, true);
         }
     }
 
@@ -2450,6 +2454,8 @@
                 ondrop={onTabDrop}
                 ondragend={onTabDragEnd}
                 href={`/?course=${encodeURIComponent(course.id)}`}
+                data-sveltekit-noscroll
+                data-sveltekit-keepfocus
                 aria-current={!showBookmarks && course.id === selectedCourseId ? "page" : undefined}
                 aria-disabled={isTabPending(course.id) ? 'true' : undefined}
                 onclick={() => selectCourse(course.id)}
@@ -2483,7 +2489,7 @@
             {/if}
         </div>
     {/if}
-    <div class="intro" class:stale={isCourseNavigating} aria-busy={isCourseNavigating || undefined}>
+    <div class="intro" class:stale={isCourseContentStale} aria-busy={isCourseContentStale || undefined}>
         <!-- Overall progress at top of intro -->
         <div class="overall">
             <div class="overall-count" aria-live="polite">
@@ -2519,7 +2525,7 @@
         {/if}
     </div>
 
-    <div class="search-container" class:stale={isCourseNavigating}>
+    <div class="search-container" class:stale={isCourseContentStale}>
         <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
@@ -2569,7 +2575,7 @@
         // fallback stable sort by pretty name
         return (categoryLabels[a] ?? pretty(a)).localeCompare(categoryLabels[b] ?? pretty(b));
     }) as key}
-        <div class="group" class:stale={isCourseNavigating}>
+        <div class="group" class:stale={isCourseContentStale}>
             <button
                 class="group-header {isGroupOpenMap[key] ? 'open' : ''}"
                 onclick={() => toggleGroup(key)}
