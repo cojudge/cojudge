@@ -677,14 +677,25 @@
 
     let totalProblems = 0;
     let solvedCount = 0;
+    // Per-difficulty solved/total for the current course (#256).
+    const DIFFICULTIES = ['Easy', 'Medium', 'Hard'] as const;
+    let difficultyProgress: { label: string; solved: number; total: number }[] = [];
     $: (function computeOverall() {
         const source = (typeof baseProblems !== 'undefined' ? baseProblems : selectedCourseProblems) as Problem[];
         totalProblems = source.length;
         let done = 0;
+        const byDifficulty = DIFFICULTIES.map((label) => ({ label, solved: 0, total: 0 }));
         for (const p of source) {
-            if (checkMap[p.id]) done++;
+            const solved = !!checkMap[p.id];
+            if (solved) done++;
+            const bucket = byDifficulty.find((d) => d.label.toLowerCase() === p.difficulty?.toLowerCase());
+            if (bucket) {
+                bucket.total++;
+                if (solved) bucket.solved++;
+            }
         }
         solvedCount = done;
+        difficultyProgress = byDifficulty.filter((d) => d.total > 0);
     })();
 
     function downloadProgressBackup(data: Record<string, unknown>) {
@@ -2418,6 +2429,16 @@
                 ></div>
             </div>
         </div>
+        {#if difficultyProgress.length > 0}
+            <div class="difficulty-progress" aria-label="Solved by difficulty">
+                {#each difficultyProgress as d (d.label)}
+                    <span class="difficulty-stat {d.label.toLowerCase()}">
+                        <span class="difficulty-stat-label">{d.label}</span>
+                        {d.solved} / {d.total}
+                    </span>
+                {/each}
+            </div>
+        {/if}
         {#if showBookmarks}
             <p>Problems you bookmarked for later. Toggle the bookmark icon next to any problem to add or remove it here.</p>
         {:else}
@@ -2705,6 +2726,26 @@
         min-width: 72px;
         text-align: center;
     }
+    .difficulty-progress {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--spacing-3);
+        margin: calc(-1 * var(--spacing-1)) 0 var(--spacing-3);
+        font-size: 0.85rem;
+        color: var(--color-text);
+    }
+    .difficulty-stat {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-variant-numeric: tabular-nums;
+    }
+    .difficulty-stat-label {
+        font-weight: 600;
+    }
+    .difficulty-stat.easy .difficulty-stat-label { color: var(--color-easy); }
+    .difficulty-stat.medium .difficulty-stat-label { color: var(--color-medium); }
+    .difficulty-stat.hard .difficulty-stat-label { color: var(--color-hard); }
     .intro-progressbar {
         position: relative;
         flex: 1 1 auto;
