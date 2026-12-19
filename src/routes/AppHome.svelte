@@ -2082,16 +2082,17 @@
                             {/if}
                         </button>
                         {#if isDesktopMode}
-                            <button
-                                class="startup-toggle"
-                                role="menuitemcheckbox"
-                                aria-checked={autoCheckAppUpdatesEnabled}
-                                aria-label="Automatically check for updates on startup"
-                                title="Automatically check for updates on startup"
-                                onclick={toggleAutomaticUpdates}
-                            >
-                                <span aria-hidden="true"></span>
-                            </button>
+                            <Tooltip text="Check on startup" pos="top">
+                                <button
+                                    class="startup-toggle"
+                                    role="menuitemcheckbox"
+                                    aria-checked={autoCheckAppUpdatesEnabled}
+                                    aria-label="Automatically check for updates on startup"
+                                    onclick={toggleAutomaticUpdates}
+                                >
+                                    <span aria-hidden="true"></span>
+                                </button>
+                            </Tooltip>
                         {/if}
                     </div>
                 </div>
@@ -3059,7 +3060,13 @@
     .update-row .dropdown-item { flex: 1; min-width: 0; padding-right: 0.25rem; flex-wrap: wrap; }
     .update-row .dropdown-item-content { white-space: normal; overflow-wrap: anywhere; }
     .update-row svg { flex-shrink: 0; }
+    .update-row :global(.tooltip-box.showtop) {
+        left: auto;
+        right: 0;
+        transform: none;
+    }
     .startup-toggle {
+        height: 100%;
         padding: 0 1rem 0 0.5rem;
         border: 0;
         background: transparent;

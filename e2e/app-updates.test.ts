@@ -27,9 +27,15 @@ test('desktop startup checks can be disabled without disabling manual checks', a
 	};
 	await openMenu();
 	const toggle = page.getByRole('menuitemcheckbox', { name: 'Automatically check for updates on startup' });
-	await expect(toggle).toHaveAttribute('title', 'Automatically check for updates on startup');
+	await toggle.hover();
+	const hint = page.getByText('Check on startup', { exact: true });
+	await expect(hint).toBeVisible();
+	const box = (await hint.boundingBox())!;
+	expect(box.y + box.height).toBeLessThan((await toggle.boundingBox())!.y);
+	expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
 	await expect(toggle).toBeChecked();
 	await toggle.click();
+	await expect(hint).toBeHidden();
 	await expect(page.getByRole('menu')).toBeVisible();
 	await expect(toggle).not.toBeChecked();
 	expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), key))
