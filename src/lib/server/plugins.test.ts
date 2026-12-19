@@ -129,6 +129,75 @@ describe('plugins', () => {
 		expect(plugins.listInstalled()).toEqual([]);
 	});
 
+	it('hiding a built-in course removes its tab but keeps its problems, and the last set cannot be hidden', async () => {
+		const plugins = await import('./plugins');
+		const cp = await import('./contentPaths');
+		const { loadAllCourses, loadCoreCourses, selectCourse, setCoreCourseEnabled } = await import('./courseCatalog');
+		const courseInfo = (title: string) => ({
+			title,
+			description: '',
+			'category-order': ['all'],
+			'problems-of-category': { all: ['two-sum'] }
+		});
+		await writeJson(path.join(bundled, 'courses', 'blind75', 'courseinfo.json'), courseInfo('Blind 75'));
+		await writeJson(path.join(bundled, 'courses', 'nc150', 'courseinfo.json'), courseInfo('NeetCode 150'));
+
+		expect((await loadAllCourses()).map((c) => c.id)).toEqual(['blind75', 'nc150']);
+		expect(await loadCoreCourses()).toEqual([
+			{ id: 'blind75', title: 'Blind 75', description: '', problems: 1, enabled: true },
+			{ id: 'nc150', title: 'NeetCode 150', description: '', problems: 1, enabled: true }
+		]);
+
+		// Hide Blind 75: its tab goes, Nc150 becomes the selection even when
+		// Blind 75 is requested (stale cookie/link), problems stay listed.
+		await expect(setCoreCourseEnabled('blind75', false)).resolves.toMatchObject({ id: 'blind75', enabled: false });
+		const visible = await loadAllCourses();
+		expect(visible.map((c) => c.id)).toEqual(['nc150']);
+		expect(selectCourse(visible, 'blind75')?.id).toBe('nc150');
+		expect(await cp.listCourseIds()).toEqual(['nc150']);
+		expect(await cp.listProblemSlugs()).toContain('two-sum');
+		expect(plugins.listDisabledCourses()).toEqual(['blind75']);
+		expect(plugins.isCourseDisabled('blind75')).toBe(true);
+
+		// The last visible set refuses to hide, and stays on.
+		await expect(setCoreCourseEnabled('nc150', false)).rejects.toThrow(/at least one problem set/);
+		expect((await loadCoreCourses()).find((c) => c.id === 'nc150')?.enabled).toBe(true);
+
+		await expect(setCoreCourseEnabled('nope', true)).rejects.toThrow(/Unknown built-in problem set/);
+		expect(() => plugins.setCourseEnabled('../blind75', false)).toThrow(/Invalid course id/);
+
+		// Re-enabling restores the tab (and the state file goes away).
+		await setCoreCourseEnabled('blind75', true);
+		expect((await loadAllCourses()).map((c) => c.id)).toEqual(['blind75', 'nc150']);
+		await expect(fs.access(path.join(tmp, 'user', plugins.DISABLED_COURSES_FILE))).rejects.toMatchObject({ code: 'ENOENT' });
+	});
+
+	it('with every built-in set hidden by hand, no courses are visible but they can be listed and restored', async () => {
+		const plugins = await import('./plugins');
+		const { loadAllCourses, loadCoreCourses, setCoreCourseEnabled } = await import('./courseCatalog');
+		const courseInfo = (title: string) => ({ title, 'problems-of-category': { all: ['two-sum'] } });
+		await writeJson(path.join(bundled, 'courses', 'blind75', 'courseinfo.json'), courseInfo('Blind 75'));
+		await writeJson(path.join(bundled, 'courses', 'nc150', 'courseinfo.json'), courseInfo('NeetCode 150'));
+
+		// The low-level write has no guard (the API/CLI add it); this is the
+		// hand-edited state file the home empty state exists for.
+		plugins.setCourseEnabled('blind75', false);
+		plugins.setCourseEnabled('nc150', false);
+		expect(await loadAllCourses()).toEqual([]);
+		expect((await loadCoreCourses()).map((c) => [c.id, c.enabled])).toEqual([
+			['blind75', false],
+			['nc150', false]
+		]);
+
+		await setCoreCourseEnabled('nc150', true);
+		expect((await loadAllCourses()).map((c) => c.id)).toEqual(['nc150']);
+
+		// A malformed state file counts as "nothing hidden", never an error.
+		await fs.writeFile(path.join(tmp, 'user', plugins.DISABLED_COURSES_FILE), '{not json');
+		expect(plugins.listDisabledCourses()).toEqual([]);
+		expect((await loadAllCourses()).map((c) => c.id)).toEqual(['blind75', 'nc150']);
+	});
+
 	it.each(['a fresh install', 'an in-place upgrade'])('uses only the current Windows bundle after %s', async (scenario) => {
 		const upgrade = scenario === 'an in-place upgrade';
 		const { ensureUserContentSeeded, __resetEnsureMemoForTests } = await import('./contentPaths');

@@ -1,4 +1,5 @@
 import fs from "fs";
+import { isCourseDisabled } from "../plugins.js";
 import { getDifficultyOrder } from "../utils.js";
 import { loadProgress } from "../progress.js";
 import {
@@ -16,7 +17,9 @@ export function listProblems() {
 
   try {
     let orderedSlugs = [];
-    if (fs.existsSync(blind75Path)) {
+    // A hidden Blind 75 no longer orders the list (its problems still show
+    // under "Other problems" via listProblemSlugsSync below).
+    if (fs.existsSync(blind75Path) && !isCourseDisabled("blind75")) {
       const courseInfo = JSON.parse(fs.readFileSync(blind75Path, "utf8"));
       const categories = courseInfo["category-order"] || [];
       const categoryProblems = courseInfo["problems-of-category"] || {};
@@ -54,7 +57,9 @@ export function listProblems() {
     const solved = new Set(progress.solvedSlugs || []);
 
     console.log(
-      "Available problem slugs (ordered by Blind 75 categories & difficulty):",
+      orderedSlugs.length > 0 && !isCourseDisabled("blind75") && fs.existsSync(blind75Path)
+        ? "Available problem slugs (ordered by Blind 75 categories & difficulty):"
+        : "Available problem slugs:",
     );
     orderedSlugs.forEach((s) => {
       const mark = solved.has(s) ? "\u2705" : "  ";

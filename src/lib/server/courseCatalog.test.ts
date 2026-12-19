@@ -67,6 +67,16 @@ describe('course catalog', () => {
         expect(selectCourse(courses, null)?.id).toBe('blind75');
     });
 
+    it('falls back to the first visible course when Blind 75 is hidden or absent', () => {
+        const courses: Course[] = [
+            { id: 'nc150', info: { ...blind75Info, title: 'NeetCode 150' } }
+        ];
+
+        expect(selectCourse(courses, 'blind75')?.id).toBe('nc150');
+        expect(selectCourse(courses, null)?.id).toBe('nc150');
+        expect(selectCourse([], 'blind75')).toBeNull();
+    });
+
     it('returns only listed problems in course category order', () => {
         const courseInfo: CourseInfo = {
             title: 'Course',
