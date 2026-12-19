@@ -314,7 +314,7 @@
 
     function dropdownItems(): HTMLElement[] {
         return dropdownMenu
-            ? Array.from(dropdownMenu.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)'))
+            ? Array.from(dropdownMenu.querySelectorAll<HTMLElement>(':is([role="menuitem"], [role="menuitemcheckbox"]):not(:disabled)'))
             : [];
     }
 
@@ -1178,6 +1178,16 @@
         const stored = loadAppUpdatePreferenceFromStorage();
         skippedAppUpdateVersion = stored.skippedVersion;
         autoCheckAppUpdatesEnabled = stored.autoCheckEnabled;
+    }
+
+    function toggleAutomaticUpdates() {
+        const autoCheckEnabled = !autoCheckAppUpdatesEnabled;
+        try {
+            persistAppUpdatePreference({ skippedVersion: skippedAppUpdateVersion, autoCheckEnabled });
+            autoCheckAppUpdatesEnabled = autoCheckEnabled;
+        } catch {
+            showImportNotice('Could not save the update preference.', true);
+        }
     }
 
     function closeUpdatePrompt() {
@@ -2050,26 +2060,41 @@
                             {$backgroundImage.image ? 'On' : 'Off'}
                         </span>
                     </button>
-                    <button
-                        class="dropdown-item"
-                        role="menuitem"
-                        onclick={() => void openUpdateFromMenu()}
-                        title={isDesktopMode ? 'Check GitHub Releases for a newer Cojudge build' : 'Open Cojudge on GitHub'}
-                    >
-                        <span class="dropdown-item-content">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                                <polyline points="17 8 12 3 7 8"></polyline>
-                                <line x1="12" y1="3" x2="12" y2="15"></line>
-                            </svg>
-                            {updateMenuLabel}
-                        </span>
-                        {#if updateAvailable}
-                            <span class="firebase-menu-status configured" title="A newer Cojudge build is available">
-                                New
+                    <div class="update-row">
+                        <button
+                            class="dropdown-item"
+                            role="menuitem"
+                            onclick={() => void openUpdateFromMenu()}
+                            title={isDesktopMode ? 'Check GitHub Releases for a newer Cojudge build' : 'Open Cojudge on GitHub'}
+                        >
+                            <span class="dropdown-item-content">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                    <polyline points="17 8 12 3 7 8"></polyline>
+                                    <line x1="12" y1="3" x2="12" y2="15"></line>
+                                </svg>
+                                {updateMenuLabel}
                             </span>
+                            {#if updateAvailable}
+                                <span class="firebase-menu-status configured" title="A newer Cojudge build is available">
+                                    New
+                                </span>
+                            {/if}
+                        </button>
+                        {#if isDesktopMode}
+                            <Tooltip text="Check on startup" pos="top">
+                                <button
+                                    class="startup-toggle"
+                                    role="menuitemcheckbox"
+                                    aria-checked={autoCheckAppUpdatesEnabled}
+                                    aria-label="Automatically check for updates on startup"
+                                    onclick={toggleAutomaticUpdates}
+                                >
+                                    <span aria-hidden="true"></span>
+                                </button>
+                            </Tooltip>
                         {/if}
-                    </button>
+                    </div>
                 </div>
             {/if}
         </div>
@@ -3030,6 +3055,43 @@
         gap: 0.5rem;
         width: 100%;
         transition: background-color 0.15s ease;
+    }
+    .update-row { display: flex; }
+    .update-row .dropdown-item { flex: 1; min-width: 0; padding-right: 0.25rem; flex-wrap: wrap; }
+    .update-row .dropdown-item-content { white-space: normal; overflow-wrap: anywhere; }
+    .update-row svg { flex-shrink: 0; }
+    .update-row :global(.tooltip-box.showtop) {
+        left: auto;
+        right: 0;
+        transform: none;
+    }
+    .startup-toggle {
+        height: 100%;
+        padding: 0 1rem 0 0.5rem;
+        border: 0;
+        background: transparent;
+        cursor: pointer;
+    }
+    .startup-toggle span {
+        display: block;
+        width: 30px;
+        height: 18px;
+        border-radius: 10px;
+        background: var(--color-text-secondary);
+    }
+    .startup-toggle span::after {
+        content: '';
+        display: block;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: var(--color-bg);
+        transform: translate(3px, 3px);
+    }
+    .startup-toggle[aria-checked="true"] span { background: var(--color-primary); }
+    .startup-toggle[aria-checked="true"] span::after {
+        background: var(--color-primary-text);
+        transform: translate(15px, 3px);
     }
     .dropdown-item:hover:not(:disabled) {
         background-color: var(--color-surface-hover);
