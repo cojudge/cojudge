@@ -2968,8 +2968,10 @@
         opacity: 0.6;
         cursor: not-allowed;
     }
-    /* --color-btn is usually unset (transparent); keep buttons solid over a background image. */
-    :global(html[data-bg-image]) .btn {
+    /* --color-btn is usually unset (transparent); keep the header buttons solid over a
+       background image. Scoped so styled buttons (e.g. the primary Done) keep their colours. */
+    :global(html[data-bg-image]) .playground-btn,
+    :global(html[data-bg-image]) .dropdown-trigger {
         background: var(--color-btn, var(--color-bg));
     }
     .hidden-file-input { display: none; }
