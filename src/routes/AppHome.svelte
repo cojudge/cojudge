@@ -377,7 +377,10 @@
         const url = new URL(window.location.href);
         if (!url.searchParams.has('course')) {
             const saved = localStorage.getItem(COURSE_STORAGE_KEY);
-            if (saved && courses.some(c => c.id === saved)) {
+            if (saved) rememberCourseCookie(saved);
+            // The server normally picks this course already (cookie); only
+            // redirect for older sessions that predate the cookie.
+            if (saved && saved !== selectedCourseId && courses.some(c => c.id === saved)) {
                 goto(`/?course=${encodeURIComponent(saved)}`, { replaceState: true });
             }
         }
@@ -502,10 +505,20 @@
 
     const COURSE_STORAGE_KEY = 'selected-course';
 
+    // Mirror of the localStorage selection the server can read, so `/`
+    // (e.g. "back" from a problem) renders the last course directly instead
+    // of rendering Blind 75 and then redirecting (#263).
+    function rememberCourseCookie(courseId: string) {
+        document.cookie = `cojudge_course=${encodeURIComponent(courseId)}; path=/; max-age=31536000; samesite=lax`;
+    }
+
     // Persist course selection to localStorage
     function selectCourse(courseId: string) {
         showBookmarks = false;
-        if (browser) localStorage.setItem(COURSE_STORAGE_KEY, courseId);
+        if (browser) {
+            localStorage.setItem(COURSE_STORAGE_KEY, courseId);
+            rememberCourseCookie(courseId);
+        }
         // Already-visited course: switch instantly from memory. The link's
         // normal navigation still runs and refreshes it in the background.
         if (courseCache.has(courseId)) optimisticCourseId = courseId;

@@ -50,7 +50,10 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
     const pluginCourse = new Set(courses.filter((c) => pluginForCourse(c.id)).map((c) => c.id));
     courses.sort((a, b) =>
         Number(pluginCourse.has(a.id)) - Number(pluginCourse.has(b.id)) || a.id.localeCompare(b.id));
-    const selectedCourse = selectCourse(courses, url.searchParams.get('course'));
+    const selectedCourse = selectCourse(
+        courses,
+        url.searchParams.get('course') ?? cookies.get('cojudge_course')
+    );
 
     // Single pass over every problem (user copy wins, bundled fills gaps) and
     // without `statement.md`: statements were ~2/3 of the old `__data.json`
