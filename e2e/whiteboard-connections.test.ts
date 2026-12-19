@@ -216,7 +216,7 @@ test('bend handles route an arrow and embedded labels stay with the route', asyn
 	await expect(arrow.locator('path').first()).toHaveAttribute('d', / Q /);
 });
 
-test('focus mode hides controls, persists and supports macOS Option+Z', async ({ page }) => {
+test('zen mode hides controls, persists and supports macOS Option+Z', async ({ page }) => {
 	await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }));
 	await page.goto('/whiteboard');
 	const canvas = page.locator('.drawing-canvas');
@@ -229,8 +229,14 @@ test('focus mode hides controls, persists and supports macOS Option+Z', async ({
 	const styles = page.getByLabel('Element styles');
 	await expect(styles).toBeVisible();
 	await page.getByLabel('Open main menu').click();
-	const toggle = page.getByRole('button', { name: 'Focus mode' });
+	const toggle = page.getByRole('button', { name: 'Zen mode' });
+	await expect(toggle.locator('kbd')).toHaveText('Option+Z');
 	await toggle.click();
+	await expect(page.locator('.toast')).toContainText('Zen mode on · Option+Z');
+	await toggle.dispatchEvent('keydown', { key: 'Ω', code: 'KeyZ', altKey: true });
+	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+	await expect(page.locator('.toast')).toContainText('Zen mode off · Option+Z');
+	await toggle.press('Alt+z');
 	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.getByRole('button', { name: 'Canvas grid' })).toBeVisible();
 	await page.getByLabel('Open main menu').click();

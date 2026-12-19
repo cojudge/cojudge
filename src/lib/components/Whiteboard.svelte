@@ -230,6 +230,7 @@
 	let isDark = false;
 	let hasInteracted = false;
 	let isMac = false;
+	$: focusShortcut = isMac ? 'Option+Z' : 'Alt+Z';
 
 	let drawingStyle: StyleState = {
 		stroke: '#1b1b1f',
@@ -1804,7 +1805,7 @@
 		if (
 			target instanceof HTMLInputElement ||
 			target instanceof HTMLTextAreaElement ||
-			target instanceof HTMLButtonElement ||
+			(target instanceof HTMLElement && target.isContentEditable) ||
 			target instanceof HTMLAnchorElement ||
 			target instanceof HTMLSelectElement
 		) {
@@ -1818,6 +1819,8 @@
 			if (!event.repeat) toggleFocusMode();
 			return;
 		}
+
+		if (target instanceof HTMLButtonElement) return;
 
 		if (event.key === 'Enter' && event.target === canvasElement) {
 			event.preventDefault();
@@ -2262,6 +2265,7 @@
 
 	function toggleFocusMode(): void {
 		focusMode = !focusMode;
+		showToast(`Zen mode ${focusMode ? 'on' : 'off'} · ${focusShortcut} to toggle`);
 		try {
 			localStorage.setItem(focusModeKey, String(focusMode));
 		} catch {
@@ -2669,8 +2673,9 @@
 					<WhiteboardIcon name="image" size={18} /><span>Export PNG</span>
 				</button>
 				<div class="menu-separator"></div>
-				<button class="menu-item" aria-pressed={focusMode} aria-keyshortcuts="Alt+Z" onclick={toggleFocusMode}>
-					<WhiteboardIcon name="panel" size={18} /><span>Focus mode</span>
+				<button class="menu-item focus-toggle" aria-pressed={focusMode} aria-keyshortcuts="Alt+Z" onclick={toggleFocusMode}>
+					<WhiteboardIcon name="panel" size={18} /><span>Zen mode</span>
+					<kbd>{focusShortcut}</kbd>
 					<span class:enabled={focusMode} class="switch"><span></span></span>
 				</button>
 				<button class="menu-item" onclick={toggleGrid}>
@@ -3024,7 +3029,7 @@
 					<div><span>Rectangle / ellipse</span><kbd>R</kbd><kbd>O</kbd></div>
 					<div><span>Arrow / line</span><kbd>A</kbd><kbd>L</kbd></div>
 					<div><span>Free draw / text</span><kbd>P</kbd><kbd>T</kbd></div>
-					<div><span>Focus mode</span><kbd>{isMac ? 'Option Z' : 'Alt Z'}</kbd></div>
+					<div><span>Zen mode</span><kbd>{focusShortcut}</kbd></div>
 					<div><span>Pan canvas</span><kbd>Trackpad</kbd><kbd>Middle mouse</kbd></div>
 					<div><span>Place / cycle selection</span><kbd>Enter</kbd><kbd>Shift Enter</kbd></div>
 					<div><span>Undo / redo</span><kbd>{isMac ? 'Cmd Z' : 'Ctrl Z'}</kbd><kbd>{isMac ? 'Shift Cmd Z' : 'Shift Ctrl Z'}</kbd></div>
@@ -3405,6 +3410,9 @@
 	.menu-item:hover { background: var(--button-bg); opacity: 1; }
 	.menu-item.danger { color: #e03131 !important; }
 	.menu-item kbd { justify-self: end; border: 0; box-shadow: none; background: transparent; }
+
+	.focus-toggle { grid-template-columns: 22px 1fr auto auto; }
+	.focus-toggle kbd { padding: 0; white-space: nowrap; }
 
 	.switch {
 		position: relative;
