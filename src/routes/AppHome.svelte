@@ -314,7 +314,7 @@
 
     function dropdownItems(): HTMLElement[] {
         return dropdownMenu
-            ? Array.from(dropdownMenu.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)'))
+            ? Array.from(dropdownMenu.querySelectorAll<HTMLElement>(':is([role="menuitem"], [role="menuitemcheckbox"]):not(:disabled)'))
             : [];
     }
 
@@ -1178,6 +1178,16 @@
         const stored = loadAppUpdatePreferenceFromStorage();
         skippedAppUpdateVersion = stored.skippedVersion;
         autoCheckAppUpdatesEnabled = stored.autoCheckEnabled;
+    }
+
+    function toggleAutomaticUpdates() {
+        const autoCheckEnabled = !autoCheckAppUpdatesEnabled;
+        try {
+            persistAppUpdatePreference({ skippedVersion: skippedAppUpdateVersion, autoCheckEnabled });
+            autoCheckAppUpdatesEnabled = autoCheckEnabled;
+        } catch {
+            showImportNotice('Could not save the update preference.', true);
+        }
     }
 
     function closeUpdatePrompt() {
@@ -2050,6 +2060,19 @@
                             {$backgroundImage.image ? 'On' : 'Off'}
                         </span>
                     </button>
+                    {#if isDesktopMode}
+                        <button
+                            class="dropdown-item"
+                            role="menuitemcheckbox"
+                            aria-checked={autoCheckAppUpdatesEnabled}
+                            onclick={toggleAutomaticUpdates}
+                        >
+                            Check for updates on startup
+                            <span aria-hidden="true" class:configured={autoCheckAppUpdatesEnabled} class="firebase-menu-status">
+                                {autoCheckAppUpdatesEnabled ? 'On' : 'Off'}
+                            </span>
+                        </button>
+                    {/if}
                     <button
                         class="dropdown-item"
                         role="menuitem"
