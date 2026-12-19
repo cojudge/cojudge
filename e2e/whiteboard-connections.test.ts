@@ -233,9 +233,13 @@ test('zen mode hides controls, persists and supports macOS Option+Z', async ({ p
 	await expect(toggle.locator('kbd')).toHaveText('Option+Z');
 	await toggle.click();
 	await expect(page.locator('.toast')).toContainText('Zen mode on · Option+Z');
+	await expect(page.locator('.toast svg')).toHaveCount(1);
+	expect(await page.locator('.toast svg').innerHTML()).toBe(await toggle.locator('svg').innerHTML());
 	await toggle.dispatchEvent('keydown', { key: 'Ω', code: 'KeyZ', altKey: true });
 	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 	await expect(page.locator('.toast')).toContainText('Zen mode off · Option+Z');
+	await expect(page.locator('.toast svg line')).toHaveCount(1);
+	await expect(toggle.locator('svg line')).toHaveCount(0);
 	await toggle.press('Alt+z');
 	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.getByRole('button', { name: 'Canvas grid' })).toBeVisible();

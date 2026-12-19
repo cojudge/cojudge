@@ -210,6 +210,7 @@
 	let activeStorageKey = STORAGE_KEY;
 	let saveState: 'saved' | 'saving' | 'error' = 'saved';
 	let toastMessage = '';
+	let toastIcon = 'check';
 	let toastFilePath = '';
 	let accessibilityMessage = '';
 	let copiedShareLink = false;
@@ -616,7 +617,8 @@
 		}
 	}
 
-	function showToast(message: string, filePath = ''): void {
+	function showToast(message: string, filePath = '', icon = 'check'): void {
+		toastIcon = icon;
 		toastMessage = message;
 		toastFilePath = filePath;
 		if (toastTimer) clearTimeout(toastTimer);
@@ -2265,7 +2267,7 @@
 
 	function toggleFocusMode(): void {
 		focusMode = !focusMode;
-		showToast(`Zen mode ${focusMode ? 'on' : 'off'} · ${focusShortcut} to toggle`);
+		showToast(`Zen mode ${focusMode ? 'on' : 'off'} · ${focusShortcut} to toggle`, '', focusMode ? 'lotus' : 'lotus-off');
 		try {
 			localStorage.setItem(focusModeKey, String(focusMode));
 		} catch {
@@ -2674,7 +2676,7 @@
 				</button>
 				<div class="menu-separator"></div>
 				<button class="menu-item focus-toggle" aria-pressed={focusMode} aria-keyshortcuts="Alt+Z" onclick={toggleFocusMode}>
-					<WhiteboardIcon name="panel" size={18} /><span>Zen mode</span>
+					<WhiteboardIcon name="lotus" size={18} /><span>Zen mode</span>
 					<kbd>{focusShortcut}</kbd>
 					<span class:enabled={focusMode} class="switch"><span></span></span>
 				</button>
@@ -3041,8 +3043,8 @@
 	{/if}
 
 	{#if toastMessage}
-		<div class="toast" role="status">
-			<WhiteboardIcon name="check" size={17} />
+		<div class="toast" class:zen-off={toastIcon === 'lotus-off'} role="status">
+			<WhiteboardIcon name={toastIcon} size={17} />
 			<span>{toastMessage}</span>
 			{#if toastFilePath}
 				<button class="reveal-btn" onclick={() => revealFile(toastFilePath)}>
@@ -3824,6 +3826,7 @@
 	}
 
 	.toast :global(svg) { color: #2f9e44; }
+	.toast.zen-off :global(svg) { color: var(--text); }
 	.toast .reveal-btn {
 		background: none;
 		border: none;
