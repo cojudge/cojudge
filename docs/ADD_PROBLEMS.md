@@ -528,6 +528,19 @@ You can also add problems to categories that don't exist yet:
 }
 ```
 
+Category keys are shown title-cased ("sliding-window" → "Sliding Window").
+To show a different name, add an optional `category-labels` map; keys
+without a label keep the default:
+
+```json
+{
+  "category-labels": {
+    "array": "Arrays & Hashing",
+    "dp-1d": "1-D Dynamic Programming"
+  }
+}
+```
+
 ---
 
 ## 9. Verification
