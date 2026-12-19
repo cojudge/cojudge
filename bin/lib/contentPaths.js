@@ -5,7 +5,9 @@ import path from "path";
 import { rootDir } from "./utils.js";
 import { getBundledContentRoot } from "./bundledContent.js";
 import {
+  anyPluginForCourse,
   enabledPlugins,
+  listDisabledCourses,
   listProblemIds,
   pluginForCourse,
   problemDirCandidates,
@@ -109,7 +111,9 @@ export function listProblemSlugsSync() {
   return listProblemIds(idOpts());
 }
 
-/** Union of course ids from ~/cojudge, enabled plugins and the bundled copy. */
+/** Union of course ids from ~/cojudge, enabled plugins and the bundled copy,
+ *  minus the core courses the user hid (mirrors listCourseIds in
+ *  src/lib/server/contentPaths.ts). */
 export function listCourseIdsSync() {
   const seen = new Set();
   for (const dir of [getCoursesDir(), ...enabledPlugins().map((p) => p.courses), getBundledCoursesDir()]) {
@@ -119,7 +123,42 @@ export function listCourseIdsSync() {
       }
     } catch {}
   }
-  return [...seen].sort();
+  const disabled = new Set(listDisabledCourses());
+  return [...seen].filter((id) => pluginForCourse(id) !== null || !disabled.has(id)).sort();
+}
+
+const CORE_COURSE_ID_RE = /^[a-z0-9][a-z0-9_-]*$/i;
+
+/**
+ * Core courses only (user folder first, then the bundled copy), including
+ * hidden ones — the CLI counterpart of loadCoreCourses() in
+ * src/lib/server/courseCatalog.ts. Plugin-owned courses are excluded; they
+ * follow their pack's enabled flag.
+ */
+export function listCoreCoursesSync() {
+  const byId = new Map();
+  for (const dir of [getCoursesDir(), getBundledCoursesDir()]) {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !CORE_COURSE_ID_RE.test(entry.name) || byId.has(entry.name)) continue;
+      try {
+        const info = JSON.parse(fs.readFileSync(path.join(dir, entry.name, "courseinfo.json"), "utf8"));
+        if (typeof info.title !== "string" || !info.title.trim()) continue;
+        const problems = new Set(Object.values(info["problems-of-category"] || {}).flat());
+        byId.set(entry.name, { id: entry.name, title: info.title, problems: problems.size });
+      } catch {}
+    }
+  }
+  const disabled = new Set(listDisabledCourses());
+  return [...byId.values()]
+    .filter((course) => !anyPluginForCourse(course.id))
+    .map((course) => ({ ...course, enabled: !disabled.has(course.id) }))
+    .sort((a, b) => a.id.localeCompare(b.id));
 }
 
 function hashBuffer(buf) {

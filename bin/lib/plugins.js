@@ -574,6 +574,62 @@ export function uninstall(id) {
   return { id };
 }
 
+// ---------------------------------------------------------------------------
+// Built-in (core) courses
+//
+// Blind 75, NeetCode 150 and any course the user keeps in
+// `<contentRoot>/courses/` ship with / belong to Cojudge itself, so there is
+// no plugin `install.json` to flip enabled off. Their on/off state lives in
+// `<contentRoot>/.disabled-courses.json` ({ "version": 1, "disabled": [...] })
+// next to the other dotfile state (.cojudge-seed.json, .exam-lock). A course
+// id listed there is hidden from the course tabs; its files and problems stay
+// put (others sets usually list the same problems). Plugin-owned courses are
+// governed by the plugin's own enabled flag, never by this list — callers
+// filter those out via anyPluginForCourse().
+// ---------------------------------------------------------------------------
+
+export const DISABLED_COURSES_FILE = ".disabled-courses.json";
+const COURSE_ID_RE = /^[a-z0-9][a-z0-9_-]*$/i;
+
+export function getDisabledCoursesPath() {
+  return path.join(contentRoot(), DISABLED_COURSES_FILE);
+}
+
+/**
+ * Ids of the hidden core courses. A missing or malformed file (hand-edited,
+ * truncated) counts as "nothing hidden" rather than breaking course loading.
+ */
+export function listDisabledCourses() {
+  const raw = readJson(getDisabledCoursesPath());
+  const list = Array.isArray(raw) ? raw : raw && Array.isArray(raw.disabled) ? raw.disabled : [];
+  return [...new Set(list.filter((id) => typeof id === "string" && COURSE_ID_RE.test(id)))].sort();
+}
+
+export function isCourseDisabled(id) {
+  return listDisabledCourses().includes(id);
+}
+
+/**
+ * Hide (`enabled=false`) or show (`enabled=true`) a core course. This is the
+ * low-level state write shared by the CLI and the web UI; the "keep at least
+ * one problem set enabled" guard lives with the callers, which are the ones
+ * that can enumerate every visible course.
+ */
+export function setCourseEnabled(id, enabled) {
+  if (typeof id !== "string" || !COURSE_ID_RE.test(id)) throw new Error(`Invalid course id: ${id}`);
+  const disabled = new Set(listDisabledCourses());
+  if (enabled) disabled.delete(id);
+  else disabled.add(id);
+  const file = getDisabledCoursesPath();
+  if (disabled.size === 0) {
+    fs.rmSync(file, { force: true });
+  } else {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ version: 1, disabled: [...disabled].sort() }, null, 2) + "\n", "utf8");
+  }
+  return { id, enabled: !!enabled };
+}
+
 let cachedVersion;
 /**
  * Running Cojudge version from package.json (next to bin/ in a checkout or
@@ -1768,4 +1824,13 @@ export function qualifyCourseEntry(entry, plugin) {
 /** The enabled plugin that ships course `courseId`, if any. */
 export function pluginForCourse(courseId, plugins = enabledPlugins()) {
   return plugins.find((p) => fs.existsSync(path.join(p.courses, courseId, "courseinfo.json"))) || null;
+}
+
+/**
+ * The plugin that ships course `courseId`, whether enabled or not. Used to
+ * tell plugin-owned courses (toggled with their pack) apart from core ones.
+ */
+export function anyPluginForCourse(courseId) {
+  const installed = listInstalled().map((p) => ({ id: p.id, courses: path.join(p.dir, "courses") }));
+  return pluginForCourse(courseId, installed);
 }

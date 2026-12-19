@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { readDerivedCached, readTextCached } from './textFileCache';
+import { anyPluginForCourse, listDisabledCourses, pluginForCourse, setCourseEnabled } from './plugins';
 
 export type CourseInfo = {
     title: string;
@@ -18,6 +19,17 @@ export type CourseInfo = {
 export type Course = {
     id: string;
     info: CourseInfo;
+};
+
+/** A course that belongs to Cojudge itself (bundled or kept in ~/cojudge),
+ *  as opposed to one shipped by a plugin pack. `enabled` is the user's
+ *  show/hide choice for its tab (see listDisabledCourses in plugins.js). */
+export type CoreCourse = {
+    id: string;
+    title: string;
+    description: string;
+    problems: number;
+    enabled: boolean;
 };
 
 export type ProblemSummary = {
@@ -122,6 +134,8 @@ export async function discoverCourses(coursesDir: string): Promise<Course[]> {
 }
 
 export function selectCourse(courses: Course[], requestedId: string | null | undefined): Course | null {
+    // A hidden Blind 75 (or a stale cookie/link to any hidden course) simply
+    // is not in `courses`, so selection lands on the first visible set.
     const requested = requestedId ? courses.find((course) => course.id === requestedId) : undefined;
     return requested ?? courses.find((course) => course.id === 'blind75') ?? courses[0] ?? null;
 }
@@ -277,6 +291,9 @@ export async function loadAllProblemSummaries(
 /**
  * Every course from ~/cojudge, enabled plugins and the bundled copy (first
  * layer wins per id), with plugin-relative problem references qualified.
+ * Core courses the user hid (Blind 75, NeetCode 150, custom courses) are
+ * left out; plugin courses are governed by their pack's enabled flag and
+ * are never hidden by the core list.
  */
 export async function loadAllCourses(): Promise<Course[]> {
     const { getCourseDirLayers, qualifyCourseProblems } = await import('./contentPaths');
@@ -285,7 +302,53 @@ export async function loadAllCourses(): Promise<Course[]> {
     for (const layer of layers) {
         for (const course of layer) if (!byId.has(course.id)) byId.set(course.id, course);
     }
+    const disabled = new Set(listDisabledCourses());
     return [...byId.values()]
+        .filter((course) => pluginForCourse(course.id) !== null || !disabled.has(course.id))
         .map((course) => ({ ...course, info: qualifyCourseProblems(course.id, course.info) }))
         .toSorted((a, b) => a.id.localeCompare(b.id));
+}
+
+/**
+ * Core courses only (user folder first, then the bundled copy), including
+ * the hidden ones, for the Plugins page's "Built-in problem sets" toggles.
+ * Courses shipped by an installed pack (enabled or not) are excluded: they
+ * follow the pack toggle, not this list.
+ */
+export async function loadCoreCourses(): Promise<CoreCourse[]> {
+    const { getBundledCoursesDir, getCoursesDir } = await import('./contentPaths');
+    const layers = await Promise.all([getCoursesDir(), getBundledCoursesDir()].map((dir) => discoverCourses(dir)));
+    const byId = new Map<string, Course>();
+    for (const layer of layers) {
+        for (const course of layer) if (!byId.has(course.id)) byId.set(course.id, course);
+    }
+    const disabled = new Set(listDisabledCourses());
+    return [...byId.values()]
+        .filter((course) => !anyPluginForCourse(course.id))
+        .map((course) => ({
+            id: course.id,
+            title: course.info.title,
+            description: course.info.description,
+            problems: [...new Set(Object.values(course.info['problems-of-category']).flat())].length,
+            enabled: !disabled.has(course.id)
+        }))
+        .toSorted((a, b) => a.id.localeCompare(b.id));
+}
+
+/**
+ * Show or hide a core course. Hiding the last visible problem set is
+ * refused (the home page would have no tab to show at all); turning sets
+ * back on is always allowed. Throws with a user-facing message.
+ */
+export async function setCoreCourseEnabled(id: string, enabled: boolean): Promise<CoreCourse> {
+    const core = (await loadCoreCourses()).find((course) => course.id === id);
+    if (!core) throw new Error(`Unknown built-in problem set '${id}'`);
+    if (!enabled && core.enabled) {
+        const visible = await loadAllCourses();
+        if (visible.length <= 1) {
+            throw new Error('Keep at least one problem set enabled. Enable another problem set first.');
+        }
+    }
+    setCourseEnabled(id, enabled);
+    return { ...core, enabled };
 }

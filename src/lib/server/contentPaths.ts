@@ -7,6 +7,7 @@ import { getBundledContentRoot } from '../../../bin/lib/bundledContent.js';
 import { readDerivedCached } from './textFileCache';
 import {
 	enabledPlugins,
+	listDisabledCourses,
 	listProblemIds,
 	pluginForCourse,
 	problemDirCandidates,
@@ -272,7 +273,10 @@ export async function listProblemSlugs(): Promise<string[]> {
 	return listProblemIds(idOpts());
 }
 
-/** Union of course ids from ~/cojudge, enabled plugins and the bundled copy. */
+/**
+ * Union of course ids from ~/cojudge, enabled plugins and the bundled copy,
+ * minus the core courses the user hid (see loadAllCourses).
+ */
 export async function listCourseIds(): Promise<string[]> {
 	const seen = new Set<string>();
 	for (const dir of getCourseDirLayers()) {
@@ -285,7 +289,10 @@ export async function listCourseIds(): Promise<string[]> {
 			// missing dir is fine
 		}
 	}
-	return [...seen].sort();
+	const disabled = new Set(listDisabledCourses());
+	return [...seen]
+		.filter((id) => pluginForCourse(id) !== null || !disabled.has(id))
+		.sort();
 }
 
 const USER_README = `# Cojudge content

@@ -27,7 +27,7 @@
     import { onDestroy, onMount, tick } from "svelte";
     import { marked } from "marked";
     import { browser } from '$app/environment';
-    import { goto } from '$app/navigation';
+    import { goto, invalidateAll } from '$app/navigation';
     import { navigating, page } from '$app/stores';
     import Tooltip from "$lib/components/Tooltip.svelte";
     import DemoBanner from "$lib/components/DemoBanner.svelte";
@@ -510,6 +510,34 @@
     // of rendering Blind 75 and then redirecting (#263).
     function rememberCourseCookie(courseId: string) {
         document.cookie = `cojudge_course=${encodeURIComponent(courseId)}; path=/; max-age=31536000; samesite=lax`;
+    }
+
+    // Built-in sets the user hid (Plugins page); when none are left visible
+    // the empty state below offers to turn one back on.
+    $: disabledCourses = (data?.disabledCourses ?? []) as { id: string; title: string }[];
+    let enablingCourseId: string | null = null;
+    let enableCourseError = '';
+
+    async function enableBuiltinCourse(courseId: string, title: string) {
+        if (enablingCourseId) return;
+        enablingCourseId = courseId;
+        enableCourseError = '';
+        try {
+            const response = await fetch('/api/plugins', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'enableCourse', id: courseId })
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(result?.error || `Could not enable ${title}`);
+            // Server re-picks the course (hidden Blind 75 falls back to the
+            // first visible set); the cookie mirror follows on select.
+            await invalidateAll();
+        } catch (err: any) {
+            enableCourseError = err?.message ? `Could not enable ${title}: ${err.message}` : `Could not enable ${title}`;
+        } finally {
+            enablingCourseId = null;
+        }
     }
 
     // Persist course selection to localStorage
@@ -2470,6 +2498,28 @@
             >Bookmarks ({bookmarkCount})</button>
         {/if}
     </nav>
+    {#if courses.length === 0 && !showBookmarks}
+        <div class="empty-courses" role="status">
+            <h2>No problem sets enabled</h2>
+            <p>Every problem set is hidden, so there is nothing to solve yet. Turn one back on:</p>
+            {#if disabledCourses.length > 0}
+                <div class="empty-courses-actions">
+                    {#each disabledCourses as course (course.id)}
+                        <button
+                            class="btn"
+                            type="button"
+                            disabled={enablingCourseId !== null}
+                            onclick={() => void enableBuiltinCourse(course.id, course.title)}
+                        >{enablingCourseId === course.id ? 'Enabling…' : `Enable ${course.title}`}</button>
+                    {/each}
+                </div>
+            {/if}
+            {#if enableCourseError}
+                <p class="modal-error" role="alert">{enableCourseError}</p>
+            {/if}
+            <p>Installed plugin packs show up here too. <a href="/plugins">Open Plugins</a></p>
+        </div>
+    {/if}
     {#if hasCustomContent || hasModifiedContent}
         <div class="source-legend" aria-label="Legend for custom content labels">
             {#if hasCustomContent}
@@ -2483,6 +2533,7 @@
             {/if}
         </div>
     {/if}
+    {#if courses.length > 0 || showBookmarks}
     <div class="intro" class:stale={isCourseNavigating} aria-busy={isCourseNavigating || undefined}>
         <!-- Overall progress at top of intro -->
         <div class="overall">
@@ -2544,6 +2595,7 @@
             </button>
         {/if}
     </div>
+    {/if}
 
     {#if showGamePopup}
         <GameModePopup
@@ -2784,6 +2836,27 @@
         color: var(--color-text);
         line-height: 1.65;
         animation: intro-fade 0.35s ease-out both;
+    }
+
+    /* No visible problem sets: replaces the intro/search/groups below. */
+    .empty-courses {
+        margin: var(--spacing-3) 0 var(--spacing-4);
+        padding: var(--spacing-4);
+        background: var(--color-surface);
+        border: 1px solid var(--color-border, #e5e7eb);
+        border-radius: var(--border-radius-lg);
+        color: var(--color-text);
+        line-height: 1.65;
+    }
+    .empty-courses h2 {
+        margin: 0 0 var(--spacing-2);
+        font-size: 1.25rem;
+    }
+    .empty-courses-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--spacing-2);
+        margin: var(--spacing-3) 0;
     }
 
     .overall {

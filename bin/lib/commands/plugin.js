@@ -4,10 +4,12 @@ import {
   install,
   listInstalled,
   pack,
+  setCourseEnabled,
   setEnabled,
   uninstall,
   upgrade,
 } from "../plugins.js";
+import { listCoreCoursesSync, listCourseIdsSync } from "../contentPaths.js";
 
 const USAGE = `Usage:
   cojudge plugin list                 List installed plugins
@@ -18,8 +20,8 @@ const USAGE = `Usage:
                                       Write offline bundles (.cojudge) to install on a computer without internet.
                                       Runtimes get one zip per platform (default: this one), e.g. win32-x64
   cojudge plugin uninstall <id>       Remove a plugin
-  cojudge plugin enable <id>          Enable a plugin
-  cojudge plugin disable <id>         Disable a plugin (keeps files)
+  cojudge plugin enable <id>          Enable a plugin, or a built-in problem set (e.g. blind75)
+  cojudge plugin disable <id>         Disable a plugin, or hide a built-in problem set's tab (keeps files)
   cojudge plugin upgrade [id]         Re-install from source (all plugins if no id)`;
 
 function printInstalled() {
@@ -27,11 +29,20 @@ function printInstalled() {
   console.log(`Plugins: ${getPluginsDir()}`);
   if (list.length === 0) {
     console.log("  (none installed) — try: cojudge plugin search");
-    return;
   }
   for (const p of list) {
     const state = p.enabled ? "enabled " : "disabled";
     console.log(`  [${state}] ${p.id}@${p.version}  ${p.name}${p.source ? `  (${p.source})` : ""}`);
+  }
+  // Built-in problem sets (Blind 75, NeetCode 150, your own courses) ride
+  // along: same enable/disable verbs, no install/uninstall.
+  const core = listCoreCoursesSync();
+  if (core.length > 0) {
+    console.log("Built-in problem sets:");
+    for (const c of core) {
+      const state = c.enabled ? "enabled " : "disabled";
+      console.log(`  [${state}] ${c.id}  ${c.title} (${c.problems} problems)`);
+    }
   }
 }
 
@@ -162,12 +173,22 @@ export async function handlePlugin(args) {
         restartHint();
         return;
       case "enable":
-      case "disable":
+      case "disable": {
         if (!arg) throw new Error("Specify a plugin id");
-        setEnabled(arg, sub === "enable");
+        const isCore = listCoreCoursesSync().some((c) => c.id === arg);
+        if (!isCore) {
+          setEnabled(arg, sub === "enable");
+        } else {
+          // Same guard as the web UI: the last visible problem set stays on.
+          if (sub === "disable" && listCourseIdsSync().includes(arg) && listCourseIdsSync().length <= 1) {
+            throw new Error(`Cannot disable ${arg}: it is the only problem set left. Enable another problem set first.`);
+          }
+          setCourseEnabled(arg, sub === "enable");
+        }
         console.log(`${sub === "enable" ? "Enabled" : "Disabled"} ${arg}.`);
         restartHint();
         return;
+      }
       case "upgrade":
       case "update": {
         const ids = arg ? [arg] : listInstalled().map((p) => p.id);

@@ -1,6 +1,7 @@
 import {
     loadAllCourses,
     loadAllProblemSummaries,
+    loadCoreCourses,
     orderProblemsForCourse,
     selectCourse
 } from '$lib/server/courseCatalog';
@@ -45,7 +46,12 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
         : [];
     await ensureUserContentSeeded();
     // Courses from ~/cojudge, enabled plugins and the bundled copy.
-    const courses = await loadAllCourses();
+    const [courses, coreCourses] = await Promise.all([loadAllCourses(), loadCoreCourses()]);
+    // Hidden built-in sets, so the home page can offer to turn one back on
+    // when none are left (see the empty state in AppHome).
+    const disabledCourses = coreCourses
+        .filter((course) => !course.enabled)
+        .map((course) => ({ id: course.id, title: course.title }));
     // Core courses first, then plugin courses (e.g. the LeetCode 1000 archive).
     const pluginCourse = new Set(courses.filter((c) => pluginForCourse(c.id)).map((c) => c.id));
     courses.sort((a, b) =>
@@ -97,6 +103,7 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
 
     return {
         courses: courses.map((course) => ({ id: course.id, title: course.info.title, source: courseSources[course.id] ?? 'bundled' })),
+        disabledCourses,
         selectedCourseId: selectedCourse?.id ?? null,
         selectedCourseInfo: selectedCourse?.info ?? null,
         problems: problemsWithSource,

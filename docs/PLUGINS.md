@@ -25,6 +25,34 @@ The web UI has the same actions on the **Plugins** page (plug icon next to the P
 an Explore tab that reads the catalog. Changes apply on the next page load,
 with no restart.
 
+### Built-in problem sets
+
+Blind 75 and NeetCode 150 ship with Cojudge itself, so there is no pack to
+uninstall — but they can be hidden like any pack. The Plugins page lists them
+under **Built-in problem sets** on the Installed tab with the same
+Enabled/Disabled toggle, and the CLI takes the same verbs:
+
+```bash
+cojudge plugin list              # also shows the built-in sets and their state
+cojudge plugin disable blind75   # hide the Blind 75 tab
+cojudge plugin enable blind75    # bring it back
+```
+
+Details:
+
+- Disabling hides only the course **tab**. The files stay in `~/cojudge`, and
+  the problems remain available through any other set that lists them (most
+  Blind 75 problems are also in NeetCode 150), by direct link, and in the CLI.
+- The choice is stored in `~/cojudge/.disabled-courses.json`, so it applies
+  in the web UI and the CLI alike. Delete the file to show everything again.
+- **At least one problem set must stay enabled.** Hiding the last visible set
+  is refused in the UI, the API and the CLI — enable another set first.
+- If every set is hidden anyway (the state file edited by hand, or the last
+  pack uninstalled), the home page shows a "No problem sets enabled" message
+  with a button to turn a built-in set back on, plus a link to Plugins.
+- Your own courses in `~/cojudge/courses/<id>/` get the same toggle; courses
+  shipped by a pack follow the pack's toggle instead.
+
 - GitHub installs download the **latest release** tarball. If the repo has no
   releases, they download the default branch.
 - Web installs run in the **background**: the Plugins page shows live
