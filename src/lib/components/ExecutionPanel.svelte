@@ -2632,6 +2632,10 @@
         text-decoration: underline;
         cursor: pointer;
         padding: 0;
+        /* Buttons don't inherit font by default; without this the link text
+           renders in the UA font metrics and sits off the surrounding text's
+           baseline. */
+        font: inherit;
     }
     .reset-link {
         margin-left: auto;

@@ -1389,8 +1389,10 @@
         margin-top: auto;
         justify-content: flex-end;
         align-items: center;
-        padding: var(--spacing-2) var(--spacing-3);
-        padding-bottom: var(--spacing-5);
+        /* Equal 15px top/bottom so the row sits centred between the top
+           border and the window's bottom edge (the playground panel is
+           flush with it) instead of hugging the border. */
+        padding: 15px var(--spacing-3);
         border-top: 1px solid var(--color-border);
     }
 
@@ -1477,6 +1479,10 @@
         text-decoration: underline;
         cursor: pointer;
         padding: 0;
+        /* Buttons don't inherit font by default; without this the link text
+           renders in the UA font metrics and sits off the surrounding text's
+           baseline. */
+        font: inherit;
     }
     .runtime-status-container {
         display: flex;
