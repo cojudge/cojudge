@@ -6,6 +6,7 @@
 	import { isDesktopRuntime } from '$lib/firebaseSettings';
 	import favicon from '$lib/assets/favicon.svg';
 	import { themePlugins } from '$lib/themes';
+	import backgroundImage from '$lib/stores/backgroundImage';
 	import '../app.css';
 
 	let { children, data } = $props();
@@ -75,3 +76,25 @@
 
 {@render children?.()}
 <AppDialog />
+
+<!-- User background image: a translucent layer over the app that never takes clicks. -->
+{#if $backgroundImage.image}
+	<div
+		class="app-background-image"
+		aria-hidden="true"
+		style:background-image={`url("${$backgroundImage.image}")`}
+		style:opacity={$backgroundImage.opacity}
+	></div>
+{/if}
+
+<style>
+	.app-background-image {
+		position: fixed;
+		inset: 0;
+		z-index: 2147483000;
+		pointer-events: none;
+		background-position: center;
+		background-size: cover;
+		background-repeat: no-repeat;
+	}
+</style>

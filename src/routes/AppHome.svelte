@@ -34,6 +34,8 @@
     import gameResultsStore, { type GameResult } from '$lib/stores/gameResultsStore';
     import CloudSyncModal from "$lib/components/CloudSyncModal.svelte";
     import DockerSettingsModal from "$lib/components/DockerSettingsModal.svelte";
+    import BackgroundImageModal from "$lib/components/BackgroundImageModal.svelte";
+    import backgroundImage from "$lib/stores/backgroundImage";
     import UpdatePromptModal from "$lib/components/UpdatePromptModal.svelte";
     import {
         APP_UPDATE_RELEASES_URL,
@@ -89,6 +91,7 @@
     let manageProblemsError = '';
     let showCliSettings = false;
     let showDockerSettings = false;
+    let showBackgroundSettings = false;
     let dockerConnected = false;
     let dockerStatusChecking = false;
     let cliSettingsCard: HTMLElement | null = null;
@@ -1013,7 +1016,7 @@
             return;
         }
         // Note: Docker settings modal handles its own Escape/Tab via DockerSettingsModal.
-        if (showDockerSettings) return;
+        if (showDockerSettings || showBackgroundSettings) return;
         if (showUpdatePrompt && event.key === 'Escape') {
             // The install keeps running in the background; the dialog must
             // stay dismissible so it can never trap the user on this screen.
@@ -1340,6 +1343,17 @@
         } finally {
             dockerStatusChecking = false;
         }
+    }
+
+    function openBackgroundSettings() {
+        showDropdown = false;
+        showBackgroundSettings = true;
+    }
+
+    async function closeBackgroundSettings() {
+        showBackgroundSettings = false;
+        await tick();
+        dropdownToggleButton?.focus();
     }
 
     async function closeDockerSettings() {
@@ -1949,6 +1963,24 @@
                     <button
                         class="dropdown-item"
                         role="menuitem"
+                        onclick={openBackgroundSettings}
+                        title="Show your own image behind Cojudge"
+                    >
+                        <span class="dropdown-item-content">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                                <circle cx="9" cy="9" r="2"></circle>
+                                <path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"></path>
+                            </svg>
+                            Background image
+                        </span>
+                        <span class:configured={!!$backgroundImage.image} class="firebase-menu-status">
+                            {$backgroundImage.image ? 'On' : 'Off'}
+                        </span>
+                    </button>
+                    <button
+                        class="dropdown-item"
+                        role="menuitem"
                         onclick={() => void openUpdateFromMenu()}
                         title={isDesktopMode ? 'Check GitHub Releases for a newer Cojudge build' : 'Open Cojudge on GitHub'}
                     >
@@ -2152,6 +2184,7 @@
             </div>
         </div>
     {/if}
+    <BackgroundImageModal open={showBackgroundSettings} onClose={closeBackgroundSettings} />
     {#if showDockerSettings && isDesktopMode && !$page.data.isDemoSite}
         <DockerSettingsModal open={showDockerSettings} onClose={closeDockerSettings} onSaved={handleDockerSaved} />
     {/if}
