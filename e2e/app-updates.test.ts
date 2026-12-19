@@ -26,9 +26,11 @@ test('desktop startup checks can be disabled without disabling manual checks', a
 		}).toPass({ timeout: 15000 });
 	};
 	await openMenu();
-	const toggle = page.getByRole('menuitemcheckbox', { name: 'Check for updates on startup' });
+	const toggle = page.getByRole('menuitemcheckbox', { name: 'Automatically check for updates on startup' });
+	await expect(toggle).toHaveAttribute('title', 'Automatically check for updates on startup');
 	await expect(toggle).toBeChecked();
 	await toggle.click();
+	await expect(page.getByRole('menu')).toBeVisible();
 	await expect(toggle).not.toBeChecked();
 	expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), key))
 		.toEqual({ version: 1, skippedVersion: '1.2.3', autoCheckEnabled: false });
@@ -39,6 +41,8 @@ test('desktop startup checks can be disabled without disabling manual checks', a
 	await page.clock.fastForward(3000);
 	const checked = () => page.evaluate(() => document.documentElement.dataset.checked);
 	expect(await checked()).toBeUndefined();
-	await page.getByRole('menuitem', { name: 'Check for Updates', exact: true }).click();
+	const manual = page.getByRole('menuitem', { name: 'Check for Updates', exact: true });
+	expect((await manual.boundingBox())!.y).toBe((await toggle.boundingBox())!.y);
+	await manual.click();
 	await expect.poll(checked).toBe('yes');
 });
