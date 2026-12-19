@@ -215,3 +215,31 @@ test('bend handles route an arrow and embedded labels stay with the route', asyn
 	await expect(arrow.locator('text')).toHaveCount(0);
 	await expect(arrow.locator('path').first()).toHaveAttribute('d', / Q /);
 });
+
+test('focus mode hides controls, persists and supports macOS Option+Z', async ({ page }) => {
+	await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }));
+	await page.goto('/whiteboard');
+	const canvas = page.locator('.drawing-canvas');
+	const selectDraw = () => expect(async () => {
+		await canvas.focus();
+		await page.keyboard.press('p');
+		await expect(page.getByTitle('Draw (7 or P)')).toHaveAttribute('aria-pressed', 'true', { timeout: 500 });
+	}).toPass({ timeout: 15000 });
+	await selectDraw();
+	const styles = page.getByLabel('Element styles');
+	await expect(styles).toBeVisible();
+	await page.getByLabel('Open main menu').click();
+	await page.getByRole('button', { name: 'Focus mode' }).click();
+	await expect(styles).toBeHidden();
+	await expect(page.getByLabel('Zoom in')).toBeHidden();
+	await expect(page.getByLabel('Open help')).toBeHidden();
+	await drag(page, { x: 400, y: 300 }, { x: 500, y: 400 });
+	await expect.poll(async () => (await board(page)).length).toBe(1);
+	await page.reload();
+	await selectDraw();
+	await expect(styles).toBeHidden();
+	await canvas.dispatchEvent('keydown', { key: 'Ω', code: 'KeyZ', altKey: true });
+	await expect(styles).toBeVisible();
+	await page.keyboard.press('Alt+z');
+	await expect(styles).toBeHidden();
+});
