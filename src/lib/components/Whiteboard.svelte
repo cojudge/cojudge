@@ -1222,7 +1222,8 @@
 				}
 			}
 			recordSnapshot(completedGesture.before);
-			if (!toolLocked) activeTool = 'selection';
+			// Freehand drawing stays active so consecutive strokes do not require reselecting the tool.
+			if (!toolLocked && activeTool !== 'draw') activeTool = 'selection';
 		}
 
 		if (
