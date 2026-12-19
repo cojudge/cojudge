@@ -57,6 +57,22 @@
 		await getCurrentWebview().setZoom(zoom);
 	}
 
+	// F11 toggles fullscreen in the desktop app (#261). macOS has its own
+	// native fullscreen (green button, Ctrl+Cmd+F); browsers already handle F11.
+	async function handleFullscreenShortcut(event: KeyboardEvent): Promise<void> {
+		if (event.key !== 'F11' || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+		event.preventDefault();
+		const { getCurrentWindow } = await import('@tauri-apps/api/window');
+		const appWindow = getCurrentWindow();
+		await appWindow.setFullscreen(!(await appWindow.isFullscreen()));
+	}
+
+	onMount(() => {
+		if (!isDesktopRuntime() || isMacOS()) return;
+		window.addEventListener('keydown', handleFullscreenShortcut);
+		return () => window.removeEventListener('keydown', handleFullscreenShortcut);
+	});
+
 	onMount(() => {
 		void startCloudSync();
 		return stopCloudSync;
