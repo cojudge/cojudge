@@ -2968,6 +2968,10 @@
         opacity: 0.6;
         cursor: not-allowed;
     }
+    /* --color-btn is usually unset (transparent); keep buttons solid over a background image. */
+    :global(html[data-bg-image]) .btn {
+        background: var(--color-btn, var(--color-bg));
+    }
     .hidden-file-input { display: none; }
     .home-modal-shell {
         position: fixed;
