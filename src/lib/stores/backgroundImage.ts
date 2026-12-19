@@ -19,15 +19,36 @@ const DB_NAME = 'cojudge-background';
 const STORE_NAME = 'background';
 const RECORD_ID = 'current';
 
+/** Where the background may appear. The playground is filled edge to edge by panes, so it has no option. */
+export type BackgroundArea = 'home' | 'problem';
+export type BackgroundShowOn = Record<BackgroundArea, boolean>;
+export const BACKGROUND_SHOW_ON_DEFAULT: BackgroundShowOn = { home: true, problem: true };
+
 export type BackgroundState = {
     /** data: URL of the chosen image, or null for no background. */
     image: string | null;
     opacity: number;
+    showOn: BackgroundShowOn;
 };
 
 export function normalizeBackgroundOpacity(value: unknown): number {
     if (typeof value !== 'number' || !Number.isFinite(value)) return BACKGROUND_OPACITY_DEFAULT;
     return Math.min(BACKGROUND_OPACITY_MAX, Math.max(BACKGROUND_OPACITY_MIN, value));
+}
+
+export function normalizeBackgroundShowOn(value: unknown): BackgroundShowOn {
+    const input = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+    return {
+        home: typeof input.home === 'boolean' ? input.home : BACKGROUND_SHOW_ON_DEFAULT.home,
+        problem: typeof input.problem === 'boolean' ? input.problem : BACKGROUND_SHOW_ON_DEFAULT.problem
+    };
+}
+
+/** Maps a route to its background area; null where the background never shows. */
+export function backgroundAreaForPath(pathname: string): BackgroundArea | null {
+    if (pathname.startsWith('/problems/')) return 'problem';
+    if (pathname === '/playground' || pathname.startsWith('/playground/')) return null;
+    return 'home';
 }
 
 /** Returns an error message, or null when the file can be used. */
@@ -37,11 +58,21 @@ export function validateBackgroundFile(file: { type: string; size: number }): st
     return null;
 }
 
-function readStoredOpacity(): number {
+function readStoredSettings(): Pick<BackgroundState, 'opacity' | 'showOn'> {
+    let raw: any = null;
     try {
-        return normalizeBackgroundOpacity(JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null')?.opacity);
+        raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
     } catch {
-        return BACKGROUND_OPACITY_DEFAULT;
+        // Corrupt value: fall back to defaults.
+    }
+    return { opacity: normalizeBackgroundOpacity(raw?.opacity), showOn: normalizeBackgroundShowOn(raw?.showOn) };
+}
+
+function persistSettings(state: BackgroundState): void {
+    try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify({ opacity: state.opacity, showOn: state.showOn }));
+    } catch {
+        // Quota or disabled storage: keep the in-memory value.
     }
 }
 
@@ -79,7 +110,9 @@ async function idb<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => I
 
 const backgroundImage = writable<BackgroundState>({
     image: null,
-    opacity: browser ? readStoredOpacity() : BACKGROUND_OPACITY_DEFAULT
+    ...(browser
+        ? readStoredSettings()
+        : { opacity: BACKGROUND_OPACITY_DEFAULT, showOn: { ...BACKGROUND_SHOW_ON_DEFAULT } })
 });
 
 if (browser) {
@@ -96,12 +129,19 @@ if (browser) {
 
 export function setBackgroundOpacity(opacity: number): void {
     const value = normalizeBackgroundOpacity(opacity);
-    backgroundImage.update((state) => ({ ...state, opacity: value }));
-    try {
-        localStorage.setItem(SETTINGS_KEY, JSON.stringify({ opacity: value }));
-    } catch {
-        // Quota or disabled storage: keep the in-memory value.
-    }
+    backgroundImage.update((state) => {
+        const next = { ...state, opacity: value };
+        persistSettings(next);
+        return next;
+    });
+}
+
+export function setBackgroundShowOn(area: BackgroundArea, show: boolean): void {
+    backgroundImage.update((state) => {
+        const next = { ...state, showOn: { ...state.showOn, [area]: show } };
+        persistSettings(next);
+        return next;
+    });
 }
 
 function readAsDataUrl(file: Blob): Promise<string> {

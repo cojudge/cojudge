@@ -7,8 +7,15 @@
         BACKGROUND_OPACITY_MIN,
         clearBackgroundImage,
         setBackgroundImage,
-        setBackgroundOpacity
+        setBackgroundOpacity,
+        setBackgroundShowOn,
+        type BackgroundArea
     } from '$lib/stores/backgroundImage';
+
+    const AREAS: { id: BackgroundArea; label: string }[] = [
+        { id: 'home', label: 'Home & other pages' },
+        { id: 'problem', label: 'Problem pages' }
+    ];
 
     export let open = false;
     export let onClose: () => void = () => {};
@@ -128,7 +135,20 @@
                     oninput={(e) => setBackgroundOpacity(Number((e.currentTarget as HTMLInputElement).value))}
                 />
             </label>
-            <p class="hint">PNG, JPEG, WebP or GIF up to 10 MB. It shows behind the app; panels and the editor stay solid.</p>
+            <fieldset class="show-on" disabled={!$backgroundImage.image}>
+                <legend>Show on</legend>
+                {#each AREAS as area (area.id)}
+                    <label class="show-on-option">
+                        <input
+                            type="checkbox"
+                            checked={$backgroundImage.showOn[area.id]}
+                            onchange={(e) => setBackgroundShowOn(area.id, (e.currentTarget as HTMLInputElement).checked)}
+                        />
+                        {area.label}
+                    </label>
+                {/each}
+            </fieldset>
+            <p class="hint">PNG, JPEG, WebP or GIF up to 10 MB. It shows behind the app; panels and the editor stay solid. The playground has no free space, so it never shows there.</p>
 
             <div class="home-modal-actions">
                 <button class="btn modal-primary-btn" type="button" onclick={close} disabled={busy}>Done</button>
@@ -246,6 +266,33 @@
     }
     .opacity-field input {
         width: 100%;
+        accent-color: var(--color-highlight);
+    }
+    .show-on {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem 1.25rem;
+        margin: 1rem 0 0;
+        padding: 0;
+        border: 0;
+        font-size: 0.9rem;
+    }
+    .show-on:disabled {
+        opacity: 0.6;
+    }
+    .show-on legend {
+        width: 100%;
+        margin-bottom: 0.4rem;
+        padding: 0;
+        font-weight: 600;
+    }
+    .show-on-option {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        cursor: pointer;
+    }
+    .show-on-option input {
         accent-color: var(--color-highlight);
     }
     .hint {
