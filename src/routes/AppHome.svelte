@@ -1,3 +1,11 @@
+<script lang="ts" module>
+    // Per-course payloads seen so far, so revisiting a tab doesn't wait for
+    // the server round-trip (#263). Module-level so it survives leaving the
+    // home page (opening a problem / playground) and coming back.
+    type CourseView = { id: string; info: any; problems: any[] };
+    const courseCache = new Map<string, CourseView>();
+</script>
+
 <script lang="ts">
     import { applyCourseOrder, COURSE_ORDER_STORAGE_KEY, moveCourse, parseCourseOrder } from '$lib/courseOrder';
     export let data;
@@ -503,10 +511,6 @@
         if (courseCache.has(courseId)) optimisticCourseId = courseId;
     }
 
-    // Per-course payloads seen so far, so revisiting a tab doesn't wait for
-    // the server round-trip (#263).
-    type CourseView = { id: string; info: any; problems: Problem[] };
-    const courseCache = new Map<string, CourseView>();
     let optimisticCourseId: string | null = null;
     $: if (data?.selectedCourseId) {
         courseCache.set(data.selectedCourseId, {
