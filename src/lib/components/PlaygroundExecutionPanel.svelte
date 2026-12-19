@@ -1390,6 +1390,9 @@
         justify-content: flex-end;
         align-items: center;
         padding: var(--spacing-2) var(--spacing-3);
+        /* A touch more than the 8px top padding so the row doesn't sit glued
+           to the window's bottom edge (the playground panel is flush with it). */
+        padding-bottom: 17px;
         border-top: 1px solid var(--color-border);
     }
 
