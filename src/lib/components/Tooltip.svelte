@@ -12,14 +12,18 @@
     document.body.appendChild(node);
     const anchor = element.getBoundingClientRect();
     const { width, height } = node.getBoundingClientRect();
+    // Read the toolbar's container-query override from the original anchor.
+    const side = getComputedStyle(element).getPropertyValue('--floating-tooltip-position').trim() || pos;
     const above = anchor.top - height - 8;
+    const below = anchor.bottom + 8;
+    const preferBelow = side === 'bottom' && below + height <= window.innerHeight - 4;
     Object.assign(node.style, {
       position: 'fixed',
       inset: 'auto',
       transform: 'none',
       zIndex: '10000',
       left: Math.max(4, Math.min(anchor.left + (anchor.width - width) / 2, window.innerWidth - width - 4)) + 'px',
-      top: (above >= 4 ? above : anchor.bottom + 8) + 'px'
+      top: (preferBelow || above < 4 ? below : above) + 'px'
     });
     const dismiss = () => (show = false);
     window.addEventListener('scroll', dismiss, true);
