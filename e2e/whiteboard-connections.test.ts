@@ -216,6 +216,48 @@ test('bend handles route an arrow and embedded labels stay with the route', asyn
 	await expect(arrow.locator('path').first()).toHaveAttribute('d', / Q /);
 });
 
+test('zen mode hides controls, persists and supports macOS Option+Z', async ({ page }) => {
+	await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }));
+	await page.goto('/whiteboard');
+	const canvas = page.locator('.drawing-canvas');
+	const selectDraw = () => expect(async () => {
+		await canvas.focus();
+		await page.keyboard.press('p');
+		await expect(page.getByRole('button', { name: 'Draw (7 or P)', exact: true })).toHaveAttribute('aria-pressed', 'true', { timeout: 500 });
+	}).toPass({ timeout: 15000 });
+	await selectDraw();
+	const styles = page.getByLabel('Element styles');
+	await expect(styles).toBeVisible();
+	await page.getByLabel('Open main menu').click();
+	const toggle = page.getByRole('button', { name: 'Zen mode' });
+	await expect(toggle.locator('kbd')).toHaveText('Option+Z');
+	await toggle.click();
+	await expect(page.locator('.toast')).toContainText('Zen mode on · Option+Z');
+	await expect(page.locator('.toast svg')).toHaveCount(1);
+	expect(await page.locator('.toast svg').innerHTML()).toBe(await toggle.locator('svg').innerHTML());
+	await toggle.dispatchEvent('keydown', { key: 'Ω', code: 'KeyZ', altKey: true });
+	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+	await expect(page.locator('.toast')).toContainText('Zen mode off · Option+Z');
+	await expect(page.locator('.toast svg line')).toHaveCount(1);
+	await expect(toggle.locator('svg line')).toHaveCount(0);
+	await toggle.press('Alt+z');
+	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByRole('button', { name: 'Canvas grid' })).toBeVisible();
+	await page.getByLabel('Open main menu').click();
+	await expect(styles).toBeHidden();
+	await expect(page.getByLabel('Zoom in')).toBeHidden();
+	await expect(page.getByLabel('Open help')).toBeHidden();
+	await drag(page, { x: 400, y: 300 }, { x: 500, y: 400 });
+	await expect.poll(async () => (await board(page)).length).toBe(1);
+	await page.reload();
+	await selectDraw();
+	await expect(styles).toBeHidden();
+	await canvas.dispatchEvent('keydown', { key: 'Ω', code: 'KeyZ', altKey: true });
+	await expect(styles).toBeVisible();
+	await page.keyboard.press('Alt+z');
+	await expect(styles).toBeHidden();
+});
+
 async function openTextBoard(page: Page) {
 	await page.goto('/whiteboard');
 	// Wait for Whiteboard.onMount before interacting with server-rendered buttons.

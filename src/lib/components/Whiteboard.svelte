@@ -213,6 +213,7 @@
 		: saveState === 'saving' || draftState === 'saving' ? 'Saving...'
 		: draftState === 'saved' ? 'Draft saved' : 'Saved';
 	let toastMessage = '';
+	let toastIcon = 'check';
 	let toastFilePath = '';
 	let accessibilityMessage = '';
 	let copiedShareLink = false;
@@ -228,9 +229,12 @@
 	let showShare = false;
 	let showHelp = false;
 	let showGrid = false;
+	const focusModeKey = 'cojudge.whiteboard.focus-mode';
+	let focusMode = false;
 	let isDark = false;
 	let hasInteracted = false;
 	let isMac = false;
+	$: focusShortcut = isMac ? 'Option+Z' : 'Alt+Z';
 
 	let drawingStyle: StyleState = {
 		stroke: '#1b1b1f',
@@ -332,6 +336,11 @@
 	onMount(() => {
 		hideWebOnlyActions = isDesktopRuntime();
 		isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
+		try {
+			focusMode = localStorage.getItem(focusModeKey) === 'true';
+		} catch {
+			// Storage may be disabled.
+		}
 		const previousOverflow = document.body.style.overflow;
 		const previousOverscrollBehavior = document.documentElement.style.overscrollBehavior;
 		if (!embedded) {
@@ -635,7 +644,8 @@
 		}
 	}
 
-	function showToast(message: string, filePath = ''): void {
+	function showToast(message: string, filePath = '', icon = 'check'): void {
+		toastIcon = icon;
 		toastMessage = message;
 		toastFilePath = filePath;
 		if (toastTimer) clearTimeout(toastTimer);
@@ -1911,12 +1921,22 @@
 		if (
 			target instanceof HTMLInputElement ||
 			target instanceof HTMLTextAreaElement ||
-			target instanceof HTMLButtonElement ||
+			(target instanceof HTMLElement && target.isContentEditable) ||
 			target instanceof HTMLAnchorElement ||
 			target instanceof HTMLSelectElement
 		) {
 			return;
 		}
+
+		// Option+Z can produce Ω on macOS.
+		if (event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey &&
+			(event.key.toLowerCase() === 'z' || (isMac && event.code === 'KeyZ'))) {
+			event.preventDefault();
+			if (!event.repeat) toggleFocusMode();
+			return;
+		}
+
+		if (target instanceof HTMLButtonElement) return;
 
 		if (event.key === 'Enter' && event.target === canvasElement) {
 			event.preventDefault();
@@ -2359,6 +2379,16 @@
 		}
 	}
 
+	function toggleFocusMode(): void {
+		focusMode = !focusMode;
+		showToast(`Zen mode ${focusMode ? 'on' : 'off'} · ${focusShortcut} to toggle`, '', focusMode ? 'lotus' : 'lotus-off');
+		try {
+			localStorage.setItem(focusModeKey, String(focusMode));
+		} catch {
+			// Keep the toggle usable for this session.
+		}
+	}
+
 	function toggleGrid(): void {
 		showGrid = !showGrid;
 		saveBoardSoon();
@@ -2372,7 +2402,7 @@
 	}
 </script>
 
-<main class:dark={isDark} class="whiteboard-page" class:embedded bind:this={boardRoot}>
+<main class:focus-mode={focusMode} class:dark={isDark} class="whiteboard-page" class:embedded bind:this={boardRoot}>
 	<div
 		class:grid={showGrid}
 		class="canvas-surface"
@@ -2760,6 +2790,11 @@
 					<WhiteboardIcon name="image" size={18} /><span>Export PNG</span>
 				</button>
 				<div class="menu-separator"></div>
+				<button class="menu-item focus-toggle" aria-pressed={focusMode} aria-keyshortcuts="Alt+Z" onclick={toggleFocusMode}>
+					<WhiteboardIcon name="lotus" size={18} /><span>Zen mode</span>
+					<kbd>{focusShortcut}</kbd>
+					<span class:enabled={focusMode} class="switch"><span></span></span>
+				</button>
 				<button class="menu-item" onclick={toggleGrid}>
 					<WhiteboardIcon name="grid" size={18} /><span>Canvas grid</span>
 					<span class:enabled={showGrid} class="switch"><span></span></span>
@@ -3115,6 +3150,7 @@
 					<div><span>Rectangle / ellipse</span><kbd>R</kbd><kbd>O</kbd></div>
 					<div><span>Arrow / line</span><kbd>A</kbd><kbd>L</kbd></div>
 					<div><span>Free draw / text</span><kbd>P</kbd><kbd>T</kbd></div>
+					<div><span>Zen mode</span><kbd>{focusShortcut}</kbd></div>
 					<div><span>Pan canvas</span><kbd>Trackpad</kbd><kbd>Middle mouse</kbd></div>
 					<div><span>Place / cycle selection</span><kbd>Enter</kbd><kbd>Shift Enter</kbd></div>
 					<div><span>Undo / redo</span><kbd>{isMac ? 'Cmd Z' : 'Ctrl Z'}</kbd><kbd>{isMac ? 'Shift Cmd Z' : 'Shift Ctrl Z'}</kbd></div>
@@ -3126,8 +3162,8 @@
 	{/if}
 
 	{#if toastMessage}
-		<div class="toast" role="status">
-			<WhiteboardIcon name="check" size={17} />
+		<div class="toast" class:zen-off={toastIcon === 'lotus-off'} role="status">
+			<WhiteboardIcon name={toastIcon} size={17} />
 			<span>{toastMessage}</span>
 			{#if toastFilePath}
 				<button class="reveal-btn" onclick={() => revealFile(toastFilePath)}>
@@ -3496,6 +3532,9 @@
 	.menu-item.danger { color: #e03131 !important; }
 	.menu-item kbd { justify-self: end; border: 0; box-shadow: none; background: transparent; }
 
+	.focus-toggle { grid-template-columns: 22px 1fr auto auto; }
+	.focus-toggle kbd { padding: 0; white-space: nowrap; }
+
 	.switch {
 		position: relative;
 		width: 30px;
@@ -3735,6 +3774,11 @@
 		font-weight: 650;
 	}
 
+	.focus-mode .style-panel,
+	.focus-mode .bottom-left,
+	.focus-mode .bottom-right .square-button,
+	.focus-mode .saved-indicator:not(.error) { display: none; }
+	.saved-indicator.error span { opacity: 1; transform: none; }
 	.saved-indicator.saving { color: #f08c00; }
 	.saved-indicator.error { color: #e03131; }
 
@@ -3901,6 +3945,7 @@
 	}
 
 	.toast :global(svg) { color: #2f9e44; }
+	.toast.zen-off :global(svg) { color: var(--text); }
 	.toast .reveal-btn {
 		background: none;
 		border: none;
@@ -3990,7 +4035,7 @@
 		.top-actions { top: 12px; right: 12px; gap: 7px; }
 		.share-button { height: 44px; padding: 0 14px; }
 		.library-panel { top: 66px; right: 10px; bottom: 138px; width: calc(100% - 20px); }
-		.saved-indicator { display: none; }
+		.saved-indicator:not(.error) { display: none; }
 		.bottom-right .square-button { display: none; }
 		.zoom-controls { height: 44px; }
 		.zoom-controls button { width: 34px; height: 36px; }

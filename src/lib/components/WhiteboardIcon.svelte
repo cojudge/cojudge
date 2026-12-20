@@ -21,6 +21,13 @@
 >
 	{#if name === 'menu'}
 		<path d="M4 7h16M4 12h16M4 17h16" />
+	{:else if name === 'lotus' || name === 'lotus-off'}
+		<path d="M12 19C6 14 7 8 12 3c5 5 6 11 0 16Z" />
+		<path d="M8 11Q5 8 2 8c0 7 4 11 10 11s10-4 10-11q-3 0-6 3" />
+		{#if name === 'lotus-off'}
+			<path d="M3 3l18 18" stroke="var(--panel-bg)" stroke-width="5" />
+			<line x1="3" y1="3" x2="21" y2="21" />
+		{/if}
 	{:else if name === 'whiteboard'}
 		<rect x="3" y="4" width="18" height="16" rx="2" />
 		<path d="m8 15 6-6 2 2-6 6H8v-2Z" />
