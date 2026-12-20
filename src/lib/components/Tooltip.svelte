@@ -3,7 +3,35 @@
 
   export let text = '';
   export let pos: 'top' | 'bottom' | 'left' | 'right' = 'top';
+  export let floating = false;
   let show = false;
+
+  // Escape scrollable toolbars and transformed ancestors.
+  function placeTooltip(node: HTMLElement) {
+    if (!floating) return;
+    document.body.appendChild(node);
+    const anchor = element.getBoundingClientRect();
+    const { width, height } = node.getBoundingClientRect();
+    const above = anchor.top - height - 8;
+    Object.assign(node.style, {
+      position: 'fixed',
+      inset: 'auto',
+      transform: 'none',
+      zIndex: '10000',
+      left: Math.max(4, Math.min(anchor.left + (anchor.width - width) / 2, window.innerWidth - width - 4)) + 'px',
+      top: (above >= 4 ? above : anchor.bottom + 8) + 'px'
+    });
+    const dismiss = () => (show = false);
+    window.addEventListener('scroll', dismiss, true);
+    window.addEventListener('resize', dismiss);
+    return {
+      destroy() {
+        window.removeEventListener('scroll', dismiss, true);
+        window.removeEventListener('resize', dismiss);
+        node.remove();
+      }
+    };
+  }
   let element: any;
 
   onMount(() => {
@@ -27,7 +55,7 @@
 <div class="tooltip-container" bind:this={element}>
   <slot />
   {#if show}
-    <div class="tooltip-box"
+    <div class="tooltip-box" use:placeTooltip
       class:showtop={pos === 'top'}
       class:showbottom={pos === 'bottom'}
       class:showleft={pos === 'left'}

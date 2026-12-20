@@ -215,3 +215,100 @@ test('bend handles route an arrow and embedded labels stay with the route', asyn
 	await expect(arrow.locator('text')).toHaveCount(0);
 	await expect(arrow.locator('path').first()).toHaveAttribute('d', / Q /);
 });
+
+async function openTextBoard(page: Page) {
+	await page.goto('/whiteboard');
+	// Wait for Whiteboard.onMount before interacting with server-rendered buttons.
+	await page.waitForFunction(() => document.documentElement.style.overscrollBehavior === 'none');
+}
+
+test('text tool shows shortcuts and Escape protects unsaved drafts', async ({ page }) => {
+	await openTextBoard(page);
+	const tool = page.getByRole('button', { name: 'Text (8 or T)', exact: true });
+	await tool.hover();
+	await expect(page.getByText('Text (8 or T)', { exact: true })).toBeInViewport();
+	await tool.click();
+	await page.locator('.drawing-canvas').click({ position: { x: 400, y: 300 } });
+	const editor = page.getByLabel('Whiteboard text');
+	await expect(editor).toBeFocused();
+	await editor.fill('Draft');
+	const prompts: string[] = [];
+	page.on('dialog', async (dialog) => {
+		prompts.push(dialog.message());
+		if (prompts.length === 1) await dialog.dismiss();
+		else await dialog.accept();
+	});
+	await editor.press('Escape');
+	await expect(editor).toHaveValue('Draft');
+	await expect(editor).toBeFocused();
+	await editor.press('Escape');
+	await expect(editor).toBeHidden();
+	expect(prompts).toHaveLength(2);
+
+	await tool.click();
+	await page.locator('.drawing-canvas').click({ position: { x: 400, y: 300 } });
+	await editor.press('Escape');
+	await expect(editor).toBeHidden();
+	expect(prompts).toHaveLength(2);
+});
+
+test('draft survives reload and board updates until committed or discarded', async ({ page }) => {
+	await openTextBoard(page);
+	const editor = page.getByLabel('Whiteboard text');
+	const tool = page.getByRole('button', { name: 'Text (8 or T)', exact: true });
+	const canvas = page.locator('.drawing-canvas');
+	await tool.click();
+	await canvas.click({ position: { x: 400, y: 300 } });
+	await editor.fill('Local note');
+	await expect(page.locator('.saved-indicator')).toHaveText('Draft saved');
+	await page.reload();
+	await expect(editor).toHaveValue('Local note');
+	await expect(editor).toBeFocused();
+	await page.evaluate((key) => {
+		localStorage.setItem(key, JSON.stringify({ version: 1, elements: [
+			{ id: 'remote', type: 'text', text: 'Remote note', x: 100, y: 100, width: 150, height: 30 }
+		] }));
+		window.dispatchEvent(new Event('cojudge:whiteboard-restored'));
+	}, storageKey);
+	await expect(editor).toHaveValue('Local note');
+	await editor.press('Control+Enter');
+	await expect(editor).toBeHidden();
+	expect((await board(page)).map((item: { text: string }) => item.text)).toEqual(['Remote note', 'Local note']);
+	await tool.click();
+	await canvas.click({ position: { x: 500, y: 400 } });
+	await editor.fill('Discard me');
+	await expect(page.locator('.saved-indicator')).toHaveText('Draft saved');
+	page.once('dialog', (dialog) => dialog.accept());
+	await editor.press('Escape');
+	await page.reload();
+	await expect(tool).toBeVisible();
+	await expect(editor).toHaveCount(0);
+	expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('cojudge-text-draft:')))).toEqual([]);
+});
+
+test('a second tab leaves active drafts alone and conflicting edits keep both versions', async ({ page, context }) => {
+	await openTextBoard(page);
+	const editor = page.getByLabel('Whiteboard text');
+	await page.getByRole('button', { name: 'Text (8 or T)', exact: true }).click();
+	await page.locator('.drawing-canvas').click({ position: { x: 400, y: 300 } });
+	await editor.fill('Original note');
+	await editor.press('Control+Enter');
+	await page.locator('.drawing-canvas').dblclick({ position: { x: 430, y: 315 } });
+	await editor.fill('My revision');
+	await expect(page.locator('.saved-indicator')).toHaveText('Draft saved');
+
+	const other = await context.newPage();
+	await openTextBoard(other);
+	await expect(other.locator('.drawing-canvas')).toBeVisible();
+	await other.evaluate(async () => { await navigator.locks.query(); });
+	await expect(other.getByLabel('Whiteboard text')).toHaveCount(0);
+	await other.evaluate((key) => {
+		const saved = JSON.parse(localStorage.getItem(key)!);
+		saved.elements[0].text = 'Other revision';
+		localStorage.setItem(key, JSON.stringify(saved));
+	}, storageKey);
+	await expect(page.locator('.drawing-canvas').getByText('Other revision')).toHaveCount(1);
+	await expect(editor).toHaveValue('My revision');
+	await editor.press('Control+Enter');
+	expect((await board(page)).map((item: { text: string }) => item.text)).toEqual(['Other revision', 'My revision']);
+});
