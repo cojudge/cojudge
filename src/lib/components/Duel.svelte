@@ -32,6 +32,15 @@
     $: current = state?.problems.find(p => p.slug === problem);
     $: result = state?.winner ? player(state, state.winner) + ' wins' : 'Draw';
 
+    function dismissStandings(event: MouseEvent) {
+        // The backdrop and the dialog padding both target the dialog itself.
+        if (!standings?.open || event.target !== standings) return;
+        const { left, right, top, bottom } = standings.getBoundingClientRect();
+        if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) {
+            standings.close();
+        }
+    }
+
     function loadCatalog() {
         if (catalogRequested) return;
         catalogRequested = true;
@@ -115,6 +124,8 @@
         };
     });
 </script>
+
+<svelte:window on:click={dismissStandings} />
 
 <main class:playing={!!current}>
     {#if current && state?.you}

@@ -3,6 +3,8 @@
     import userSettingsStorage from '$lib/stores/userSettingsStorage';
     import { effectiveTheme, themeChoices, themeBaseOf, themePlugins } from '$lib/themes';
 
+    export let tooltipPosition: 'bottom' | 'left' = 'bottom';
+
     let showSettings = false;
     let settingsContainer: HTMLElement | null = null;
     const fontSizes: number[] = Array.from({ length: 13 }, (_, i) => 12 + i); // 12..24
@@ -18,7 +20,7 @@
 />
 
 <div class="settings-wrapper" bind:this={settingsContainer}>
-    <Tooltip text={"Settings"} pos={"bottom"}>
+    <Tooltip text={"Settings"} pos={tooltipPosition}>
         <button
             class="icon-button"
             aria-expanded={showSettings}

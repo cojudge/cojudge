@@ -108,7 +108,7 @@
                     </svg>
                     {drawing ? 'Back to code' : 'Whiteboard'}
                 </button>
-                <EditorSettings />
+                <EditorSettings tooltipPosition="left" />
             </div>
             <div class="work-area">
                 <div class="coding" inert={drawing}>
