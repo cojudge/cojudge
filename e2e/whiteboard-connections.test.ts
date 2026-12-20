@@ -264,6 +264,25 @@ async function openTextBoard(page: Page) {
 	await page.waitForFunction(() => document.documentElement.style.overscrollBehavior === 'none');
 }
 
+test('toolbar hints face the canvas on wide and compact whiteboards', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await openTextBoard(page);
+	// Leave space above the toolbar as a desktop title bar would.
+	await page.addStyleTag({ content: '.whiteboard-page { --titlebar-height: 60px; }' });
+	const toolbar = page.getByRole('toolbar', { name: 'Drawing tools' });
+	const hand = toolbar.getByRole('button', { name: 'Hand (H)' });
+	const hint = page.getByText('Hand (H)', { exact: true });
+	await hand.hover();
+	await expect(hint).toBeInViewport();
+	expect((await hint.boundingBox())!.y).toBeGreaterThan(await toolbar.evaluate(el => el.getBoundingClientRect().bottom));
+
+	await page.mouse.move(0, 0);
+	await page.locator('.whiteboard-page').evaluate(el => { el.style.width = '900px'; });
+	await hand.hover();
+	await expect(hint).toBeInViewport();
+	expect(await hint.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThan((await toolbar.boundingBox())!.y);
+});
+
 test('text tool shows shortcuts and Escape protects unsaved drafts', async ({ page }) => {
 	await openTextBoard(page);
 	const tool = page.getByRole('button', { name: 'Text (8 or T)', exact: true });

@@ -2828,7 +2828,7 @@
 	</div>
 
 	<div class="top-toolbar" role="toolbar" aria-label="Drawing tools" data-popover-root>
-		<Tooltip text={toolLocked ? 'Unlock active tool' : 'Lock active tool'} pos="top" floating>
+		<Tooltip text={toolLocked ? 'Unlock active tool' : 'Lock active tool'} pos="bottom" floating>
 			<button
 				class:active={toolLocked}
 				class="tool-button lock-button"
@@ -2841,7 +2841,7 @@
 		</Tooltip>
 		<span class="toolbar-separator"></span>
 		{#each tools as tool}
-			<Tooltip text={tool.label} pos="top" floating>
+			<Tooltip text={tool.label} pos="bottom" floating>
 				<button
 					class:active={activeTool === tool.id}
 					class="tool-button"
@@ -2855,7 +2855,7 @@
 			</Tooltip>
 		{/each}
 		<span class="toolbar-separator end-separator"></span>
-		<Tooltip text="More tools" pos="top" floating>
+		<Tooltip text="More tools" pos="bottom" floating>
 			<button
 				class:active={showOverflowMenu}
 				class="tool-button"
@@ -3990,6 +3990,7 @@
 
 	@container (max-width: 900px) {
 		.top-toolbar {
+			--floating-tooltip-position: top;
 			top: auto;
 			bottom: 76px;
 			width: calc(100% - 24px);
