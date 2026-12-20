@@ -1,129 +1,124 @@
 <script lang="ts">
     import { onMount } from 'svelte';
+    import { Marked } from 'marked';
     import CodeEditor from './CodeEditor.svelte';
+    import ExecutionPanel from './ExecutionPanel.svelte';
     import settings from '$lib/stores/userSettingsStorage';
+    import type { ProgrammingLanguage } from '$lib/utils/util';
 
     export let room: string;
     export let player: string;
     export let slug: string;
     export let title: string;
     export let locked: boolean;
+    export let judging = false;
+
     const prefix = 'duel-draft:' + room + ':' + player + ':' + slug;
-    let statement = '';
-    let starters: Record<string, string> = {};
-    let language = '';
+    // Render formatting without embedding host-provided HTML or external resources.
+    const markdown = new Marked({ renderer: {
+        html: () => '',
+        image: () => '',
+        link({ tokens }) { return this.parser.parseInline(tokens); }
+    } });
+    let problem: {
+        id: string;
+        statement: string;
+        examples: { input: string; output: string }[];
+        starterCode: Record<string, string>;
+    };
+    let language: ProgrammingLanguage;
     let code = '';
     let message = 'Loading problem…';
-    export let judging = false;
-    let examples: { input: string; output: string }[] = [];
-    let token: string | null;
-    const controller = new AbortController();
+    let token = '';
+    let debugBreakpoints: number[] = [];
+    let activeDebugLine: number | null = null;
+    let debugJobId: string | null = null;
+    let problemVisible = true;
 
     function choose(lang: string) {
-        language = lang;
+        language = lang as ProgrammingLanguage;
+        debugBreakpoints = [];
         sessionStorage.setItem(prefix, lang);
-        code = sessionStorage.getItem(prefix + ':' + lang) ?? starters[lang] ?? '';
+        code = sessionStorage.getItem(prefix + ':' + lang) ?? problem.starterCode[lang] ?? '';
     }
 
     $: if (language) sessionStorage.setItem(prefix + ':' + language, code);
 
-    async function request(url: string, body?: object) {
-        const response = await fetch(url, {
-            signal: controller.signal,
-            ...(body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-        });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.message || data.error || 'Judge unavailable');
-        return data;
-    }
-
     onMount(() => {
-        token = sessionStorage.getItem('duel:' + room);
-        request('/api/duel', { action: 'statement', id: room, token, slug }).then(data => {
-            statement = data.statement;
-            examples = data.examples || [];
-            starters = data.starterCode || {};
-            const preferred = sessionStorage.getItem(prefix) || 'python';
-            choose(Object.hasOwn(starters, preferred) ? preferred : Object.keys(starters)[0] || 'python');
-            message = '';
+        const controller = new AbortController();
+        token = sessionStorage.getItem('duel:' + room) || '';
+        fetch('/api/duel', {
+            signal: controller.signal,
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'statement', id: room, token, slug })
+        }).then(async response => {
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.message || 'Problem unavailable');
+            problem = data;
+            const preferred = sessionStorage.getItem(prefix) || $settings.preferredLanguage;
+            choose(Object.hasOwn(problem.starterCode, preferred) ? preferred : Object.keys(problem.starterCode)[0]);
         }).catch(err => message = err.message);
         return () => controller.abort();
     });
-
-    async function submit() {
-        if (judging || locked) return;
-        judging = true;
-        message = 'Judging…';
-        let startTcNo = 0;
-        const entry = { language, code, problemId: slug, duel: { id: room, token } };
-        try {
-            while (true) {
-                const { jobId } = await request('/api/submit', { ...entry, startTcNo });
-                let result;
-                do {
-                    await new Promise(resolve => setTimeout(resolve, 350));
-                    result = await request('/api/submit?jobId=' + encodeURIComponent(jobId));
-                } while (!result.ready);
-                if (result.allAccepted) { message = 'Accepted'; break; }
-                if (!result.accepted || !result.passedTc) {
-                    message = result.timeout ? 'Time limit exceeded' : 'Wrong answer';
-                    break;
-                }
-                startTcNo += result.passedTc;
-                message = 'Passed ' + startTcNo + ' tests…';
-            }
-        } catch (err) {
-            message = err instanceof Error ? err.message : 'Submission failed';
-            if (message.includes('docker.sock')) message = 'Docker is unavailable on the host. Ask the host to start Docker.';
-        } finally {
-            judging = false;
-        }
-    }
 </script>
 
-<div class="workspace">
-    <article>
-        <h2>{title}</h2>
-        <div>{statement}</div>
-        {#each examples as example, i}
-            <h3>Example {i + 1}</h3>
-            <div>Input: {example.input}</div>
-            <div>Output: {example.output}</div>
-        {/each}
-    </article>
-    <div class="solution">
-        <div class="toolbar">
-            <select aria-label="Language" value={language} disabled={judging} on:change={e => choose(e.currentTarget.value)}>
-                {#each Object.keys(starters) as lang}<option value={lang}>{lang}</option>{/each}
-            </select>
-            <span>Private draft · this window</span>
-            <button disabled={!language || locked || judging} on:click={submit}>Submit</button>
-        </div>
-        <div class="editor">
-            {#if language}
+{#if problem && language}
+    <div class="workspace" class:expanded={!problemVisible}>
+        {#if problemVisible}
+            <article>
+                <h2>{title}</h2>
+                <div class="markdown-body">{@html markdown.parse(problem.statement, { async: false })}</div>
+                {#each problem.examples as example, i}
+                    <h3>Example {i + 1}</h3>
+                    <pre>Input: {example.input}{"\n"}Output: {example.output}</pre>
+                {/each}
+            </article>
+        {/if}
+        <div class="solution">
+            <div class="toolbar">
+                <label>Language
+                    <select value={language} disabled={judging || !!debugJobId} on:change={e => choose(e.currentTarget.value)}>
+                        {#each Object.keys(problem.starterCode) as lang}<option value={lang}>{lang}</option>{/each}
+                    </select>
+                </label>
+                <span>Private draft · this window</span>
+            </div>
+            <div class="editor">
                 {#key language}
-                    <CodeEditor bind:value={code} {language} theme={$settings.theme} />
+                    <CodeEditor bind:value={code} {language} theme={$settings.theme}
+                        fontSize={$settings.editorFontSize} vimMode={$settings.vimMode}
+                        indentation={$settings.editorIndentation} bind:breakpoints={debugBreakpoints}
+                        {activeDebugLine} {debugJobId} />
                 {/key}
-            {/if}
+            </div>
+            <ExecutionPanel {problem} {language} {code} {locked}
+                duel={{ id: room, token, draftKey: prefix }}
+                bind:isLoading={judging} bind:problemVisible {debugBreakpoints}
+                bind:activeDebugLine bind:debugJobId />
         </div>
-        <div role="status">{message}</div>
     </div>
-</div>
+{:else}
+    <p role="status">{message}</p>
+{/if}
 
 <style>
-    .workspace { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; margin-top: 16px; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; margin-top: 16px; height: max(560px, calc(100dvh - 122px)); }
+    .workspace.expanded { grid-template-columns: 100%; }
     article, .solution { border-radius: 12px; border: 1px solid var(--color-border); background: var(--color-surface); overflow: hidden; }
-    article { padding: 20px; max-height: 75vh; overflow: auto; }
-    article div, [role=status] { white-space: pre-wrap; overflow-wrap: anywhere; }
-    h3 { font-weight: 600; margin-top: 16px; }
+    article { padding: 20px; overflow: auto; overflow-wrap: anywhere; }
+    pre { white-space: pre-wrap; font-size: 14px; }
+    h3 { font-weight: 600; margin: 16px 0 6px; }
     h2 { margin-bottom: 12px; font-size: 21px; font-weight: 650; }
-    .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px; }
-    button, select { padding: 8px 12px; border-radius: 7px; }
-    select { background: var(--color-bg); color: inherit; border: 1px solid var(--color-border); }
-    button { background: var(--color-primary); color: var(--color-primary-text); font-weight: 600; cursor: pointer; }
-    button:disabled { opacity: .5; }
+    .solution { display: flex; flex-direction: column; min-height: 0; }
+    .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; }
+    select { padding: 6px 10px; border-radius: 7px; background: var(--color-bg); color: inherit; border: 1px solid var(--color-border); }
     span { font-size: 13px; color: var(--color-text-secondary); }
-    .editor { height: max(340px, 57vh); }
-    [role=status] { padding: 10px 14px; max-height: 140px; overflow: auto; }
-    @media(max-width: 750px) { .workspace { grid-template-columns: 100%; } span { display: none; } }
+    .editor { flex: 1; min-height: 0; }
+    @media(max-width: 750px) {
+        .workspace { grid-template-columns: 100%; height: auto; }
+        article { max-height: 40vh; }
+        .solution { height: max(580px, 85dvh); }
+        span { display: none; }
+    }
 </style>

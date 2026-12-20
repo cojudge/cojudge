@@ -1,4 +1,7 @@
-import { json } from '@sveltejs/kit';
+import { guestRoom } from '$lib/server/duelShare';
+import { getDuel } from '$lib/server/duel';
+import { duelsEnabled } from '$lib/server/duelsEnabled';
+import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import fs from 'fs/promises';
 import { GRADER_MISSING_MESSAGE } from '$lib/server/grader';
@@ -27,6 +30,7 @@ type RunSuccess = Array<{
 }>;
 
 type RunJob = {
+    room?: string;
     id: string;
     status: JobStatus;
     createdAt: number;
@@ -333,7 +337,14 @@ async function executeStdioRun(problemId: string, problemData: any, language: st
 }
 
 export const POST: RequestHandler = async ({ request }) => {
-    const { problemId, language, code, testCases, debugLines } = await request.json();
+    const { problemId, language, code, testCases, debugLines, duel } = await request.json();
+    const remote = guestRoom.getStore();
+    if (remote && (duel?.id !== remote || getDuel(remote).guest?.token !== duel.token))
+        error(403, 'Join this duel before running code.');
+    if (duel) {
+        if (!duelsEnabled()) error(403, 'Duels are disabled.');
+        getDuel(duel.id).activeProblem(duel.token, problemId);
+    }
 
     if (debugLines && Array.isArray(debugLines) && debugLines.length > 0) {
         try {
@@ -363,7 +374,7 @@ export const POST: RequestHandler = async ({ request }) => {
     }
 
     const id = genId();
-    const job: RunJob = { id, status: 'pending', createdAt: Date.now() };
+    const job: RunJob = { id, room: remote, status: 'pending', createdAt: Date.now() };
     jobs.set(id, job);
     executeRun(problemId, language, code, testCases, job);
     return json({ jobId: id });
@@ -372,7 +383,7 @@ export const POST: RequestHandler = async ({ request }) => {
 export const GET: RequestHandler = async ({ url }) => {
     const jobId = url.searchParams.get('jobId') || '';
     const job = jobs.get(jobId);
-    if (!job) {
+    if (!job || job.room !== guestRoom.getStore()) {
         return json({ error: 'Job not found' }, { status: 404 });
     }
     if (job.status === 'pending' || job.status === 'running' || job.status === 'preparing' || job.status === 'judging') {

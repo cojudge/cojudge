@@ -10,6 +10,7 @@ import { getInteractive, judgeFileForKind } from "$lib/utils/interactiveUtil";
 import { ensureImageAvailable, extractOperations } from "$lib/utils/util";
 import { getMarkerResponses } from "../markerRunner";
 import Dockerode from "dockerode";
+import { guestRoom } from "$lib/server/duelShare";
 import fs from 'fs/promises';
 import path from 'path';
 import tar from 'tar-stream';
@@ -43,6 +44,7 @@ export type DebugState = {
 };
 
 export type DebugSession = {
+    room?: string;
     jobId: string;
     container: Dockerode.Container;
     language: string;
@@ -63,7 +65,8 @@ export type DebugSession = {
 const debugSessions: Map<string, DebugSession> = new Map();
 
 export function getDebugSession(jobId: string): DebugSession | undefined {
-    return debugSessions.get(jobId);
+    const session = debugSessions.get(jobId);
+    return session?.room === guestRoom.getStore() ? session : undefined;
 }
 
 function genId(): string {
@@ -561,6 +564,7 @@ async function evaluateCompletedResults(session: DebugSession, state: DebugState
 }
 
 function registerSession(session: DebugSession): string {
+    session.room = guestRoom.getStore();
     debugSessions.set(session.jobId, session);
     executeDebugRun(session);
     return session.jobId;
@@ -1059,7 +1063,7 @@ async function executeDebugRun(session: DebugSession) {
 }
 
 export async function getDebugState(jobId: string): Promise<DebugState> {
-    const session = debugSessions.get(jobId);
+    const session = getDebugSession(jobId);
     if (!session) throw new Error(`Debug session '${jobId}' not found`);
 
     const state = await readDebugState(session.container);
@@ -1087,7 +1091,7 @@ export async function getDebugState(jobId: string): Promise<DebugState> {
 }
 
 export async function debugContinue(jobId: string): Promise<DebugState> {
-    const session = debugSessions.get(jobId);
+    const session = getDebugSession(jobId);
     if (!session) throw new Error(`Debug session '${jobId}' not found`);
 
     const currentState = await readDebugState(session.container);
@@ -1122,7 +1126,7 @@ export async function debugContinue(jobId: string): Promise<DebugState> {
 }
 
 export async function debugStep(jobId: string): Promise<DebugState> {
-    const session = debugSessions.get(jobId);
+    const session = getDebugSession(jobId);
     if (!session) throw new Error(`Debug session '${jobId}' not found`);
 
     const currentState = await readDebugState(session.container);
@@ -1158,7 +1162,7 @@ export async function debugStep(jobId: string): Promise<DebugState> {
 }
 
 export async function debugStop(jobId: string): Promise<void> {
-    const session = debugSessions.get(jobId);
+    const session = getDebugSession(jobId);
     if (!session) throw new Error(`Debug session '${jobId}' not found`);
 
     console.log(`[debugStop] stopping session ${jobId} (lang: ${session.language}, mode: ${session.mode})`);
@@ -1176,7 +1180,7 @@ export async function debugStop(jobId: string): Promise<void> {
 }
 
 export async function debugSetBreakpoints(jobId: string, breakpoints: number[]): Promise<void> {
-    const session = debugSessions.get(jobId);
+    const session = getDebugSession(jobId);
     if (!session) throw new Error(`Debug session '${jobId}' not found`);
 
     session.breakpoints = breakpoints;
@@ -1184,7 +1188,7 @@ export async function debugSetBreakpoints(jobId: string, breakpoints: number[]):
 }
 
 export async function debugEval(jobId: string, variable: string): Promise<{ variable: string; value: string; line?: number }> {
-    const session = debugSessions.get(jobId);
+    const session = getDebugSession(jobId);
     if (!session) throw new Error(`Debug session '${jobId}' not found`);
 
     const state = await readDebugState(session.container);

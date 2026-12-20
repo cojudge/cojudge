@@ -1,5 +1,5 @@
 import { addresses, guestRoom, sharedInvite, shareRoom, stopSharing } from '$lib/server/duelShare';
-import { STDIO_STARTER_CODE, isStdioProblem } from '$lib/server/stdioProblem';
+import { STDIO_STARTER_CODE, STDIO_PARAM, loadSamples, isStdioProblem } from '$lib/server/stdioProblem';
 import { error, json } from '@sveltejs/kit';
 import { readFile } from 'node:fs/promises';
 import type { RequestHandler } from './$types';
@@ -40,9 +40,17 @@ export const POST: RequestHandler = async ({ request }) => {
         if (!room.problems.has(slug)) error(404, 'Problem is not in this duel.');
         const statement = await readFile(await resolveProblemFile(slug, 'statement.md'), 'utf8').catch(() => '');
         const meta = JSON.parse(await readFile(await resolveProblemFile(slug, 'metadata.json'), 'utf8'));
+        // Allowlist the fields needed by the editor. Never send hints or solutions.
+        const samples = isStdioProblem(meta) ? await loadSamples(slug) : null;
         return json({
+            id: slug,
+            mode: meta.mode,
+            params: samples ? [{ name: STDIO_PARAM, type: 'string' }] : meta.params || [],
+            testCases: samples
+                ? (samples.length ? samples.map(s => ({ [STDIO_PARAM]: s.input })) : [{ [STDIO_PARAM]: '' }])
+                : meta.testCases || [],
             statement: statement || meta.description || meta.title,
-            examples: meta.examples || [],
+            examples: meta.examples?.length ? meta.examples : samples || [],
             starterCode: isStdioProblem(meta) ? { ...STDIO_STARTER_CODE, ...meta.starterCode } : meta.starterCode
         });
     }

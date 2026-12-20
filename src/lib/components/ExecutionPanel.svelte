@@ -2,8 +2,9 @@
     import { onMount, onDestroy, createEventDispatcher, tick } from "svelte";
     import { browser } from "$app/environment";
     import { page } from "$app/stores";
-    import { execPaneHeightStore, leftPaneWidthStore } from "$lib/stores/layoutStore";
-    import testCaseStore from "$lib/stores/testCaseStore";
+    import { writable } from "svelte/store";
+    import { execPaneHeightStore as practiceHeight, leftPaneWidthStore as practiceWidth } from "$lib/stores/layoutStore";
+    import practiceCases from "$lib/stores/testCaseStore";
     import Tooltip from "./Tooltip.svelte";
     import Visualization from "./Visualization.svelte";
     import SaveStatus from "./SaveStatus.svelte";
@@ -17,6 +18,16 @@
     import { isDebugSupported, type ProgrammingLanguage } from "$lib/utils/util";
     import { stripTruncationNote, truncateForDisplay } from "$lib/stdioCompare";
     export let problem: any;
+    export let duel: { id: string; token: string; draftKey: string } | undefined = undefined;
+    export let locked = false;
+    export let problemVisible = true;
+    // A duel has its own samples and layout, separate from saved practice data.
+    const execPaneHeightStore = duel ? writable(46) : practiceHeight;
+    const leftPaneWidthStore = duel ? writable(40) : practiceWidth;
+    const testCaseStore = duel ? writable<Record<string, any[]>>({
+        [problem.id]: JSON.parse(sessionStorage.getItem(duel.draftKey + ':cases') || 'null')
+    }) : practiceCases;
+    $: problemVisible = isLeftPaneVisible;
     export let code: string;
     export let language: ProgrammingLanguage = "java";
     export let gameMode = false;
@@ -50,7 +61,7 @@
         | "debugger"
         | "debug-console" = "testcase";
     let activeTestCaseIndex = 0;
-    let isLoading = false;
+    export let isLoading = false;
     let isMac = false;
     let isResizing = false;
     let panelElement: HTMLElement;
@@ -293,6 +304,11 @@
     }
 
     async function refreshImageStatus() {
+        // The duel host manages its runtimes. Guest links cannot manage images.
+        if (duel) {
+            imageStatus = "present";
+            return;
+        }
         if (isCheckingDocker) return;
         isCheckingDocker = true;
         const startTime = Date.now();
@@ -451,6 +467,9 @@
     $: if (testCaseResults) {
         // Build a snapshot suitable for storing
         const toStore = testCaseResults.map((tc: any) => {
+            if (duel) {
+                return Object.fromEntries(problem.params.map(({ name }: { name: string }) => [name, tc[name]]));
+            }
             const copy: any = {};
             Object.entries(tc).forEach(([k, v]) => {
                 if (k !== "output" && k !== "error" && k !== "logs")
@@ -459,6 +478,7 @@
             return copy;
         });
         // Update store for this problem id
+        if (duel) sessionStorage.setItem(duel.draftKey + ':cases', JSON.stringify(toStore));
         testCaseStore.update((s) => ({ ...s, [problem.id]: toStore }));
     }
 
@@ -601,6 +621,7 @@
     }
 
     async function handleRun() {
+        if (locked) return;
         if (debugJobId || debugState) stopDebugging();
         isLoading = true;
         if (gameMode) gameRunCount++;
@@ -643,6 +664,7 @@
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     problemId: problem.id,
+                    duel: duel && { id: duel.id, token: duel.token },
                     language,
                     code: code,
                     testCases: payloadTestCases,
@@ -650,7 +672,7 @@
             });
             const startBody = await startRes.json();
             if (!startRes.ok || !startBody?.jobId) {
-                const errMsg = startBody?.error || "Failed to start run job";
+                const errMsg = startBody?.message || startBody?.error || "Failed to start run job";
                 testCaseResults = testCaseResults.map((tc: any) => ({
                     ...tc,
                     output: null,
@@ -742,9 +764,11 @@
     }
 
     async function handleSubmit() {
+        if (locked) return;
         if (debugJobId || debugState) stopDebugging();
         isLoading = true;
         const submitTime = Date.now();
+        const entry = { language, code };
         if (gameMode) gameSubmitCount++;
         runningMessage = "";
         status = "running";
@@ -772,15 +796,15 @@
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
                         problemId: problem.id,
-                        language,
-                        code,
+                        duel: duel && { id: duel.id, token: duel.token },
+                        ...entry,
                         startTcNo: tcNo,
                     }),
                 });
                 const startBody = await startRes.json();
                 if (!startRes.ok || !startBody?.jobId) {
                     const errMsg =
-                        startBody?.error || "Failed to start submit job";
+                        startBody?.message || startBody?.error || "Failed to start submit job";
                     status = "failed";
                     runningMessage = isCompilationError(errMsg) ? "Compilation Error" : "";
                     submissionFailure = {
@@ -869,7 +893,7 @@
                     if (body.allAccepted) {
                         status = "accepted";
                         runningMessage = "";
-                        userStore.update((prev) => ({
+                        if (!duel) userStore.update((prev) => ({
                             ...prev,
                             [problem.id]: true,
                         }));
@@ -1169,6 +1193,7 @@
     }
 
     async function handleDebugRun() {
+        if (locked) return;
         if ($execPaneHeightStore <= minExecPanelHeight) {
             $execPaneHeightStore = Math.max(12, Math.min(90, lastNonMinHeight || 35));
         }
@@ -1200,6 +1225,7 @@
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     problemId: problem.id,
+                    duel: duel && { id: duel.id, token: duel.token },
                     language,
                     code,
                     // stdio debug runs the whole program once on the selected
@@ -1212,9 +1238,12 @@
             });
             const body = await res.json();
             if (!res.ok || !body.jobId) {
+                const reason = body?.message || body?.error || "Failed to start debug session";
                 debugState = {
                     status: "error",
-                    error: body?.error || "Failed to start debug session",
+                    error: duel && /docker\.sock|docker_engine/i.test(reason)
+                        ? "Debugging requires Docker on the duel host. Start Docker and try again."
+                        : reason,
                 };
                 runningMessage = "Debug failed";
                 return;
@@ -1407,7 +1436,11 @@
         return () => window.removeEventListener("keydown", debugKeyHandler);
     });
 
-    onDestroy(stopDebugPolling);
+    $: if (locked && debugJobId) stopDebugging();
+    onDestroy(() => {
+        if (duel) stopDebugging();
+        else stopDebugPolling();
+    });
 
 </script>
 
@@ -2066,7 +2099,7 @@
                         onExpired={() => dispatch('gameTimeExpired')}
                     />
                 {/if}
-                <SaveStatus />
+                {#if !duel}<SaveStatus />{/if}
             </div>
             {#if isCheckingDocker}
                 <div class="docker-error-msg">
@@ -2120,6 +2153,7 @@
                     <LocalRuntimeLink {language} runtime={installedRuntime} />
                 </div>
             {:else}
+                {#if !duel}
                 <!-- Runtime image presence indicator + action -->
                 <Tooltip
                     text={isPullingImage
@@ -2234,6 +2268,7 @@
                         {/if}
                     </div>
                 </Tooltip>
+                {/if}
                 <span
                     class="status"
                     class:correct={status == "accepted" ||
@@ -2269,7 +2304,7 @@
                         <button
                             class="btn btn-debug"
                             on:click={handleDebugRun}
-                            disabled={localEngine || isLoading || !!debugJobId || debugBreakpoints.length === 0}
+                            disabled={locked || localEngine || isLoading || !!debugJobId || debugBreakpoints.length === 0}
                             aria-label="Debug"
                         >
                             Debug
@@ -2280,7 +2315,7 @@
                     <button
                         class="btn btn-secondary"
                         on:click={handleRun}
-                        disabled={isLoading || !!debugJobId}
+                        disabled={locked || isLoading || !!debugJobId}
                     >
                         Run
                     </button>
@@ -2289,7 +2324,7 @@
                     <button
                         class="btn btn-primary"
                         on:click={handleSubmit}
-                        disabled={isLoading || !!debugJobId}>Submit</button
+                        disabled={locked || isLoading || !!debugJobId}>Submit</button
                     >
                 </Tooltip>
             {/if}

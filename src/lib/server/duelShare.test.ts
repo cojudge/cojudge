@@ -14,7 +14,12 @@ it('only serves the invited room, immutable assets and the duel judge routes', (
     expect(allowedRequest('GET', '/_app/immutable/chunks/editor.js', 'abc')).toBe(true);
     expect(allowedRequest('POST', '/api/duel', 'abc')).toBe(true);
     expect(allowedRequest('POST', '/api/submit', 'abc')).toBe(true);
-    for (const path of ['/', '/duel/other', '/api/run', '/api/plugins', '/api/export', '/__cojudge_bootstrap']) {
+    for (const endpoint of ['/api/run', '/api/debug']) {
+        expect(allowedRequest('POST', endpoint, 'abc')).toBe(true);
+        expect(allowedRequest('GET', endpoint + '?jobId=123', 'abc')).toBe(true);
+        expect(allowedRequest('GET', endpoint, 'abc')).toBe(false);
+    }
+    for (const path of ['/', '/duel/other', '/api/image/pull', '/api/plugins', '/api/export', '/__cojudge_bootstrap']) {
         expect(allowedRequest('GET', path, 'abc')).toBe(false);
         expect(allowedRequest('POST', path, 'abc')).toBe(false);
     }

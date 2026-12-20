@@ -77,12 +77,17 @@ export class Duel {
             duration: this.duration, started: this.started, remaining, finished, winner };
     }
 
-    batch(token: string, slug: string, language: string, code: string, offset: number) {
+    activeProblem(token: string, slug: string) {
         const seat = this.seat(token);
         const problem = this.problems.get(slug);
         if (!problem) error(404, 'Problem is not in this duel.');
         if (!this.started || Date.now() >= this.deadline) error(409, 'Duel is not running.');
         if (problem.solvedBy) error(409, 'Problem already claimed.');
+        return { seat, problem };
+    }
+
+    batch(token: string, slug: string, language: string, code: string, offset: number) {
+        const { seat, problem } = this.activeProblem(token, slug);
         const fingerprint = createHash('sha256').update(JSON.stringify([language, code])).digest('hex');
         if (offset === 0) seat.attempts.set(slug, { fingerprint, next: 0 });
         const attempt = seat.attempts.get(slug);

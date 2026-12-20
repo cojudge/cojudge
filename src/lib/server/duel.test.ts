@@ -15,6 +15,20 @@ function setup() {
     return { room, host, guest };
 }
 
+it('allows unscored runs only for participants on open problems during play', () => {
+    const { room, host, guest } = setup();
+    expect(() => room.activeProblem(guest, 'a')).toThrow();
+    room.configure(host, 'start');
+    expect(() => room.activeProblem('unknown', 'a')).toThrow();
+    expect(() => room.activeProblem(guest, 'missing')).toThrow();
+    room.activeProblem(guest, 'a');
+    expect(room.state().players.map(p => p.score)).toEqual([0, 0]);
+    room.batch(host, 'a', 'python', 'code', 0)(1, 1);
+    expect(() => room.activeProblem(guest, 'a')).toThrow();
+    vi.advanceTimersByTime(60000);
+    expect(() => room.activeProblem(guest, 'b')).toThrow();
+});
+
 it('locks configuration at start and never publishes credentials', () => {
     const { room, host, guest } = setup();
     expect(() => room.join()).toThrow();
