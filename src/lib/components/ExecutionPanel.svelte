@@ -18,7 +18,7 @@
     import { isDebugSupported, type ProgrammingLanguage } from "$lib/utils/util";
     import { stripTruncationNote, truncateForDisplay } from "$lib/stdioCompare";
     export let problem: any;
-    export let duel: { id: string; token: string; draftKey: string } | undefined = undefined;
+    export let duel: { id: string; token: string; draftKey: string; drawing: boolean } | undefined = undefined;
     export let locked = false;
     export let problemVisible = true;
     // A duel has its own samples and layout, separate from saved practice data.
@@ -220,7 +220,7 @@
     onMount(() => {
         isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
         const keyHandler = (e: KeyboardEvent) => {
-            if (duel && e.target instanceof Element && e.target.closest("dialog")) return;
+            if (duel?.drawing || (duel && e.target instanceof Element && e.target.closest("dialog"))) return;
             if (
                 (e.ctrlKey || e.metaKey) &&
                 e.shiftKey &&

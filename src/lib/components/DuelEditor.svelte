@@ -1,6 +1,7 @@
 <script lang="ts">
     import { onMount } from 'svelte';
     import { Marked } from 'marked';
+    import Whiteboard from './Whiteboard.svelte';
     import EditorSettings from './EditorSettings.svelte';
     import { effectiveTheme, themePlugins } from '$lib/themes';
     import CodeEditor from './CodeEditor.svelte';
@@ -40,6 +41,7 @@
     }
 
     let problemVisible = true;
+    let drawing = false;
 
     function choose(lang: string) {
         language = lang as ProgrammingLanguage;
@@ -99,18 +101,32 @@
                         {#each Object.keys(problem.starterCode) as lang}<option value={lang}>{lang}</option>{/each}
                     </select>
                 </label>
+                <button class="board-toggle" aria-pressed={drawing} on:click={() => drawing = !drawing}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                        <path d="m8 15 6-6 2 2-6 6H8v-2Z"></path>
+                    </svg>
+                    {drawing ? 'Back to code' : 'Whiteboard'}
+                </button>
                 <EditorSettings />
             </div>
-            <div class="editor">
-                {#key language}
-                    <CodeEditor bind:value={code} {language} theme={effectiveTheme($settings.theme, $settings.themeBase, $themePlugins)}
-                        fontSize={$settings.editorFontSize} vimMode={$settings.vimMode}
-                        indentation={$settings.editorIndentation} allowDebug={false} />
-                {/key}
+            <div class="work-area">
+                <div class="coding" inert={drawing}>
+                    <div class="editor">
+                        {#key language}
+                            <CodeEditor bind:value={code} {language} theme={effectiveTheme($settings.theme, $settings.themeBase, $themePlugins)}
+                                fontSize={$settings.editorFontSize} vimMode={$settings.vimMode}
+                                indentation={$settings.editorIndentation} allowDebug={false} />
+                        {/key}
+                    </div>
+                    <ExecutionPanel {problem} {language} {code} {locked}
+                        duel={{ id: room, token, draftKey: prefix, drawing }}
+                        bind:isLoading={judging} bind:problemVisible />
+                </div>
+                {#if drawing}
+                    <Whiteboard embedded sessionKey={prefix + ':whiteboard'} />
+                {/if}
             </div>
-            <ExecutionPanel {problem} {language} {code} {locked}
-                duel={{ id: room, token, draftKey: prefix }}
-                bind:isLoading={judging} bind:problemVisible />
         </div>
     </div>
 {:else}
@@ -131,6 +147,12 @@
     .solution { display: flex; flex-direction: column; min-height: 0; }
     .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; }
     select { padding: 6px 10px; border-radius: 7px; background: var(--color-bg); color: inherit; border: 1px solid var(--color-border); }
+    .board-toggle { margin-left: auto; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+    .board-toggle:hover, .board-toggle[aria-pressed=true] { background: var(--color-bg); color: var(--color-primary); }
+    .work-area { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+    .coding { display: flex; flex-direction: column; height: 100%; }
+    .coding[inert] { visibility: hidden; }
+    .toolbar { flex-wrap: wrap; }
     .editor { flex: 1; min-height: 0; }
     @media(max-width: 750px) {
         .workspace { grid-template-columns: 100%; grid-template-rows: 30% minmax(0, 1fr); gap: 8px; }

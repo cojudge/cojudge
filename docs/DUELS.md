@@ -63,6 +63,8 @@ Choose **Duel** below **Game** in the home menu. Pick a first problem or let Coj
 
 A browser seat is saved in the current tab. Keep that tab open. CLI and browser clients use the same API with separate credentials. Opening a link does not transfer your CLI seat. Rooms are held in one server process. They expire two hours after creation if unstarted, or two hours after the deadline. Restarting the process clears them. Standalone web hosting is off by default. Duels are unavailable in exam mode and on the demo site.
 
+Choose **Whiteboard** to sketch beside the statement and **Back to code** to resume editing. Each problem has a separate board saved in this tab for the duel.
+
 Use **Run** for sample or custom inputs. Only **Submit** can claim points. Hints and reference solutions are excluded from the duel problem response.
 
 The duel editor saves a separate draft per player, room, problem and language in session storage. Custom test cases stay in that room and window. Drafts survive a refresh in the same window and disappear when the session ends. Duel submissions do not mark practice problems solved. This is a friendly contest, and the CLI allows reading statements before the start.
