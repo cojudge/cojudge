@@ -4,6 +4,8 @@
 
     import DuelEditor from './DuelEditor.svelte';
     let problem = '';
+    let standings: HTMLDialogElement;
+    let statementWidth = 40;
     let catalog: { id: string; title: string }[] = [];
     let catalogRequested = false;
     let judging = false;
@@ -79,6 +81,10 @@
                     previous.add(p.slug);
                 }
             }
+            if (next.started && next.you && !next.finished && !problem) {
+                problem = next.problems[0].slug;
+            }
+            if (next.finished && !state?.finished && problem) standings?.showModal();
             state = next;
             if (next.you === next.players[0].id && !next.started) loadCatalog();
             if (data.addresses) {
@@ -113,7 +119,8 @@
 <main class:playing={!!current}>
     {#if current && state?.you}
         <nav>
-            <button disabled={judging} class="quiet" on:click={() => problem = ''}>← Standings</button>
+            <button class="quiet" on:click={() => standings.showModal()}>Standings</button>
+            <strong class="points">{current.points} pts</strong>
             <strong>{state.players.map(p => p.name + ' ' + p.score).join('  ·  ')}</strong>
             <strong>{state.finished ? result : clock(state.remaining)}</strong>
         </nav>
@@ -121,116 +128,133 @@
             <p role="status">{player(state, current.solvedBy)} claimed this problem. Return to standings to choose another.</p>
         {:else if claim}<p role="status">{claim}</p>{/if}
         {#if message}<p role="alert">{message}</p>{/if}
-        <DuelEditor bind:judging {room} player={state.you} slug={current.slug} title={current.title} locked={state.finished || !!current.solvedBy} />
+        {#key current.slug}
+            <DuelEditor bind:statementWidth bind:judging {room} player={state.you} slug={current.slug} title={current.title} locked={state.finished || !!current.solvedBy} />
+        {/key}
+        <dialog aria-label="Standings" bind:this={standings}>
+            {@render board()}
+        </dialog>
     {:else}
-        {#if !room || editing}
-            <datalist id="duel-problems">
-                {#each catalog as item}<option value={item.id}>{item.title}</option>{/each}
-            </datalist>
-        {/if}
-        <nav><strong>Cojudge</strong><span>1V1 &nbsp; / &nbsp; DUEL</span></nav>
-        <header>
-            <div>
-                <small>{state?.finished ? 'FINAL SCORE' : state?.started ? '● LIVE' : 'LOBBY'}</small>
-                <h1>{state?.finished ? result : state?.started ? 'Duel in progress' : room ? 'Duel lobby' : 'Host a duel'}</h1>
-            </div>
-            {#if state}<div class="timer"><small>{state.started ? 'TIME LEFT' : 'TIME LIMIT'}</small><b>{clock(state.remaining)}</b></div>{/if}
-        </header>
-        <p>First accepted solution claims the points. Highest score when time runs out wins.</p>
-        {#if message}<p role="alert">{message}</p>{/if}
-        {#if !room || (state && !state.you && state.players.length === 1)}
-            <section>
-                <h2>{room ? 'Take the guest seat' : 'Create a private room'}</h2>
-                <p>Play only with someone you trust. The host’s server runs the code you submit.</p>
-                <form on:submit|preventDefault={() => update(room ? 'join' : 'create', room ? undefined : slug.trim())}>
-                    <input aria-label="Display name" placeholder="Display name (optional)" maxlength="32" bind:value={name} />
-                    {#if !room}<input list="duel-problems" aria-label="First problem" placeholder="First problem slug (optional)" bind:value={slug} />{/if}
-                    <button disabled={busy}>{room ? 'Join duel' : 'Create duel'}</button>
-                </form>
-            </section>
-        {/if}
-        {#if state}
-            <div class="scores">
-                {#each [state.players[0], state.players[1]] as p, i}
-                    <section class:guest={i === 1}>
-                        <small>{i ? 'GUEST' : 'HOST'} {p && p.id === state.you ? ' · YOU' : ''}</small>
-                        <div class="line"><h2>{p?.name || 'Waiting for guest…'}</h2><b>{p?.score ?? '–'} <em>pts</em></b></div>
-                    </section>
-                {/each}
-            </div>
-            {#if host && addresses.length && !state.finished}
-                <section>
-                    <h2>Guest access</h2>
-                    <p>Share only on a trusted private network. Guest submissions require Docker. Your practice server stays private.</p>
-                    {#if invite}
-                        <button class="quiet" on:click={() => update('unshare')}>Stop sharing</button>
-                    {:else}
-                        <div class="line">
-                            <select aria-label="Network interface" bind:value={address}>
-                                {#each addresses as ip}<option value={ip}>{ip === '127.0.0.1' ? 'This computer only' : ip}</option>{/each}
-                            </select>
-                            <button disabled={busy} on:click={() => update('share')}>Create invite</button>
-                        </div>
-                    {/if}
-                </section>
-            {/if}
-            {#if editing}
-                <section>
-                    {#if invite}
-                    <label for="invite">Invite link</label>
-                    <div class="line">
-                        <input id="invite" readonly value={invite} on:click={e => e.currentTarget.select()} />
-                        <button class="quiet" on:click={async () => {
-                            try {
-                                await navigator.clipboard.writeText(invite);
-                                copied = true;
-                                clearTimeout(copyTimer);
-                                copyTimer = setTimeout(() => copied = false, 1000);
-                            }
-                            catch { message = 'Select the invite link and copy it manually.'; }
-                        }}>{copied ? 'Copied' : 'Copy link'}</button>
-                    </div>
-                    {/if}
-                    <div class="line controls">
-                        <label>Time limit (seconds) <input type="number" min="1" max="86400" value={state.duration}
-                            on:change={e => update('set-timelimit', '', e.currentTarget.valueAsNumber)} /></label>
-                        <button disabled={busy || !state.players[1] || !state.problems.length} on:click={() => update('start')}>Start duel</button>
-                    </div>
-                </section>
-            {:else if !state.you && state.players.length === 2}
-                <p>Both seats are taken. You’re watching the scoreboard.</p>
-            {:else if !state.started && state.you}
-                <p>Waiting for the host to start…</p>
-            {/if}
-            <section>
-                <div class="line"><h2>Problems</h2><span>{state.problems.filter(p => p.solvedBy).length} / {state.problems.length} claimed</span></div>
-                {#if editing}
-                    <form on:submit|preventDefault={() => update('add', slug.trim())}>
-                        <input list="duel-problems" aria-label="Problem slug" placeholder="Problem slug, e.g. two-sum" bind:value={slug} required />
-                        <button class="quiet" disabled={busy}>Add problem</button>
-                    </form>
-                {/if}
-                {#each state.problems as p (p.slug)}
-                    <div class="row">
-                        <strong>{p.title}</strong>
-                        {#if editing}
-                            <label><input aria-label={'Points for ' + p.slug} type="number" min="1" max="1000000" value={p.points}
-                                on:change={e => update('set', p.slug, e.currentTarget.valueAsNumber)} /> pts</label>
-                            <button class="quiet" on:click={() => update('remove', p.slug)}>Remove</button>
-                        {:else}
-                            <span>{p.points} pts</span>
-                            {#if p.solvedBy}<strong class="solved">✓ {player(state, p.solvedBy)}</strong>
-                            {:else if state.started && !state.finished && state.you}
-                                <button on:click={() => { problem = p.slug; claim = ''; }}>Solve →</button>
-                            {:else}<span>{state.started ? 'Unclaimed' : 'Ready'}</span>{/if}
-                        {/if}
-                    </div>
-                {:else}<p>No problems added yet.</p>{/each}
-            </section>
-            <footer>Duel ID &nbsp; {room}</footer>
-        {/if}
+        {@render board()}
     {/if}
 </main>
+
+{#snippet board()}
+    {#if !room || editing}
+        <datalist id="duel-problems">
+            {#each catalog as item}<option value={item.id}>{item.title}</option>{/each}
+        </datalist>
+    {/if}
+    {#if current}
+        <nav><strong>Standings</strong><button class="quiet" on:click={() => standings.close()}>Close</button></nav>
+    {:else}
+        <nav><strong>Cojudge</strong><span>1V1 &nbsp; / &nbsp; DUEL</span></nav>
+    {/if}
+    <header>
+        <div>
+            <small>{state?.finished ? 'FINAL SCORE' : state?.started ? '● LIVE' : 'LOBBY'}</small>
+            <h1>{state?.finished ? result : state?.started ? 'Duel in progress' : room ? 'Duel lobby' : 'Host a duel'}</h1>
+        </div>
+        {#if state}<div class="timer"><small>{state.started ? 'TIME LEFT' : 'TIME LIMIT'}</small><b>{clock(state.remaining)}</b></div>{/if}
+    </header>
+    {#if !current}<p>First accepted solution claims the points. Highest score when time runs out wins.</p>{/if}
+    {#if message}<p role="alert">{message}</p>{/if}
+    {#if !room || (state && !state.you && state.players.length === 1)}
+        <section>
+            <h2>{room ? 'Take the guest seat' : 'Create a private room'}</h2>
+            <p>Play only with someone you trust. The host’s server runs the code you submit.</p>
+            <form on:submit|preventDefault={() => update(room ? 'join' : 'create', room ? undefined : slug.trim())}>
+                <input aria-label="Display name" placeholder="Display name (optional)" maxlength="32" bind:value={name} />
+                {#if !room}<input list="duel-problems" aria-label="First problem" placeholder="First problem slug (optional)" bind:value={slug} />{/if}
+                <button disabled={busy}>{room ? 'Join duel' : 'Create duel'}</button>
+            </form>
+        </section>
+    {/if}
+    {#if state}
+        <div class="scores">
+            {#each [state.players[0], state.players[1]] as p, i}
+                <section class:guest={i === 1}>
+                    <small>{i ? 'GUEST' : 'HOST'} {p && p.id === state.you ? ' · YOU' : ''}</small>
+                    <div class="line"><h2>{p?.name || 'Waiting for guest…'}</h2><b>{p?.score ?? '–'} <em>pts</em></b></div>
+                </section>
+            {/each}
+        </div>
+        {#if host && addresses.length && !state.finished}
+            <section>
+                <h2>Guest access</h2>
+                <p>Share only on a trusted private network. Guest submissions require Docker. Your practice server stays private.</p>
+                {#if invite}
+                    <button class="quiet" on:click={() => update('unshare')}>Stop sharing</button>
+                {:else}
+                    <div class="line">
+                        <select aria-label="Network interface" bind:value={address}>
+                            {#each addresses as ip}<option value={ip}>{ip === '127.0.0.1' ? 'This computer only' : ip}</option>{/each}
+                        </select>
+                        <button disabled={busy} on:click={() => update('share')}>Create invite</button>
+                    </div>
+                {/if}
+            </section>
+        {/if}
+        {#if editing}
+            <section>
+                {#if invite}
+                <label for="invite">Invite link</label>
+                <div class="line">
+                    <input id="invite" readonly value={invite} on:click={e => e.currentTarget.select()} />
+                    <button class="quiet" on:click={async () => {
+                        try {
+                            await navigator.clipboard.writeText(invite);
+                            copied = true;
+                            clearTimeout(copyTimer);
+                            copyTimer = setTimeout(() => copied = false, 1000);
+                        }
+                        catch { message = 'Select the invite link and copy it manually.'; }
+                    }}>{copied ? 'Copied' : 'Copy link'}</button>
+                </div>
+                {/if}
+                <div class="line controls">
+                    <label>Time limit (seconds) <input type="number" min="1" max="86400" value={state.duration}
+                        on:change={e => update('set-timelimit', '', e.currentTarget.valueAsNumber)} /></label>
+                    <button disabled={busy || !state.players[1] || !state.problems.length} on:click={() => update('start')}>Start duel</button>
+                </div>
+            </section>
+        {:else if !state.you && state.players.length === 2}
+            <p>Both seats are taken. You’re watching the scoreboard.</p>
+        {:else if !state.started && state.you}
+            <p>Waiting for the host to start…</p>
+        {/if}
+        <section>
+            <div class="line"><h2>Problems</h2><span>{state.problems.filter(p => p.solvedBy).length} / {state.problems.length} claimed</span></div>
+            {#if editing}
+                <form on:submit|preventDefault={() => update('add', slug.trim())}>
+                    <input list="duel-problems" aria-label="Problem slug" placeholder="Problem slug, e.g. two-sum" bind:value={slug} required />
+                    <button class="quiet" disabled={busy}>Add problem</button>
+                </form>
+            {/if}
+            {#each state.problems as p (p.slug)}
+                <div class="row">
+                    <strong>{p.title}</strong>
+                    {#if editing}
+                        <label><input aria-label={'Points for ' + p.slug} type="number" min="1" max="1000000" value={p.points}
+                            on:change={e => update('set', p.slug, e.currentTarget.valueAsNumber)} /> pts</label>
+                        <button class="quiet" on:click={() => update('remove', p.slug)}>Remove</button>
+                    {:else}
+                        <span>{p.points} pts</span>
+                        {#if p.solvedBy}<strong class="solved">✓ {player(state, p.solvedBy)}</strong>
+                        {:else if state.started && !state.finished && state.you}
+                            <button disabled={judging && problem !== p.slug} on:click={() => {
+                                standings.close();
+                                problem = p.slug;
+                                claim = '';
+                            }}>{problem === p.slug ? 'Resume' : 'Solve →'}</button>
+                        {:else}<span>{state.started ? 'Unclaimed' : 'Ready'}</span>{/if}
+                    {/if}
+                </div>
+            {:else}<p>No problems added yet.</p>{/each}
+        </section>
+        <footer>Duel ID &nbsp; {room}</footer>
+    {/if}
+{/snippet}
 
 <style>
     main { max-width: 860px; margin: 0 auto; padding: 32px 24px 60px; color: var(--color-text); font-size: 15px; }
@@ -262,7 +286,29 @@
     button { background: var(--color-primary); color: var(--color-primary-text); font-weight: 600; cursor: pointer; }
     button:disabled { opacity: .5; cursor: default; }
     footer { font-size: 12px; overflow-wrap: anywhere; }
-    main.playing { max-width: 1440px; }
+    main.playing {
+        position: fixed;
+        inset: var(--titlebar-height, 0px) 0 0;
+        max-width: none;
+        padding: 10px 14px 14px;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+    .points { color: var(--color-primary); margin-right: auto; }
+    dialog {
+        margin: auto;
+        width: min(820px, 94vw);
+        max-height: 90dvh;
+        overflow: auto;
+        padding: 0 22px 22px;
+        border: 1px solid var(--color-border);
+        border-radius: 16px;
+        background: var(--color-bg);
+        color: inherit;
+    }
+    dialog::backdrop { background: rgb(0 0 0 / .48); }
+    dialog nav { position: sticky; top: 0; background: var(--color-bg); padding: 14px 0; }
     .playing nav { margin-bottom: 12px; flex-wrap: wrap; }
     select { padding: 9px; background: var(--color-bg); color: inherit; border: 1px solid var(--color-border); border-radius: 8px; }
     [role=alert] { color: #e26b59; }

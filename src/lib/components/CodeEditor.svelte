@@ -8,6 +8,8 @@
     import { onMount } from 'svelte';
     export let value = '';
     export let language = 'javascript';
+    export let allowDebug = true;
+    $: debugEnabled = allowDebug && isDebugSupported(language);
     export let fontSize: number = 14;
     export let theme: ThemeChoice = 'light';
     export let vimMode: 'off' | 'on' = 'off';
@@ -113,7 +115,7 @@
     }
 
     function registerDebugHoverProvider() {
-        if (!monacoRef || !language || !isDebugSupported(language)) return;
+        if (!monacoRef || !language || !debugEnabled) return;
         hoverDisposable?.dispose();
         // NOTE: register for the model's language id. PHP edits as `phpcode`
         // (tagless highlighting), so registering for `php` would never fire.
@@ -205,7 +207,7 @@
     }
 
     $: if (editor && monacoRef && breakpoints) {
-        if (isDebugSupported(language)) {
+        if (debugEnabled) {
             updateBreakpointDecorations();
         } else {
             if (bpDecos.length > 0 && editor) {
@@ -287,7 +289,7 @@
             }
 
             editor.onMouseDown((e: any) => {
-                if (!editor || !e.target.position || !isDebugSupported(language)) return;
+                if (!editor || !e.target.position || !debugEnabled) return;
                 const model = editor.getModel();
                 if (!model) return;
                 if (e.target.type === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN
@@ -474,7 +476,7 @@
 </script>
 
 <div class="editor-container">
-    <div class="code-editor" bind:this={editorElement} data-language={language} data-debug={isDebugSupported(language)}></div>
+    <div class="code-editor" bind:this={editorElement} data-language={language} data-debug={debugEnabled}></div>
     <div class="vim-status" class:hidden={vimMode !== 'on'} bind:this={vimStatusElement}></div>
 </div>
 

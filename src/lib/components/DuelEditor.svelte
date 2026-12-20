@@ -1,6 +1,8 @@
 <script lang="ts">
     import { onMount } from 'svelte';
     import { Marked } from 'marked';
+    import EditorSettings from './EditorSettings.svelte';
+    import { effectiveTheme, themePlugins } from '$lib/themes';
     import CodeEditor from './CodeEditor.svelte';
     import ExecutionPanel from './ExecutionPanel.svelte';
     import settings from '$lib/stores/userSettingsStorage';
@@ -30,14 +32,17 @@
     let code = '';
     let message = 'Loading problem…';
     let token = '';
-    let debugBreakpoints: number[] = [];
-    let activeDebugLine: number | null = null;
-    let debugJobId: string | null = null;
+    export let statementWidth = 40;
+    let workspace: HTMLDivElement;
+
+    function resize(width: number) {
+        statementWidth = Math.max(15, Math.min(75, width));
+    }
+
     let problemVisible = true;
 
     function choose(lang: string) {
         language = lang as ProgrammingLanguage;
-        debugBreakpoints = [];
         sessionStorage.setItem(prefix, lang);
         code = sessionStorage.getItem(prefix + ':' + lang) ?? problem.starterCode[lang] ?? '';
     }
@@ -64,7 +69,7 @@
 </script>
 
 {#if problem && language}
-    <div class="workspace" class:expanded={!problemVisible}>
+    <div class="workspace" bind:this={workspace} style:--width={statementWidth + "%"} class:expanded={!problemVisible}>
         {#if problemVisible}
             <article>
                 <h2>{title}</h2>
@@ -74,28 +79,38 @@
                     <pre>Input: {example.input}{"\n"}Output: {example.output}</pre>
                 {/each}
             </article>
+            <button class="divider" aria-label="Resize statement" title="Drag to resize, double-click to reset"
+                on:pointerdown={e => e.currentTarget.setPointerCapture(e.pointerId)}
+                on:pointermove={e => {
+                    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+                    const rect = workspace.getBoundingClientRect();
+                    resize(100 * (e.clientX - rect.left - 6) / rect.width);
+                }}
+                on:dblclick={() => resize(40)}
+                on:keydown={e => {
+                    if (e.key === 'ArrowLeft') resize(statementWidth - 2);
+                    if (e.key === 'ArrowRight') resize(statementWidth + 2);
+                }}></button>
         {/if}
         <div class="solution">
             <div class="toolbar">
                 <label>Language
-                    <select value={language} disabled={judging || !!debugJobId} on:change={e => choose(e.currentTarget.value)}>
+                    <select value={language} disabled={judging} on:change={e => choose(e.currentTarget.value)}>
                         {#each Object.keys(problem.starterCode) as lang}<option value={lang}>{lang}</option>{/each}
                     </select>
                 </label>
-                <span>Private draft · this window</span>
+                <EditorSettings />
             </div>
             <div class="editor">
                 {#key language}
-                    <CodeEditor bind:value={code} {language} theme={$settings.theme}
+                    <CodeEditor bind:value={code} {language} theme={effectiveTheme($settings.theme, $settings.themeBase, $themePlugins)}
                         fontSize={$settings.editorFontSize} vimMode={$settings.vimMode}
-                        indentation={$settings.editorIndentation} bind:breakpoints={debugBreakpoints}
-                        {activeDebugLine} {debugJobId} />
+                        indentation={$settings.editorIndentation} allowDebug={false} />
                 {/key}
             </div>
             <ExecutionPanel {problem} {language} {code} {locked}
                 duel={{ id: room, token, draftKey: prefix }}
-                bind:isLoading={judging} bind:problemVisible {debugBreakpoints}
-                bind:activeDebugLine bind:debugJobId />
+                bind:isLoading={judging} bind:problemVisible />
         </div>
     </div>
 {:else}
@@ -103,7 +118,10 @@
 {/if}
 
 <style>
-    .workspace { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; margin-top: 16px; height: max(560px, calc(100dvh - 122px)); }
+    .workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--width) 12px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+    .divider { border: none; background: transparent; cursor: col-resize; touch-action: none; padding: 0; display: grid; place-items: center; }
+    .divider::before { content: ''; width: 4px; height: 44px; border-radius: 4px; background: var(--color-border); }
+    .divider:hover::before, .divider:active::before { background: var(--color-primary); }
     .workspace.expanded { grid-template-columns: 100%; }
     article, .solution { border-radius: 12px; border: 1px solid var(--color-border); background: var(--color-surface); overflow: hidden; }
     article { padding: 20px; overflow: auto; overflow-wrap: anywhere; }
@@ -113,12 +131,10 @@
     .solution { display: flex; flex-direction: column; min-height: 0; }
     .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; }
     select { padding: 6px 10px; border-radius: 7px; background: var(--color-bg); color: inherit; border: 1px solid var(--color-border); }
-    span { font-size: 13px; color: var(--color-text-secondary); }
     .editor { flex: 1; min-height: 0; }
     @media(max-width: 750px) {
-        .workspace { grid-template-columns: 100%; height: auto; }
-        article { max-height: 40vh; }
-        .solution { height: max(580px, 85dvh); }
-        span { display: none; }
+        .workspace { grid-template-columns: 100%; grid-template-rows: 30% minmax(0, 1fr); gap: 8px; }
+        .workspace.expanded { grid-template-rows: minmax(0, 1fr); }
+        .divider { display: none; }
     }
 </style>

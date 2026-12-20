@@ -220,6 +220,7 @@
     onMount(() => {
         isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
         const keyHandler = (e: KeyboardEvent) => {
+            if (duel && e.target instanceof Element && e.target.closest("dialog")) return;
             if (
                 (e.ctrlKey || e.metaKey) &&
                 e.shiftKey &&
@@ -2299,7 +2300,7 @@
                         {/if}
                     </span>
                 {/if}
-                {#if isDebugSupported(language)}
+                {#if !duel && isDebugSupported(language)}
                     <Tooltip text={localEngine ? "Debugging needs Docker for now" : debugBreakpoints.length === 0 ? "No breakpoint selected" : "Run in Debug mode"}>
                         <button
                             class="btn btn-debug"
