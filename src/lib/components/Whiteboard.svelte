@@ -4,6 +4,8 @@
 	import { CLOUD_FLUSH_EVENT, isCloudRestoreInProgress } from '$lib/progressBackup';
 	import { WHITEBOARD_RESTORED_EVENT } from '$lib/cloudFileChange';
 	import { refreshCloudLocalState } from '$lib/cloudSync';
+	import { claimDraft, draftPrefix, readDraft, type TextDraft } from '$lib/whiteboardDraft';
+	import Tooltip from '$lib/components/Tooltip.svelte';
 	import WhiteboardIcon from '$lib/components/WhiteboardIcon.svelte';
 	import WhiteboardArrowheadIcon from '$lib/components/WhiteboardArrowheadIcon.svelte';
 	import { showConfirm } from '$lib/dialogs';
@@ -72,13 +74,6 @@
 		BoardElement,
 		'stroke' | 'fill' | 'strokeWidth' | 'strokeStyle' | 'opacity' | 'fontSize' | 'startArrowhead' | 'endArrowhead'
 	>;
-
-	type TextEditor = {
-		elementId: string | null;
-		x: number;
-		y: number;
-		value: string;
-	};
 
 	type Gesture =
 		| {
@@ -199,7 +194,8 @@
 	let panY = 0;
 	let zoom = 1;
 	let spacePressed = false;
-	let textEditor: TextEditor | null = null;
+	let textEditor: TextDraft | null = null;
+	let confirmingDiscard = false;
 	let undoStack: BoardElement[][] = [];
 	let redoStack: BoardElement[][] = [];
 	let clipboardElements: BoardElement[] = [];
@@ -209,6 +205,14 @@
 	let toastTimer: ReturnType<typeof setTimeout> | undefined;
 	let activeStorageKey = STORAGE_KEY;
 	let saveState: 'saved' | 'saving' | 'error' = 'saved';
+	let draftTimer: ReturnType<typeof setTimeout> | undefined;
+	let draftKey = '';
+	let releaseDraft: (() => void) | undefined;
+	let draftState: 'saved' | 'saving' | 'error' | null = null;
+	const committedDrafts = new Set<string>();
+	$: status = saveState === 'error' || draftState === 'error' ? 'Not saved'
+		: saveState === 'saving' || draftState === 'saving' ? 'Saving...'
+		: draftState === 'saved' ? 'Draft saved' : 'Saved';
 	let toastMessage = '';
 	let toastIcon = 'check';
 	let toastFilePath = '';
@@ -348,6 +352,8 @@
 		loadBoardFromLocation(true);
 
 		mounted = true;
+		recoverDraft();
+		document.addEventListener('visibilitychange', flushHiddenDraft);
 		window.addEventListener('keydown', handleKeyDown);
 		window.addEventListener('keyup', handleKeyUp);
 		window.addEventListener('hashchange', handleHashChange);
@@ -365,7 +371,10 @@
 		document.addEventListener('pointerdown', closeMenusOnOutsideClick);
 
 		return () => {
+			closeDraft();
 			saveBoardNow();
+			mounted = false;
+			document.removeEventListener('visibilitychange', flushHiddenDraft);
 			if (!embedded) {
 				document.body.style.overflow = previousOverflow;
 				document.documentElement.style.overscrollBehavior = previousOverscrollBehavior;
@@ -445,7 +454,17 @@
 		}
 		try {
 			const stored = localStorage.getItem(activeStorageKey);
-			if (stored) applyStoredBoard(JSON.parse(stored) as StoredBoard);
+			if (!stored) return;
+			const board = JSON.parse(stored) as StoredBoard;
+			if (!textEditor) {
+				applyStoredBoard(board);
+				return;
+			}
+			// Keep the textarea, focus and viewport while merging the latest board.
+			elements = sanitizeElements(board.elements);
+			undoStack = [];
+			redoStack = [];
+			selectedIds = [];
 		} catch {
 			// Ignore a corrupt board; keep whatever is on screen.
 		}
@@ -479,8 +498,11 @@
 	}
 
 	function handleHashChange(): void {
+		closeDraft();
 		saveBoardNow();
+		committedDrafts.clear();
 		loadBoardFromLocation(true);
+		recoverDraft();
 	}
 
 	function cloneElements(value: BoardElement[] = elements): BoardElement[] {
@@ -586,6 +608,7 @@
 	// window closes; force the save even during a cloud-restore window, since
 	// the restore's deferred-write resume never runs once the page is gone.
 	function handleBoardPageHide(): void {
+		flushDraft();
 		saveBoardImpl(true);
 	}
 
@@ -603,6 +626,11 @@
 		};
 		try {
 			localStorage.setItem(activeStorageKey, JSON.stringify(board));
+			for (const key of committedDrafts) {
+				if (!key.startsWith(draftPrefix(activeStorageKey))) continue;
+				localStorage.removeItem(key);
+				committedDrafts.delete(key);
+			}
 			saveState = 'saved';
 			// Skip flush: this save is itself the flush handler for CLOUD_FLUSH_EVENT.
 			// Flushing again would re-enter saveBoardNow in a synchronous loop when signed in.
@@ -697,7 +725,6 @@
 		elements = cloneElements(previous);
 		undoStack = undoStack.slice(0, -1);
 		selectedIds = [];
-		textEditor = null;
 		saveBoardNow();
 	}
 
@@ -708,7 +735,6 @@
 		elements = cloneElements(next);
 		redoStack = redoStack.slice(0, -1);
 		selectedIds = [];
-		textEditor = null;
 		saveBoardNow();
 	}
 
@@ -1356,17 +1382,83 @@
 		});
 	}
 
+	function flushHiddenDraft(): void {
+		if (document.hidden) flushDraft();
+	}
+
+	function flushDraft(): void {
+		clearTimeout(draftTimer);
+		if (!textEditor || !draftKey) return;
+		try {
+			if (textEditor.value === textEditor.originalValue) {
+				localStorage.removeItem(draftKey);
+				draftState = null;
+			} else {
+				localStorage.setItem(draftKey, JSON.stringify(textEditor));
+				draftState = 'saved';
+			}
+		} catch {
+			draftState = 'error';
+		}
+	}
+
+	function updateDraft(value: string): void {
+		if (!textEditor) return;
+		textEditor.value = value;
+		clearTimeout(draftTimer);
+		draftState = 'saving';
+		draftTimer = setTimeout(flushDraft, 300);
+	}
+
+	function closeDraft(discard = false): void {
+		if (discard) clearTimeout(draftTimer);
+		else flushDraft();
+		releaseDraft?.();
+		releaseDraft = undefined;
+		draftKey = '';
+		draftState = null;
+		textEditor = null;
+	}
+
+	function recoverDraft(): void {
+		const prefix = draftPrefix(activeStorageKey);
+		for (const key of Object.keys(localStorage)) {
+			if (!key.startsWith(prefix) || committedDrafts.has(key)) continue;
+			claimDraft(key, (release) => {
+				if (!mounted || textEditor || prefix !== draftPrefix(activeStorageKey)) return false;
+				const draft = readDraft(localStorage.getItem(key));
+				if (!draft) return false;
+				releaseDraft = release;
+				draftKey = key;
+				textEditor = draft;
+				draftState = 'saved';
+				hasInteracted = true;
+				showToast('Text draft restored');
+				focusEditor(true);
+				return true;
+			});
+		}
+	}
+
 	function beginTextEditor(point: Point, existing?: BoardElement): void {
+		draftKey = draftPrefix(activeStorageKey) + createId();
+		releaseDraft = claimDraft(draftKey, () => true);
 		textEditor = {
+			originalValue: existing?.text ?? '',
 			elementId: existing?.id ?? null,
 			x: point.x,
 			y: point.y,
 			value: existing?.text ?? ''
 		};
+		focusEditor(false);
+	}
+
+	function focusEditor(recovered: boolean): void {
 		tick().then(() => {
 			requestAnimationFrame(() => {
 				textArea?.focus();
-				textArea?.select();
+				if (recovered && textArea) textArea.setSelectionRange(textArea.value.length, textArea.value.length);
+				else textArea?.select();
 			});
 		});
 	}
@@ -1415,12 +1507,12 @@
 		};
 	}
 
-	function textEditorFontSize(editor: TextEditor): number {
+	function textEditorFontSize(editor: TextDraft): number {
 		if (!editor.elementId) return drawingStyle.fontSize;
 		return elements.find((element) => element.id === editor.elementId)?.fontSize ?? drawingStyle.fontSize;
 	}
 
-	function textEditorPlacement(editor: TextEditor): { x: number; y: number; width: number; height: number; fontSize: number } {
+	function textEditorPlacement(editor: TextDraft): { x: number; y: number; width: number; height: number; fontSize: number } {
 		const fontSize = textEditorFontSize(editor);
 		const element = elements.find((item) => item.id === editor.elementId);
 		if (element && supportsEmbeddedText(element)) {
@@ -1456,14 +1548,34 @@
 	function finishTextEditor(shouldSave: boolean): void {
 		const editor = textEditor;
 		if (!editor) return;
-		textEditor = null;
+		const key = draftKey;
 		const existing = elements.find((element) => element.id === editor.elementId);
-		if (!shouldSave || (!editor.value.trim() && !(existing && supportsEmbeddedText(existing)))) {
+		if (!shouldSave || editor.value === editor.originalValue || (!editor.value.trim() && !(existing && supportsEmbeddedText(existing)))) {
+			closeDraft(true);
+			try {
+				localStorage.removeItem(key);
+			} catch {
+				showToast('Could not remove the local draft');
+			}
 			if (!toolLocked && editor.elementId === null) activeTool = 'selection';
 			return;
 		}
 
 		const before = cloneElements();
+		closeDraft();
+		committedDrafts.add(key);
+		if (editor.elementId && (!existing || (existing.text ?? '') !== editor.originalValue)) {
+			if (existing?.text === editor.value) {
+				saveBoardNow();
+				return;
+			}
+			if (existing) {
+				editor.x = existing.x;
+				editor.y = existing.y + existing.height + 16;
+			}
+			editor.elementId = null;
+			showToast('The original changed elsewhere. Your edit was saved as separate text.');
+		}
 		const dimensions = textDimensions(editor.value, drawingStyle.fontSize);
 		if (editor.elementId) {
 			elements = elements.map((element) => {
@@ -1484,10 +1596,27 @@
 		if (!toolLocked) activeTool = 'selection';
 	}
 
-	function handleTextKeyDown(event: KeyboardEvent): void {
+	async function handleTextKeyDown(event: KeyboardEvent): Promise<void> {
 		event.stopPropagation();
 		if (event.key === 'Escape') {
 			event.preventDefault();
+			if (event.repeat || event.isComposing || confirmingDiscard) return;
+			const editor = textEditor;
+			if (editor && editor.value !== editor.originalValue) {
+				// The dialog takes focus. Keep blur from committing the draft underneath it.
+				confirmingDiscard = true;
+				try {
+					const discard = await showConfirm('Your changes to this text will be lost.', {
+						title: 'Discard text changes?',
+						cancelLabel: 'Keep editing',
+						confirmLabel: 'Discard changes',
+						tone: 'danger'
+					});
+					if (!discard || textEditor !== editor) return;
+				} finally {
+					confirmingDiscard = false;
+				}
+			}
 			finishTextEditor(false);
 		}
 		if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
@@ -1782,7 +1911,7 @@
 	}
 
 	function handleKeyDown(event: KeyboardEvent): void {
-		if (!active) return;
+		if (!active || confirmingDiscard) return;
 		const target = event.target;
 		if (target === textArea) return;
 
@@ -2628,13 +2757,14 @@
 		{@const editedShape = elements.find((element) => element.id === textEditor?.elementId && supportsEmbeddedText(element))}
 		<textarea
 			bind:this={textArea}
-			bind:value={textEditor.value}
+			value={textEditor.value}
+			oninput={(event) => updateDraft(event.currentTarget.value)}
 			class="text-editor"
 			aria-label="Whiteboard text"
 			placeholder="Type something..."
 			style={`left: ${editorPosition.x}px; top: ${editorPosition.y}px; width: ${editorPosition.width}px; height: ${editorPosition.height}px; font-size: ${editorPosition.fontSize}px; line-height: 1.25; ${editedShape ? `min-height: 0; text-align: center; transform: rotate(${editedShape.rotation ?? 0}deg); ${isConnector(editedShape) ? 'background: var(--canvas);' : ''}` : ''}`}
 			onkeydown={handleTextKeyDown}
-			onblur={() => finishTextEditor(true)}
+			onblur={() => { if (!confirmingDiscard) finishTextEditor(true); }}
 		></textarea>
 	{/if}
 
@@ -2698,41 +2828,44 @@
 	</div>
 
 	<div class="top-toolbar" role="toolbar" aria-label="Drawing tools" data-popover-root>
-		<button
-			class:active={toolLocked}
-			class="tool-button lock-button"
-			title={toolLocked ? 'Keep active tool selected' : 'Lock active tool'}
-			aria-label="Lock active tool"
-			aria-pressed={toolLocked}
-			onclick={() => (toolLocked = !toolLocked)}
-		>
-			<WhiteboardIcon name={toolLocked ? 'lock' : 'unlock'} size={19} />
-		</button>
+		<Tooltip text={toolLocked ? 'Unlock active tool' : 'Lock active tool'} pos="top" floating>
+			<button
+				class:active={toolLocked}
+				class="tool-button lock-button"
+				aria-label="Lock active tool"
+				aria-pressed={toolLocked}
+				onclick={() => (toolLocked = !toolLocked)}
+			>
+				<WhiteboardIcon name={toolLocked ? 'lock' : 'unlock'} size={19} />
+			</button>
+		</Tooltip>
 		<span class="toolbar-separator"></span>
 		{#each tools as tool}
-			<button
-				class:active={activeTool === tool.id}
-				class="tool-button"
-				title={tool.label}
-				aria-label={tool.label}
-				aria-pressed={activeTool === tool.id}
-				onclick={() => chooseTool(tool.id)}
-			>
-				<WhiteboardIcon name={tool.icon} size={20} />
-				{#if tool.shortcut}<span class="shortcut-number">{tool.shortcut}</span>{/if}
-			</button>
+			<Tooltip text={tool.label} pos="top" floating>
+				<button
+					class:active={activeTool === tool.id}
+					class="tool-button"
+					aria-label={tool.label}
+					aria-pressed={activeTool === tool.id}
+					onclick={() => chooseTool(tool.id)}
+				>
+					<WhiteboardIcon name={tool.icon} size={20} />
+					{#if tool.shortcut}<span class="shortcut-number">{tool.shortcut}</span>{/if}
+				</button>
+			</Tooltip>
 		{/each}
 		<span class="toolbar-separator end-separator"></span>
-		<button
-			class:active={showOverflowMenu}
-			class="tool-button"
-			title="More tools"
-			aria-label="More tools"
-			aria-expanded={showOverflowMenu}
-			onclick={() => (showOverflowMenu = !showOverflowMenu)}
-		>
-			<WhiteboardIcon name="more" size={20} />
-		</button>
+		<Tooltip text="More tools" pos="top" floating>
+			<button
+				class:active={showOverflowMenu}
+				class="tool-button"
+				aria-label="More tools"
+				aria-expanded={showOverflowMenu}
+				onclick={() => (showOverflowMenu = !showOverflowMenu)}
+			>
+				<WhiteboardIcon name="more" size={20} />
+			</button>
+		</Tooltip>
 
 	</div>
 
@@ -2964,12 +3097,13 @@
 
 	<div class="bottom-right">
 		<div
-			class:error={saveState === 'error'}
-			class:saving={saveState === 'saving'}
+			class:draft={draftState === 'saved'}
+			class:error={status === 'Not saved'}
+			class:saving={status === 'Saving...'}
 			class="saved-indicator"
-			title={saveState === 'saved' ? 'Saved locally' : saveState === 'saving' ? 'Saving locally' : 'Could not save locally'}
+			title={status === 'Not saved' ? 'Could not save locally' : status === 'Saving...' ? 'Saving locally' : status + ' locally'}
 		>
-			<WhiteboardIcon name="shield" size={23} /><span>{saveState === 'saved' ? 'Saved' : saveState === 'saving' ? 'Saving...' : 'Not saved'}</span>
+			<WhiteboardIcon name="shield" size={23} /><span>{status}</span>
 		</div>
 		<button class="square-button" title="Help" aria-label="Open help" onclick={openHelpDialog}>
 			<WhiteboardIcon name="help" size={20} />
@@ -3664,7 +3798,7 @@
 	.saved-indicator.error { color: #e03131; }
 
 	.saved-indicator span { opacity: 0; transform: translateX(5px); transition: opacity 120ms ease, transform 120ms ease; }
-	.saved-indicator:hover span { opacity: 1; transform: translateX(0); }
+	.saved-indicator.draft span, .saved-indicator.error span, .saved-indicator.saving span, .saved-indicator:hover span { opacity: 1; transform: translateX(0); }
 
 	.text-editor {
 		position: absolute;
