@@ -1,0 +1,272 @@
+<script lang="ts">
+    import { onMount } from 'svelte';
+    import type { Duel } from '$lib/server/duel';
+
+    import DuelEditor from './DuelEditor.svelte';
+    let problem = '';
+    let catalog: { id: string; title: string }[] = [];
+    let catalogRequested = false;
+    let judging = false;
+    let addresses: string[] = [];
+    let address = '127.0.0.1';
+    export let room = '';
+    export let initial = '';
+
+    let state: ReturnType<Duel['state']> | undefined;
+    let name = '';
+    let slug = initial;
+    let message = '';
+    let busy = false;
+    let invite = '';
+    let copied = false;
+    let claim = '';
+    const previous = new Set<string>();
+    let dismiss: ReturnType<typeof setTimeout>;
+    let polling = false;
+    let generation = 0;
+    $: host = state && state.you === state.players[0].id;
+    $: editing = host && !state?.started;
+    $: current = state?.problems.find(p => p.slug === problem);
+    $: result = state?.winner ? player(state, state.winner) + ' wins' : 'Draw';
+
+    function loadCatalog() {
+        if (catalogRequested) return;
+        catalogRequested = true;
+        fetch('/api/duel', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'catalog' })
+        }).then(response => response.json()).then(items => {
+            if (Array.isArray(items)) catalog = items;
+        }).catch(() => { catalogRequested = false; });
+    }
+
+    function player(s: NonNullable<typeof state>, id: string) {
+        return s.players.find(p => p.id === id)?.name;
+    }
+    function clock(seconds: number) {
+        return Math.floor(seconds / 60).toString().padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
+    }
+    async function update(action: string, target?: string, value?: number) {
+        const poll = action === 'state';
+        if (busy || (poll && polling)) return;
+        if (poll) polling = true;
+        else busy = true;
+        const request = ++generation;
+        try {
+            const token = sessionStorage.getItem('duel:' + room);
+            const response = await fetch('/api/duel', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action, address, id: room, token, slug: target, value, name: name.trim() || undefined })
+            });
+            const data = await response.json();
+            if (request !== generation) return;
+            if (!response.ok) throw new Error(data.message || 'Room unavailable');
+            if (data.token) sessionStorage.setItem('duel:' + data.id, data.token);
+            if (action === 'create') {
+                location.assign('/duel/' + data.id);
+                return;
+            }
+            if (action === 'add') slug = '';
+            const next: NonNullable<typeof state> = data;
+            for (const p of next.problems) {
+                if (p.solvedBy && !previous.has(p.slug)) {
+                    if (state && problem) {
+                        claim = player(next, p.solvedBy) + ' claimed ' + p.title + ' (+' + p.points + ')';
+                        clearTimeout(dismiss);
+                        dismiss = setTimeout(() => claim = '', 6000);
+                    }
+                    previous.add(p.slug);
+                }
+            }
+            state = next;
+            if (next.you === next.players[0].id && !next.started) loadCatalog();
+            if (data.addresses) {
+                addresses = data.addresses;
+                invite = data.invite || '';
+            }
+            if (action !== 'state') message = '';
+        } catch (err) {
+            message = err instanceof Error ? err.message : 'Connection failed';
+        } finally {
+            if (poll) polling = false;
+            else busy = false;
+        }
+    }
+
+    onMount(() => {
+        if (!room) { loadCatalog(); return; }
+        if (location.hostname !== 'cojudge.localhost') invite = location.origin + '/duel/' + room;
+        void update('state');
+        const timer = setInterval(() => {
+            if (!state?.finished && !(editing && document.activeElement?.matches('input[type=number]'))) void update('state');
+        }, 1000);
+        return () => {
+            generation++;
+            clearInterval(timer);
+            clearTimeout(dismiss);
+        };
+    });
+</script>
+
+<main class:playing={!!current}>
+    {#if current && state?.you}
+        <nav>
+            <button disabled={judging} class="quiet" on:click={() => problem = ''}>← Standings</button>
+            <strong>{state.players.map(p => p.name + ' ' + p.score).join('  ·  ')}</strong>
+            <strong>{state.finished ? result : clock(state.remaining)}</strong>
+        </nav>
+        {#if current.solvedBy}
+            <p role="status">{player(state, current.solvedBy)} claimed this problem. Return to standings to choose another.</p>
+        {:else if claim}<p role="status">{claim}</p>{/if}
+        {#if message}<p role="alert">{message}</p>{/if}
+        <DuelEditor bind:judging {room} player={state.you} slug={current.slug} title={current.title} locked={state.finished || !!current.solvedBy} />
+    {:else}
+        {#if !room || editing}
+            <datalist id="duel-problems">
+                {#each catalog as item}<option value={item.id}>{item.title}</option>{/each}
+            </datalist>
+        {/if}
+        <nav><strong>Cojudge</strong><span>1V1 &nbsp; / &nbsp; DUEL</span></nav>
+        <header>
+            <div>
+                <small>{state?.finished ? 'FINAL SCORE' : state?.started ? '● LIVE' : 'LOBBY'}</small>
+                <h1>{state?.finished ? result : state?.started ? 'Duel in progress' : room ? 'Duel lobby' : 'Host a duel'}</h1>
+            </div>
+            {#if state}<div class="timer"><small>{state.started ? 'TIME LEFT' : 'TIME LIMIT'}</small><b>{clock(state.remaining)}</b></div>{/if}
+        </header>
+        <p>First accepted solution claims the points. Highest score when time runs out wins.</p>
+        {#if message}<p role="alert">{message}</p>{/if}
+        {#if !room || (state && !state.you && state.players.length === 1)}
+            <section>
+                <h2>{room ? 'Take the guest seat' : 'Create a private room'}</h2>
+                <p>Play only with someone you trust. The host’s server runs the code you submit.</p>
+                <form on:submit|preventDefault={() => update(room ? 'join' : 'create', room ? undefined : slug.trim())}>
+                    <input aria-label="Display name" placeholder="Display name (optional)" maxlength="32" bind:value={name} />
+                    {#if !room}<input list="duel-problems" aria-label="First problem" placeholder="First problem slug (optional)" bind:value={slug} />{/if}
+                    <button disabled={busy}>{room ? 'Join duel' : 'Create duel'}</button>
+                </form>
+            </section>
+        {/if}
+        {#if state}
+            <div class="scores">
+                {#each [state.players[0], state.players[1]] as p, i}
+                    <section class:guest={i === 1}>
+                        <small>{i ? 'GUEST' : 'HOST'} {p && p.id === state.you ? ' · YOU' : ''}</small>
+                        <div class="line"><h2>{p?.name || 'Waiting for guest…'}</h2><b>{p?.score ?? '–'} <em>pts</em></b></div>
+                    </section>
+                {/each}
+            </div>
+            {#if host && addresses.length && !state.finished}
+                <section>
+                    <h2>Guest access</h2>
+                    <p>Share only on a trusted private network. Guest submissions require Docker. Your practice server stays private.</p>
+                    {#if invite}
+                        <button class="quiet" on:click={() => update('unshare')}>Stop sharing</button>
+                    {:else}
+                        <div class="line">
+                            <select aria-label="Network interface" bind:value={address}>
+                                {#each addresses as ip}<option value={ip}>{ip === '127.0.0.1' ? 'This computer only' : ip}</option>{/each}
+                            </select>
+                            <button disabled={busy} on:click={() => update('share')}>Create invite</button>
+                        </div>
+                    {/if}
+                </section>
+            {/if}
+            {#if editing}
+                <section>
+                    {#if invite}
+                    <label for="invite">Invite link</label>
+                    <div class="line">
+                        <input id="invite" readonly value={invite} on:click={e => e.currentTarget.select()} />
+                        <button class="quiet" on:click={async () => {
+                            try { await navigator.clipboard.writeText(invite); copied = true; }
+                            catch { message = 'Select the invite link and copy it manually.'; }
+                        }}>{copied ? 'Copied' : 'Copy link'}</button>
+                    </div>
+                    {/if}
+                    <div class="line controls">
+                        <label>Time limit (seconds) <input type="number" min="1" max="86400" value={state.duration}
+                            on:change={e => update('set-timelimit', '', e.currentTarget.valueAsNumber)} /></label>
+                        <button disabled={busy || !state.players[1] || !state.problems.length} on:click={() => update('start')}>Start duel</button>
+                    </div>
+                </section>
+            {:else if !state.you && state.players.length === 2}
+                <p>Both seats are taken. You’re watching the scoreboard.</p>
+            {:else if !state.started && state.you}
+                <p>Waiting for the host to start…</p>
+            {/if}
+            <section>
+                <div class="line"><h2>Problems</h2><span>{state.problems.filter(p => p.solvedBy).length} / {state.problems.length} claimed</span></div>
+                {#if editing}
+                    <form on:submit|preventDefault={() => update('add', slug.trim())}>
+                        <input list="duel-problems" aria-label="Problem slug" placeholder="Problem slug, e.g. two-sum" bind:value={slug} required />
+                        <button class="quiet" disabled={busy}>Add problem</button>
+                    </form>
+                {/if}
+                {#each state.problems as p (p.slug)}
+                    <div class="row">
+                        <strong>{p.title}</strong>
+                        {#if editing}
+                            <label><input aria-label={'Points for ' + p.slug} type="number" min="1" max="1000000" value={p.points}
+                                on:change={e => update('set', p.slug, e.currentTarget.valueAsNumber)} /> pts</label>
+                            <button class="quiet" on:click={() => update('remove', p.slug)}>Remove</button>
+                        {:else}
+                            <span>{p.points} pts</span>
+                            {#if p.solvedBy}<strong class="solved">✓ {player(state, p.solvedBy)}</strong>
+                            {:else if state.started && !state.finished && state.you}
+                                <button on:click={() => { problem = p.slug; claim = ''; }}>Solve →</button>
+                            {:else}<span>{state.started ? 'Unclaimed' : 'Ready'}</span>{/if}
+                        {/if}
+                    </div>
+                {:else}<p>No problems added yet.</p>{/each}
+            </section>
+            <footer>Duel ID &nbsp; {room}</footer>
+        {/if}
+    {/if}
+</main>
+
+<style>
+    main { max-width: 860px; margin: 0 auto; padding: 32px 24px 60px; color: var(--color-text); font-size: 15px; }
+    nav, header, .line, form, .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    nav, footer, p, span, em { color: var(--color-text-secondary); }
+    nav { margin-bottom: 40px; font-weight: 600; }
+    small, nav span { font-size: 11px; letter-spacing: .13em; font-weight: 700; }
+    small, .solved { color: color-mix(in srgb, var(--color-primary) 68%, var(--color-text)); }
+    .guest small { color: #8985ee; }
+    h1, h2, b, strong { overflow-wrap: anywhere; line-height: 1.2; }
+    h1 { font-size: clamp(26px, 4vw, 40px); margin: 6px 0; font-weight: 700; letter-spacing: -.04em; }
+    h2 { font-size: 20px; font-weight: 600; margin: 0; }
+    b { font-size: 32px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    em { font-size: 14px; font-style: normal; }
+    .timer { text-align: right; }
+    .timer b { display: block; }
+    p, form, .controls { margin: 14px 0; }
+    section { padding: 22px; border: 1px solid var(--color-border); border-radius: 15px; background: var(--color-surface); margin: 18px 0; }
+    .scores { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .scores section { margin: 10px 0 0; }
+    .line { margin-top: 6px; }
+    .row { border-top: 1px solid var(--color-border); margin-top: 16px; padding-top: 16px; }
+    .row > :first-child { flex: 1; }
+    .row > :last-child { min-width: 100px; text-align: center; }
+    input, button { font: inherit; border-radius: 8px; padding: 9px 14px; }
+    input, .quiet { background: var(--color-bg); border: 1px solid var(--color-border); color: inherit; }
+    input { min-width: 0; flex: 1; }
+    input[type=number] { width: 100px; }
+    button { background: var(--color-primary); color: var(--color-primary-text); font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
+    footer { font-size: 12px; overflow-wrap: anywhere; }
+    main.playing { max-width: 1440px; }
+    .playing nav { margin-bottom: 12px; flex-wrap: wrap; }
+    select { padding: 9px; background: var(--color-bg); color: inherit; border: 1px solid var(--color-border); border-radius: 8px; }
+    [role=alert] { color: #e26b59; }
+    @media(max-width: 640px) {
+        main { padding: 20px 14px; }
+        section { padding: 14px; }
+        .scores { gap: 8px; }
+        .scores .line, form, .controls, .row { flex-wrap: wrap; }
+        .row > :first-child { flex-basis: 100%; }
+        h2 { font-size: 17px; }
+        b { font-size: 24px; }
+        form input { flex-basis: 100%; }
+    }
+</style>

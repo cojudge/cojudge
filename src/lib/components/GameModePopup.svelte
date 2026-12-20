@@ -1,7 +1,50 @@
 <script lang="ts">
-    import { createEventDispatcher } from 'svelte';
+    import { createEventDispatcher, onMount } from 'svelte';
     import { showAlert } from '$lib/dialogs';
     import { fade, scale } from 'svelte/transition';
+
+    export let desktop = false;
+    let invite = '';
+    async function duelWindow(duel: string) {
+        busy = true;
+        try {
+            const { invoke } = await import('@tauri-apps/api/core');
+            await invoke('new_window', { duel });
+            dispatch('close');
+        } catch (err) {
+            failure = String(err);
+        } finally {
+            busy = false;
+        }
+    }
+    export let duelMode = false;
+    export let duelsEnabled = false;
+    let minutes = 30;
+    let firstProblem = '';
+    let hostName = '';
+    let busy = false;
+    let failure = '';
+
+    async function hostDuel() {
+        if (busy) return;
+        busy = true;
+        failure = '';
+        try {
+            const slug = firstProblem || problems[Math.floor(Math.random() * problems.length)]?.id;
+            const response = await fetch('/api/duel', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'create', name: hostName.trim() || undefined, slug, value: minutes * 60 })
+            });
+            const room = await response.json();
+            if (!response.ok) throw new Error(room.message || 'Could not create the duel.');
+            sessionStorage.setItem('duel:' + room.id, room.token);
+            window.location.assign('/duel/' + room.id);
+        } catch (err) {
+            failure = err instanceof Error ? err.message : 'Could not create the duel.';
+            busy = false;
+        }
+    }
 
     export let problems: { id: string; title: string; difficulty: string; link?: string; category?: string }[] = [];
     export let solvedSet: Record<string, boolean> = {};
@@ -9,6 +52,8 @@
     export let poolLabel: string | null = null;
 
     const dispatch = createEventDispatcher();
+    let dialog: HTMLDivElement;
+    onMount(() => { dialog.focus(); });
 
     const INCLUDE_SOLVED_STORAGE_KEY = 'cojudge-game-include-solved';
     let includeSolved = false;
@@ -76,9 +121,63 @@
     }
 </script>
 
-<div class="modal-backdrop" on:click={handleBackdropClick} on:keydown={(e) => { if (e.key === 'Escape') dispatch('close'); }} role="dialog" aria-modal="true" aria-labelledby="game-mode-title" tabindex="-1" transition:fade={{ duration: 200 }}>
+<div bind:this={dialog} class="modal-backdrop" on:click={handleBackdropClick} on:keydown={(e) => { if (e.key === 'Escape') dispatch('close'); }} role="dialog" aria-modal="true" aria-labelledby="game-mode-title" tabindex="-1" transition:fade={{ duration: 200 }}>
     <div class="modal" transition:scale={{ start: 0.95, duration: 200 }}>
         <button class="close-btn" on:click={() => dispatch('close')} aria-label="Close">&times;</button>
+        {#if duelMode && desktop}
+            <h2 id="game-mode-title">Duel</h2>
+            <div class="rules">
+                <p>Play in a separate window. Your practice drafts and progress stay untouched.</p>
+                <p>Host on a trusted network or join with an invite from another player.</p>
+            </div>
+            <button class="start-btn" disabled={busy} on:click={() => duelWindow('host')}>Host duel</button>
+            <form class="join" on:submit|preventDefault={() => duelWindow(invite.trim())}>
+                <label class="field">Invite link
+                    <input type="url" placeholder="Paste a duel link" required bind:value={invite} />
+                </label>
+                <button class="start-btn" disabled={busy || !invite.trim()}>Join duel</button>
+            </form>
+            {#if failure}<p role="alert">{failure}</p>{/if}
+        {:else if duelMode}
+            <h2 id="game-mode-title">Host a Duel</h2>
+            <div class="rules">
+                <p>Challenge another player to a timed coding contest.</p>
+                <ul>
+                    <li>The first accepted solution claims each problem’s points.</li>
+                    <li>The higher score wins when time runs out.</li>
+                </ul>
+                {#if duelsEnabled}
+                    <p>In the lobby, add more problems, set points and share the invite with someone you trust. You start the clock.</p>
+                {:else}
+                    <p>To host, start the Cojudge web server with <code>COJUDGE_DUELS=1</code> and reload this page. Only share the server with someone you trust.</p>
+                {/if}
+            </div>
+            {#if duelsEnabled}
+                <form on:submit|preventDefault={hostDuel}>
+                    <label class="field">Display name
+                        <input placeholder="Host" maxlength="32" bind:value={hostName} />
+                    </label>
+                    <label class="field">First problem
+                        <select bind:value={firstProblem}>
+                            <option value="">{problems.length ? 'Random from ' + (poolLabel || 'this course') : 'Choose in lobby'}</option>
+                            {#each problems as problem}
+                                <option value={problem.id}>{problem.title}</option>
+                            {/each}
+                        </select>
+                    </label>
+                    <div class="countdown-control duel-time">
+                        <span>Time limit</span>
+                        <button type="button" aria-label="Decrease time limit" disabled={minutes <= 5} on:click={() => minutes -= 5}>−</button>
+                        <strong>{minutes} mins</strong>
+                        <button type="button" aria-label="Increase time limit" disabled={minutes >= 1440} on:click={() => minutes += 5}>+</button>
+                    </div>
+                    {#if failure}<p role="alert">{failure}</p>{/if}
+                    <button class="start-btn" disabled={busy}>{busy ? 'Creating…' : 'Create lobby'}</button>
+                </form>
+            {:else}
+                <button class="start-btn" on:click={() => dispatch('close')}>Close</button>
+            {/if}
+        {:else}
         <h2 id="game-mode-title">Game Mode</h2>
         <div class="rules">
             <p>{currentProblemId ? 'Play this problem in game mode.' : poolLabel ? `A random problem from ${poolLabel} will be selected for you to solve under time pressure.` : 'A random problem will be selected for you to solve under time pressure.'}</p>
@@ -123,6 +222,7 @@
             </label>
         {/if}
         <button class="start-btn" on:click={startGame}>Start</button>
+        {/if}
     </div>
 </div>
 
@@ -142,10 +242,33 @@
         border-radius: var(--border-radius-md, 12px);
         padding: 2rem;
         max-width: 480px;
+        max-height: 92dvh;
+        overflow-y: auto;
         width: 90%;
         position: relative;
         box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
     }
+    .join { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--color-border); }
+    .field {
+        display: grid;
+        gap: 0.4rem;
+        margin-bottom: 1.25rem;
+        font-size: 0.9rem;
+    }
+    .field input, .field select {
+        width: 100%;
+        min-width: 0;
+        padding: 0.6rem;
+        border: 1px solid var(--color-border);
+        border-radius: 6px;
+        background: var(--color-surface);
+        color: var(--color-text);
+    }
+    .field option { background: var(--color-bg); }
+    .countdown-control.duel-time { margin: 0 0 1.25rem; flex-wrap: wrap; font-size: 0.9rem; }
+    .duel-time span { margin-right: auto; }
+    button:disabled { opacity: 0.55; cursor: default; }
+    [role=alert] { margin-bottom: 1rem; color: var(--color-error, #d05050); }
     .close-btn {
         position: absolute;
         top: 0.75rem;

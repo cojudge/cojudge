@@ -13,6 +13,7 @@ Usage:
   cojudge run <slug> <file>     Run sample tests for a problem
   cojudge run <file>              Run a playground file
   cojudge submit <slug> <file>   Submit code for a problem
+  cojudge duel --help             Host, join or play a timed duel
   cojudge debug <jobId>           Show debug session state
   cojudge debug continue <jobId>  Continue a debug session
   cojudge debug step <jobId>      Step over in a debug session

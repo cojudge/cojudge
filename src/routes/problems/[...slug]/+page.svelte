@@ -1303,6 +1303,9 @@
                 {/if}
             </div>
             <div style="display:flex;align-items:center;gap:var(--spacing-2);">
+                {#if data.duelsEnabled && !isDesktopMode}
+                    <a href={'/duel?problem=' + encodeURIComponent(data.problem.id)} data-sveltekit-reload>1v1 Duel</a>
+                {/if}
                 <Tooltip text={"Whiteboard"} pos={"bottom"}>
                     <button
                         class="icon-button {activeTab?.type === 'whiteboard' ? 'active' : ''}"

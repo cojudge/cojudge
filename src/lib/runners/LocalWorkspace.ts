@@ -1,3 +1,4 @@
+import { guestRoom } from '$lib/server/duelShare';
 import { spawn } from 'child_process';
 import fs from 'fs/promises';
 import os from 'os';
@@ -25,6 +26,8 @@ export class LocalWorkspace {
 
     /** Workspace for `language`, or null when no enabled runtime plugin provides it. */
     static async forLanguage(language: string): Promise<LocalWorkspace | null> {
+        // Network participants must never run programs as the desktop user.
+        if (guestRoom.getStore()) return null;
         const rt = runtimePlugin(language);
         if (!rt || !rt.enabled) return null;
         const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cojudge-run-'));

@@ -1,0 +1,60 @@
+import { addresses, guestRoom, sharedInvite, shareRoom, stopSharing } from '$lib/server/duelShare';
+import { STDIO_STARTER_CODE, isStdioProblem } from '$lib/server/stdioProblem';
+import { error, json } from '@sveltejs/kit';
+import { readFile } from 'node:fs/promises';
+import type { RequestHandler } from './$types';
+import { createDuel, getDuel } from '$lib/server/duel';
+import { loadAllProblemSummaries } from '$lib/server/courseCatalog';
+import { resolveProblemFile } from '$lib/server/contentPaths';
+import { duelsEnabled } from '$lib/server/duelsEnabled';
+
+export const POST: RequestHandler = async ({ request }) => {
+    if (!duelsEnabled()) error(403, 'Enable COJUDGE_DUELS=1 on the host server.');
+    const { action, slug, id, token, value, name, address } = await request.json();
+    const remote = guestRoom.getStore();
+    if (remote && (remote !== id || !['join', 'state', 'statement'].includes(action)))
+        error(403, 'This invite only permits participating in its duel.');
+    if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.length > 32 || /[\x00-\x1f]/.test(name)))
+        error(400, 'Choose a name of 1–32 characters.');
+    if (action === 'catalog') {
+        return json((await loadAllProblemSummaries()).map(({ id, title }) => ({ id, title })));
+    }
+    let title = '';
+    if (action === 'create' && value !== undefined && (!Number.isInteger(value) || value < 1 || value > 86400))
+        error(400, 'Choose 1 second to 24 hours.');
+    if (action === 'add' || (action === 'create' && slug)) {
+        if (typeof slug !== 'string' || slug.length > 512 || !/^[\w.-]+(?:\/[\w.-]+)?$/.test(slug))
+            error(400, 'Invalid slug.');
+        try {
+            const metadata = JSON.parse(await readFile(await resolveProblemFile(slug, 'metadata.json'), 'utf8'));
+            title = metadata.title || slug;
+        } catch { error(404, 'Problem not found on this server.'); }
+    }
+    const room = action === 'create' ? createDuel(name?.trim()) : getDuel(id);
+    if (remote && room.host.token === token) error(403, 'Host access is local only.');
+    const key = action === 'create' ? room.host.token : action === 'join' ? room.join(name?.trim()).token : token;
+    if (action === 'create' && value !== undefined) room.configure(key, 'set-timelimit', '', value);
+    if (action === 'create' && slug) room.configure(key, 'add', slug, 0, title);
+    if (action === 'statement') {
+        room.seat(key);
+        if (!room.problems.has(slug)) error(404, 'Problem is not in this duel.');
+        const statement = await readFile(await resolveProblemFile(slug, 'statement.md'), 'utf8').catch(() => '');
+        const meta = JSON.parse(await readFile(await resolveProblemFile(slug, 'metadata.json'), 'utf8'));
+        return json({
+            statement: statement || meta.description || meta.title,
+            examples: meta.examples || [],
+            starterCode: isStdioProblem(meta) ? { ...STDIO_STARTER_CODE, ...meta.starterCode } : meta.starterCode
+        });
+    }
+    const desktopHost = !remote && globalThis.__cojudgeDuelHandler && key === room.host.token;
+    if (action === 'share' || action === 'unshare') {
+        if (!desktopHost) error(403, 'Only the desktop host can manage invites.');
+        if (action === 'share') await shareRoom(room, address);
+        else stopSharing(room.id);
+    } else if (!['create', 'join', 'state'].includes(action)) {
+        room.configure(key, action, slug, value, title);
+    }
+    return json({ ...room.state(key), token: ['create', 'join'].includes(action) ? key : undefined, ...(desktopHost ? {
+        addresses: addresses(), invite: sharedInvite(room.id)
+    } : {}) }, { headers: { 'Cache-Control': 'no-store' } });
+};

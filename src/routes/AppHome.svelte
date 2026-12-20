@@ -156,6 +156,7 @@
     let loadCodeNavigating = false;
     let checkMap: Record<string, boolean> = {};
     let showGamePopup = false;
+    let showDuelPopup = false;
     let isDesktopMode = browser && isDesktopRuntime();
     // --- App updates (Tauri signed updater, same flow as openduck) ---
     let showUpdatePrompt = false;
@@ -190,7 +191,7 @@
                     ? `Update to v${availableAppUpdate.version}`
                     : 'Check for Updates';
     $: if (browser) {
-        document.body.style.overflow = showGamePopup || pendingImport || showFirebaseSettings || showLoadCode || showClearConfirm || showManageProblems || showCliSettings || showDockerSettings || showUpdatePrompt ? 'hidden' : '';
+        document.body.style.overflow = showGamePopup || showDuelPopup || pendingImport || showFirebaseSettings || showLoadCode || showClearConfirm || showManageProblems || showCliSettings || showDockerSettings || showUpdatePrompt ? 'hidden' : '';
     }
 
     $: contentDir = (data?.contentDir ?? '~/cojudge') as string;
@@ -1892,6 +1893,21 @@
                             Game
                         </span>
                     </button>
+                    {#if !$page.data.isDemoSite && !$page.data.isExamMode}
+                        <button
+                            class="dropdown-item"
+                            role="menuitem"
+                            onclick={() => { showDuelPopup = true; showDropdown = false; }}
+                            title="Host a timed duel"
+                        >
+                            <span class="dropdown-item-content">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="m3 3 4 1 11 11-3 3L4 7zM14 19l5-5m-2 3 4 4M14 8l4-4 3-1-1 4-4 4M9 15l-4 4m0-5 5 5m-3-2-4 4"/>
+                                </svg>
+                                Duel
+                            </span>
+                        </button>
+                    {/if}
                     {#if !$page.data.isDemoSite}
                         <button
                             class="dropdown-item"
@@ -2628,12 +2644,15 @@
     </div>
     {/if}
 
-    {#if showGamePopup}
+    {#if showGamePopup || showDuelPopup}
         <GameModePopup
+            desktop={isDesktopMode}
+            duelMode={showDuelPopup}
+            duelsEnabled={$page.data.duelsEnabled}
             problems={baseProblems}
             poolLabel={showBookmarks ? 'your bookmarks' : null}
             solvedSet={checkMap}
-            on:close={() => showGamePopup = false}
+            on:close={() => { showGamePopup = false; showDuelPopup = false; }}
         />
     {/if}
 

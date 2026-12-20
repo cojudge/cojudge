@@ -1,0 +1,64 @@
+# Timed 1v1 duels
+
+The host plays against one guest. The first accepted submission for each problem claims its points. The server must finish judging before the deadline, including the last batch of tests. Later submissions cannot steal points. The higher score wins at zero, even if problems remain open. Equal scores draw. The clock continues if every problem is claimed.
+
+## Host or join in the desktop app
+
+Open **Duel** below **Game** in the home menu. **Host duel** opens a separate window. Choose a name and a first problem, create the lobby, then add problems and set their scores. The native app keeps its regular server private.
+
+1. Under **Guest access**, select **This computer only** for another local window or choose the private IPv4 address your opponent can reach. Click **Create invite**. Allow the chosen port through the firewall only for the trusted opponent. The invite uses HTTP, so use a trusted network or encrypted private tunnel.
+2. The guest can open the link in a browser, paste it under **Duel → Join duel** in their desktop app, or use `cojudge duel join INVITE_URL`. Click **Join duel** in the lobby to claim the seat. Desktop guests open in a separate window without native app permissions.
+3. The host starts the clock once the guest joins. The desktop host needs Docker for invited players’ submissions. The guest needs no installed runtimes. Stop sharing from the lobby to disconnect the invite. Closing the entire app also stops sharing. An unused invite expires with its room, and a started room stops sharing about a minute after the deadline.
+
+Use the packaged desktop app for network hosting. The development server does not provide the desktop sharing listener.
+
+## Start a standalone web server
+
+Use one Cojudge web server with both players' runtimes, graders and problem packs installed. Warm up the runtimes before playing. Build with `npm run build` and enable duels on the server. For a private network, replace the example address with the host's private interface address.
+
+```sh
+COJUDGE_DUELS=1 HOST=192.168.1.20 PORT=5375 node build
+```
+
+**Only invite a trusted player on a private network.** Restrict access with a firewall. Anyone who can reach Cojudge can access other features including plugin management and code execution. Local runtime plugins run code as the server user without a sandbox. Keep the server off the public internet. The room ID lets someone claim the guest seat or view scores. The invite does not secure the server.
+
+## Host from the CLI
+
+Point the CLI at the running server. Without a server override, new rooms use the local server on the configured port (default 5375). Use an address both players can reach for a shareable invite.
+
+```sh
+export COJUDGE_SERVER=http://192.168.1.20:5375
+cojudge duel host --name Alex
+cojudge duel host add two-sum
+cojudge duel host add binary-search
+cojudge duel host set binary-search 150
+cojudge duel host set-timelimit 20m
+cojudge duel host status
+# Once the guest has joined
+cojudge duel host start
+cojudge duel watch
+```
+
+Use `cojudge duel host remove SLUG` to drop a problem before starting. Problems default to 100 points and the timer to 30 minutes. Durations accept seconds, `s`, `m` or `h`, up to 24 hours. Settings lock on start.
+
+## Play from either CLI
+
+The guest can use the full invite URL or a duel ID with `--server URL`. Both players can read problems, submit files and track standings from the CLI.
+
+```sh
+cojudge duel join INVITE_URL --name Riley
+cojudge duel problem two-sum
+cojudge duel submit two-sum Solution.py
+cojudge duel status
+cojudge duel watch
+```
+
+The CLI prints your public participant ID and keeps your private token under the content directory in `duels/`. Use separate profiles (different `COJUDGE_CONTENT_DIR` values) for two players on one machine. Commands default to your most recent duel. Use `--id ID` for another saved duel, or `status ID` to inspect a room. Add `--json` for automation. Watch emits one update per line and exits at the deadline. A nonzero submit exit indicates failure. An accepted verdict can still finish too late to score, so check the claim on the scoreboard.
+
+## Play in a browser
+
+Choose **Duel** below **Game** in the home menu. Pick a first problem or let Cojudge choose one from the current course or bookmarks. Set the timer and click **Create lobby**. You can also open `/duel` or select **1v1 Duel** in a problem editor. Enter problem slugs, change points or the time limit, and copy the invite. Guests open the link and click **Join duel**. The host clicks **Start duel**. Use **Solve** to open an available problem and **Standings** to return. Scores appear in host–guest order. An opponent's claim triggers a notification. Other viewers can follow the scoreboard once both seats are taken.
+
+A browser seat is saved in the current tab. Keep that tab open. CLI and browser clients use the same API with separate credentials. Opening a link does not transfer your CLI seat. Rooms are held in one server process. They expire two hours after creation if unstarted, or two hours after the deadline. Restarting the process clears them. Standalone web hosting is off by default. Duels are unavailable in exam mode and on the demo site.
+
+The duel editor saves a separate draft per player, room, problem and language in session storage. Drafts survive a refresh in the same window and disappear when the session ends. Duel submissions do not mark practice problems solved. This is a friendly contest, and the CLI allows reading statements before the start.

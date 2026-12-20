@@ -1,4 +1,7 @@
-import { json } from '@sveltejs/kit';
+import { guestRoom } from '$lib/server/duelShare';
+import { getDuel } from '$lib/server/duel';
+import { duelsEnabled } from '$lib/server/duelsEnabled';
+import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import fs from 'fs/promises';
 import vm from 'vm';
@@ -25,6 +28,7 @@ type SubmitResult = {
     results?: any[];
 };
 type SubmitJob = {
+    room?: string;
     id: string;
     status: JobStatus;
     createdAt: number;
@@ -340,18 +344,31 @@ async function executeStdioSubmit(problemId: string, problemData: any, language:
 }
 
 export const POST: RequestHandler = async ({ request }) => {
-    const { problemId, language, code, startTcNo } = await request.json();
+    const { problemId, language, code, startTcNo, duel } = await request.json();
+    const remote = guestRoom.getStore();
+    if (remote && (duel?.id !== remote || getDuel(remote).guest?.token !== duel.token))
+        error(403, 'Join this duel before submitting.');
+    const offset = Number(startTcNo) || 0;
+    if (duel && !duelsEnabled()) error(403, 'Duels are disabled.');
+    const score = duel && getDuel(duel.id).batch(duel.token, problemId, language, code, offset);
     const id = genId();
-    const job: SubmitJob = { id, status: 'pending', createdAt: Date.now() };
+    const job: SubmitJob = { id, room: remote, status: 'pending', createdAt: Date.now() };
     jobs.set(id, job);
-    executeSubmit(problemId, language, code, Number(startTcNo) || 0, job);
+    executeSubmit(problemId, language, code, offset, job).then(() => {
+        const result = job.result;
+        if (score && job.status === 'completed' && result?.accepted && result.totalTc && result.passedTc) {
+            score(result.passedTc, result.totalTc);
+            // Avoid a redundant empty batch after the winning test.
+            if (offset + result.passedTc === result.totalTc) result.allAccepted = true;
+        }
+    });
     return json({ jobId: id });
 };
 
 export const GET: RequestHandler = async ({ url }) => {
     const jobId = url.searchParams.get('jobId') || '';
     const job = jobs.get(jobId);
-    if (!job) return json({ error: 'Job not found' }, { status: 404 });
+    if (!job || job.room !== guestRoom.getStore()) return json({ error: 'Job not found' }, { status: 404 });
     if (job.status === 'pending' || job.status === 'running') {
         return json({ ready: false, status: job.status, passedTc: job.result?.passedTc });
     }

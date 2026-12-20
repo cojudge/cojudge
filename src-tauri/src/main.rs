@@ -47,7 +47,6 @@ use tiny_http::{
     Server as HttpServer, StatusCode as HttpStatusCode,
 };
 
-#[cfg(not(debug_assertions))]
 const BACKEND_HOST: &str = "cojudge.localhost";
 #[cfg(not(debug_assertions))]
 const BACKEND_PORT: u16 = 5376;
@@ -312,22 +311,63 @@ fn build_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-fn open_new_window(app: &tauri::AppHandle) -> Result<(), String> {
-    let url = app
+fn duel_invite(input: &str) -> Result<tauri::Url, String> {
+    let url = tauri::Url::parse(input).map_err(|_| "Paste the full duel invite URL.")?;
+    let id = url.path().strip_prefix("/duel/").unwrap_or_default();
+    if !matches!(url.scheme(), "http" | "https")
+        || url.host_str().is_none()
+        || url.host_str() == Some(BACKEND_HOST)
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || id.len() != 36
+        || !id.bytes().all(|c| c.is_ascii_hexdigit() || c == b'-')
+    {
+        return Err("Use a Cojudge invite ending in /duel/<id>.".into());
+    }
+    Ok(url)
+}
+
+fn open_new_window(app: &tauri::AppHandle, duel: Option<String>) -> Result<(), String> {
+    if let Some(invite) = duel.as_deref().filter(|s| *s != "host") {
+        let url = duel_invite(invite)?;
+        // Guest pages are remote content. Never use a main-* label (native privileges).
+        let label = format!("duel-{}", WINDOW_COUNTER.fetch_add(1, Ordering::Relaxed));
+        let (width, height) = initial_window_size(app);
+        WebviewWindowBuilder::new(app, label, WebviewUrl::External(url.clone()))
+            .title("Cojudge Duel")
+            .inner_size(width, height)
+            .center()
+            .disable_drag_drop_handler()
+            .on_navigation(move |next| next.origin() == url.origin() && next.path() == url.path())
+            .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+            .build()
+            .map_err(|error| error.to_string())?;
+        return Ok(());
+    }
+    let mut url = app
         .state::<Backend>()
         .window_url
         .lock()
         .unwrap()
         .clone()
         .ok_or_else(|| "the application is still starting up".to_string())?;
+    if duel.is_some() {
+        if url.path() == "/__cojudge_bootstrap" {
+            url.query_pairs_mut().append_pair("duel", "host");
+        } else {
+            url.set_path("/duel");
+        }
+    }
     create_window(app, url).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-async fn new_window(app: tauri::AppHandle) -> Result<(), String> {
+async fn new_window(app: tauri::AppHandle, duel: Option<String>) -> Result<(), String> {
     // WebView2 window creation deadlocks in synchronous IPC callbacks on
     // Windows. Async commands execute outside that callback on Tauri's runtime.
-    open_new_window(&app)
+    open_new_window(&app, duel)
 }
 
 /// Marker file shipped next to the executable in the Windows portable zip.
@@ -1057,7 +1097,7 @@ fn main() {
             if event.id().0.as_str() == NEW_WINDOW_MENU_ID {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
-                    if let Err(error) = new_window(app).await {
+                    if let Err(error) = new_window(app, None).await {
                         eprintln!("failed to open a new window: {error}");
                     }
                 });
@@ -1113,12 +1153,12 @@ fn main() {
             label,
             event: tauri::WindowEvent::CloseRequested { .. },
             ..
-        } if label.starts_with(WINDOW_LABEL_PREFIX) => {
-            // Shut down only when the last main window is closed
+        } if label.starts_with(WINDOW_LABEL_PREFIX) || label.starts_with("duel-") => {
+            // Keep the backend alive while a duel window is open.
             let remaining = app
                 .webview_windows()
                 .keys()
-                .filter(|key| key.starts_with(WINDOW_LABEL_PREFIX))
+                .filter(|key| key.starts_with(WINDOW_LABEL_PREFIX) || key.starts_with("duel-"))
                 .count();
             if remaining <= 1 {
                 shutdown_backend(app);
@@ -1133,6 +1173,15 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn duel_links_are_restricted_to_room_urls() {
+        let id = "deadbeef-1234-1234-1234-123456789abc";
+        assert!(duel_invite(&format!("http://192.168.1.5:1234/duel/{id}")).is_ok());
+        assert!(duel_invite(&format!("http://cojudge.localhost:5376/duel/{id}")).is_err());
+        assert!(duel_invite(&format!("file:///duel/{id}")).is_err());
+        assert!(duel_invite("https://example.org/plugins").is_err());
+    }
 
     fn allowed(url: &str) -> bool {
         loads_in_webview(&tauri::Url::parse(url).unwrap())
