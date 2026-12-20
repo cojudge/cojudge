@@ -19,6 +19,7 @@
     let busy = false;
     let invite = '';
     let copied = false;
+    let copyTimer: ReturnType<typeof setTimeout>;
     let claim = '';
     const previous = new Set<string>();
     let dismiss: ReturnType<typeof setTimeout>;
@@ -103,6 +104,7 @@
         return () => {
             generation++;
             clearInterval(timer);
+            clearTimeout(copyTimer);
             clearTimeout(dismiss);
         };
     });
@@ -179,7 +181,12 @@
                     <div class="line">
                         <input id="invite" readonly value={invite} on:click={e => e.currentTarget.select()} />
                         <button class="quiet" on:click={async () => {
-                            try { await navigator.clipboard.writeText(invite); copied = true; }
+                            try {
+                                await navigator.clipboard.writeText(invite);
+                                copied = true;
+                                clearTimeout(copyTimer);
+                                copyTimer = setTimeout(() => copied = false, 1000);
+                            }
                             catch { message = 'Select the invite link and copy it manually.'; }
                         }}>{copied ? 'Copied' : 'Copy link'}</button>
                     </div>
