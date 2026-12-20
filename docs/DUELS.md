@@ -59,7 +59,13 @@ The CLI prints your public participant ID and keeps your private token under the
 
 ## Play in a browser
 
-Choose **Duel** below **Game** in the home menu. Pick a first problem or let Cojudge choose one from the current course or bookmarks. Set the timer and click **Create lobby**. You can also open `/duel` or select **1v1 Duel** in a problem editor. Enter problem slugs, change points or the time limit, and copy the invite. Guests open the link and click **Join duel**. The host clicks **Start duel**. Both players open the first problem automatically. Drag the divider to resize the statement. Open **Standings** to see claims and select **Solve** on another available problem. Scores appear in host–guest order. An opponent's claim triggers a notification. Other viewers can follow the scoreboard once both seats are taken.
+Choose **Duel** below **Game** in the home menu. Pick a first problem or let Cojudge choose one from the current course or bookmarks. Set the timer and click **Create lobby**. You can also open `/duel` or select **1v1 Duel** in a problem editor. Set hours and minutes in the lobby and click **Apply** to change the time limit.
+
+Choose **Random pick** to filter by problem set, difficulty and category. Choose a count and adjust the points for Easy, Medium and Hard (100, 200 and 300 by default). Click **Add random pick** for each group. For example, add two Easy problems and one Hard problem. The server draws distinct problems when the host starts the clock. Both players see the same selection at that point. If you request every matching problem, only the order is a surprise.
+
+Choose **Specific problem** to add a known slug. These problems are visible in the lobby and excluded from the random draw.
+
+Copy the invite. Guests open the link and click **Join duel**. The host clicks **Start duel**. Both players open the first problem automatically. Drag the divider to resize the statement. Open **Standings** to see claims and select **Solve** on another available problem. Scores appear in host–guest order. An opponent's claim triggers a notification. Other viewers can follow the scoreboard once both seats are taken.
 
 A browser seat is saved in the current tab. Keep that tab open. CLI and browser clients use the same API with separate credentials. Opening a link does not transfer your CLI seat. Rooms are held in one server process. They expire two hours after creation if unstarted, or two hours after the deadline. Restarting the process clears them. Standalone web hosting is off by default. Duels are unavailable in exam mode and on the demo site.
 

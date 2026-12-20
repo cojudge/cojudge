@@ -4,20 +4,26 @@ import { error, json } from '@sveltejs/kit';
 import { readFile } from 'node:fs/promises';
 import type { RequestHandler } from './$types';
 import { createDuel, getDuel } from '$lib/server/duel';
-import { loadAllProblemSummaries } from '$lib/server/courseCatalog';
+import { loadAllCourses, loadAllProblemSummaries } from '$lib/server/courseCatalog';
 import { resolveProblemFile } from '$lib/server/contentPaths';
 import { duelsEnabled } from '$lib/server/duelsEnabled';
 
 export const POST: RequestHandler = async ({ request }) => {
     if (!duelsEnabled()) error(403, 'Enable COJUDGE_DUELS=1 on the host server.');
-    const { action, slug, id, token, value, name, address } = await request.json();
+    const { action, slug, id, token, value, name, address, pick } = await request.json();
     const remote = guestRoom.getStore();
     if (remote && (remote !== id || !['join', 'state', 'statement'].includes(action)))
         error(403, 'This invite only permits participating in its duel.');
     if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.length > 32 || /[\x00-\x1f]/.test(name)))
         error(400, 'Choose a name of 1–32 characters.');
     if (action === 'catalog') {
-        return json((await loadAllProblemSummaries()).map(({ id, title }) => ({ id, title })));
+        const [problems, courses] = await Promise.all([loadAllProblemSummaries(), loadAllCourses()]);
+        return json({
+            problems: problems.map(({ id, title, difficulty, category }) => ({ id, title, difficulty, category })),
+            courses: courses.map(({ id, info }) => ({
+                id, title: info.title, categories: info['problems-of-category']
+            }))
+        });
     }
     let title = '';
     if (action === 'create' && value !== undefined && (!Number.isInteger(value) || value < 1 || value > 86400))
@@ -55,7 +61,10 @@ export const POST: RequestHandler = async ({ request }) => {
         });
     }
     const desktopHost = !remote && globalThis.__cojudgeDuelHandler && key === room.host.token;
-    if (action === 'share' || action === 'unshare') {
+    if (action === 'add-random' || (action === 'create' && pick)) {
+        if (!pick || key !== room.host.token) error(403, 'Only the host can add random picks.');
+        room.addRandom(key, pick, await loadAllProblemSummaries());
+    } else if (action === 'share' || action === 'unshare') {
         if (!desktopHost) error(403, 'Only the desktop host can manage invites.');
         if (action === 'share') await shareRoom(room, address);
         else stopSharing(room.id);

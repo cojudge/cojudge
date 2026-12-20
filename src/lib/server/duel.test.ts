@@ -77,3 +77,51 @@ it('rejects late completions, expired rooms and stale attempts', () => {
     vi.advanceTimersByTime(7200000);
     expect(() => getDuel(room.id)).toThrow();
 });
+
+const catalog = [
+    { id: 'secret-one', title: 'First hidden title', difficulty: 'Easy' },
+    { id: 'secret-two', title: 'Second hidden title', difficulty: 'Medium' },
+    { id: 'secret-three', title: 'Third hidden title', difficulty: 'Hard' }
+];
+const pick = { ids: catalog.map(p => p.id), label: 'Arrays', count: 2, points: { Easy: 50, Medium: 125, Hard: 400 } };
+
+it('keeps picks out of lobby state until start and scores by the actual difficulty', () => {
+    const room = createDuel();
+    const host = room.host.token;
+    const guest = room.join().token;
+    room.addRandom(host, pick, catalog);
+    room.addRandom(host, { ...pick, count: 1, ids: ['secret-one'] }, catalog);
+    for (const token of [host, guest, undefined]) {
+        const state = room.state(token);
+        expect(state.problems).toEqual([]);
+        expect(state.randomPicks).toHaveLength(2);
+        expect(JSON.stringify(state)).not.toMatch(/secret-|hidden title/);
+    }
+    expect(room.problems.size).toBe(0);
+    room.configure(host, 'start');
+    expect(room.state().randomPicks).toEqual([]);
+    expect(room.state().problems.map(p => p.points).sort((a, b) => a - b)).toEqual([50, 125, 400]);
+    expect(room.state(host).problems).toEqual(room.state(guest).problems);
+    room.batch(guest, 'secret-three', 'java', 'code', 0)(1, 1);
+    expect(room.state().players[1].score).toBe(400);
+    expect(() => room.addRandom(host, pick, catalog)).toThrow();
+});
+
+it('checks random pool edits, fixed exclusions and impossible overlaps before starting', () => {
+    const room = createDuel();
+    const host = room.host.token;
+    const guest = room.join().token;
+    expect(() => room.addRandom(guest, pick, catalog)).toThrow();
+    expect(() => room.addRandom(host, { ...pick, count: 0 }, catalog)).toThrow();
+    expect(() => room.addRandom(host, { ...pick, points: { ...pick.points, Easy: -1 } }, catalog)).toThrow();
+    room.addRandom(host, pick, catalog);
+    room.configure(host, 'remove-random', room.state().randomPicks[0].id);
+    expect(room.state().randomPicks).toEqual([]);
+    room.configure(host, 'add', 'secret-two');
+    room.addRandom(host, pick, catalog);
+    expect(() => room.addRandom(host, pick, catalog)).toThrow();
+    expect(() => room.configure(host, 'add', 'secret-one')).toThrow();
+    room.configure(host, 'start');
+    expect(room.state().problems).toHaveLength(3);
+    expect(room.problems.get('secret-two')?.points).toBe(100);
+});

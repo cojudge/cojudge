@@ -1,4 +1,7 @@
 <script lang="ts">
+    import DuelDuration from './DuelDuration.svelte';
+    import DuelRandomPick from './DuelRandomPick.svelte';
+    import type { DuelCatalog, PickRequest } from '$lib/duelPicks';
     import { onMount } from 'svelte';
     import type { Duel } from '$lib/server/duel';
 
@@ -6,7 +9,9 @@
     let problem = '';
     let standings: HTMLDialogElement;
     let statementWidth = 40;
-    let catalog: { id: string; title: string }[] = [];
+    let catalog: DuelCatalog = { problems: [], courses: [] };
+    let pickMode = 'random';
+    let timePending = false;
     let catalogRequested = false;
     let judging = false;
     let addresses: string[] = [];
@@ -29,6 +34,7 @@
     let generation = 0;
     $: host = state && state.you === state.players[0].id;
     $: editing = host && !state?.started;
+    $: totalProblems = state ? state.randomPicks.reduce((n, pick) => n + pick.count, state.problems.length) : 0;
     $: current = state?.problems.find(p => p.slug === problem);
     $: result = state?.winner ? player(state, state.winner) + ' wins' : 'Draw';
 
@@ -48,17 +54,19 @@
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ action: 'catalog' })
         }).then(response => response.json()).then(items => {
-            if (Array.isArray(items)) catalog = items;
-        }).catch(() => { catalogRequested = false; });
+            if (!items.problems) throw new Error();
+            catalog = items;
+        }).catch(() => { catalogRequested = false; message = 'Could not load the problem catalog.'; });
     }
 
     function player(s: NonNullable<typeof state>, id: string) {
         return s.players.find(p => p.id === id)?.name;
     }
     function clock(seconds: number) {
-        return Math.floor(seconds / 60).toString().padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
+        const mmss = [Math.floor(seconds / 60) % 60, seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
+        return seconds >= 3600 ? Math.floor(seconds / 3600) + ':' + mmss : mmss;
     }
-    async function update(action: string, target?: string, value?: number) {
+    async function update(action: string, target?: string, value?: number, pick?: PickRequest) {
         const poll = action === 'state';
         if (busy || (poll && polling)) return;
         if (poll) polling = true;
@@ -68,7 +76,7 @@
             const token = sessionStorage.getItem('duel:' + room);
             const response = await fetch('/api/duel', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action, address, id: room, token, slug: target, value, name: name.trim() || undefined })
+                body: JSON.stringify({ action, address, id: room, token, slug: target, value, pick, name: name.trim() || undefined })
             });
             const data = await response.json();
             if (request !== generation) return;
@@ -153,7 +161,7 @@
 {#snippet board()}
     {#if !room || editing}
         <datalist id="duel-problems">
-            {#each catalog as item}<option value={item.id}>{item.title}</option>{/each}
+            {#each catalog.problems as item}<option value={item.id}>{item.title}</option>{/each}
         </datalist>
     {/if}
     {#if current}
@@ -176,7 +184,7 @@
             <p>Play only with someone you trust. The host’s server runs the code you submit.</p>
             <form on:submit|preventDefault={() => update(room ? 'join' : 'create', room ? undefined : slug.trim())}>
                 <input aria-label="Display name" placeholder="Display name (optional)" maxlength="32" bind:value={name} />
-                {#if !room}<input list="duel-problems" aria-label="First problem" placeholder="First problem slug (optional)" bind:value={slug} />{/if}
+                {#if !room}<input list="duel-problems" aria-label="First problem" placeholder="Optional · pick in lobby" bind:value={slug} />{/if}
                 <button disabled={busy}>{room ? 'Join duel' : 'Create duel'}</button>
             </form>
         </section>
@@ -224,9 +232,10 @@
                 </div>
                 {/if}
                 <div class="line controls">
-                    <label>Time limit (seconds) <input type="number" min="1" max="86400" value={state.duration}
-                        on:change={e => update('set-timelimit', '', e.currentTarget.valueAsNumber)} /></label>
-                    <button disabled={busy || !state.players[1] || !state.problems.length} on:click={() => update('start')}>Start duel</button>
+                    {#key state.duration}
+                        <DuelDuration seconds={state.duration} bind:pending={timePending} save={seconds => update('set-timelimit', '', seconds)} />
+                    {/key}
+                    <button disabled={busy || timePending || !state.players[1] || !totalProblems} on:click={() => update('start')}>Start duel</button>
                 </div>
             </section>
         {:else if !state.you && state.players.length === 2}
@@ -235,13 +244,37 @@
             <p>Waiting for the host to start…</p>
         {/if}
         <section>
-            <div class="line"><h2>Problems</h2><span>{state.problems.filter(p => p.solvedBy).length} / {state.problems.length} claimed</span></div>
-            {#if editing}
+            <div class="line">
+                <h2>Problems</h2>
+                {#if editing}
+                    <select aria-label="Problem selection" bind:value={pickMode}>
+                        <option value="random">Random pick</option>
+                        <option value="specific">Specific problem</option>
+                    </select>
+                {:else}
+                    <span>{state.problems.filter(p => p.solvedBy).length} / {totalProblems} claimed</span>
+                {/if}
+            </div>
+            {#if editing && pickMode === 'random'}
+                <DuelRandomPick {catalog} {busy} excluded={state.problems.map(p => p.slug)}
+                    add={pick => update('add-random', undefined, undefined, pick)} />
+            {:else if editing}
                 <form on:submit|preventDefault={() => update('add', slug.trim())}>
                     <input list="duel-problems" aria-label="Problem slug" placeholder="Problem slug, e.g. two-sum" bind:value={slug} required />
                     <button class="quiet" disabled={busy}>Add problem</button>
                 </form>
             {/if}
+            {#each state.randomPicks as pick (pick.id)}
+                <div class="row">
+                    <div>
+                        <strong>{pick.count} × Random · {pick.label}</strong>
+                        <div><span>Easy {pick.points.Easy} · Medium {pick.points.Medium} · Hard {pick.points.Hard} pts</span></div>
+                    </div>
+                    {#if editing}
+                        <button class="quiet" disabled={busy} on:click={() => update('remove-random', pick.id)}>Remove</button>
+                    {:else}<span>Revealed at start</span>{/if}
+                </div>
+            {/each}
             {#each state.problems as p (p.slug)}
                 <div class="row">
                     <strong>{p.title}</strong>
@@ -261,7 +294,8 @@
                         {:else}<span>{state.started ? 'Unclaimed' : 'Ready'}</span>{/if}
                     {/if}
                 </div>
-            {:else}<p>No problems added yet.</p>{/each}
+            {/each}
+            {#if !totalProblems}<p>No problems added yet.</p>{/if}
         </section>
         <footer>Duel ID &nbsp; {room}</footer>
     {/if}
@@ -287,6 +321,7 @@
     .scores { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
     .scores section { margin: 10px 0 0; }
     .line { margin-top: 6px; }
+    .controls { flex-wrap: wrap; }
     .row { border-top: 1px solid var(--color-border); margin-top: 16px; padding-top: 16px; }
     .row > :first-child { flex: 1; }
     .row > :last-child { min-width: 100px; text-align: center; }
@@ -327,7 +362,7 @@
         main { padding: 20px 14px; }
         section { padding: 14px; }
         .scores { gap: 8px; }
-        .scores .line, form, .controls, .row { flex-wrap: wrap; }
+        .scores .line, form, .row { flex-wrap: wrap; }
         .row > :first-child { flex-basis: 100%; }
         h2 { font-size: 17px; }
         b { font-size: 24px; }

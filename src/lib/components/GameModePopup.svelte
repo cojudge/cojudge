@@ -1,4 +1,6 @@
 <script lang="ts">
+    import DuelDuration from './DuelDuration.svelte';
+    import { defaultPoints } from '$lib/duelPicks';
     import { createEventDispatcher, onMount } from 'svelte';
     import { showAlert } from '$lib/dialogs';
     import { fade, scale } from 'svelte/transition';
@@ -19,7 +21,7 @@
     }
     export let duelMode = false;
     export let duelsEnabled = false;
-    let minutes = 30;
+    let duration = 1800;
     let firstProblem = '';
     let hostName = '';
     let busy = false;
@@ -30,11 +32,14 @@
         busy = true;
         failure = '';
         try {
-            const slug = firstProblem || problems[Math.floor(Math.random() * problems.length)]?.id;
+            const slug = firstProblem && firstProblem !== ':lobby' ? firstProblem : undefined;
+            const pick = !firstProblem && problems.length ? {
+                ids: problems.map(p => p.id), count: 1, label: poolLabel || 'Current course', points: defaultPoints
+            } : undefined;
             const response = await fetch('/api/duel', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'create', name: hostName.trim() || undefined, slug, value: minutes * 60 })
+                body: JSON.stringify({ action: 'create', name: hostName.trim() || undefined, slug, pick, value: duration })
             });
             const room = await response.json();
             if (!response.ok) throw new Error(room.message || 'Could not create the duel.');
@@ -159,20 +164,16 @@
                     </label>
                     <label class="field">First problem
                         <select bind:value={firstProblem}>
-                            <option value="">{problems.length ? 'Random from ' + (poolLabel || 'this course') : 'Choose in lobby'}</option>
+                            <option value="">{problems.length ? 'Random at start · ' + (poolLabel || 'this course') : 'Choose in lobby'}</option>
+                            {#if problems.length}<option value=":lobby">Choose in lobby</option>{/if}
                             {#each problems as problem}
                                 <option value={problem.id}>{problem.title}</option>
                             {/each}
                         </select>
                     </label>
-                    <div class="countdown-control duel-time">
-                        <span>Time limit</span>
-                        <button type="button" aria-label="Decrease time limit" disabled={minutes <= 5} on:click={() => minutes -= 5}>−</button>
-                        <strong>{minutes} mins</strong>
-                        <button type="button" aria-label="Increase time limit" disabled={minutes >= 1440} on:click={() => minutes += 5}>+</button>
-                    </div>
+                    <div class="duel-time"><DuelDuration bind:seconds={duration} /></div>
                     {#if failure}<p role="alert">{failure}</p>{/if}
-                    <button class="start-btn" disabled={busy}>{busy ? 'Creating…' : 'Create lobby'}</button>
+                    <button class="start-btn" disabled={busy || !duration}>{busy ? 'Creating…' : 'Create lobby'}</button>
                 </form>
             {:else}
                 <button class="start-btn" on:click={() => dispatch('close')}>Close</button>
@@ -265,8 +266,7 @@
         color: var(--color-text);
     }
     .field option { background: var(--color-bg); }
-    .countdown-control.duel-time { margin: 0 0 1.25rem; flex-wrap: wrap; font-size: 0.9rem; }
-    .duel-time span { margin-right: auto; }
+    .duel-time { margin-bottom: 1.25rem; }
     button:disabled { opacity: 0.55; cursor: default; }
     [role=alert] { margin-bottom: 1rem; color: var(--color-error, #d05050); }
     .close-btn {

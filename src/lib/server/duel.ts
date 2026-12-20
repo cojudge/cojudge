@@ -1,8 +1,44 @@
-import { randomUUID, createHash } from 'node:crypto';
+import { levelOf, levels, type PickRequest, type DuelCatalog } from '../duelPicks';
+import { randomInt, randomUUID, createHash } from 'node:crypto';
 import { error } from '@sveltejs/kit';
 
 type Attempt = { fingerprint: string; next: number };
 type Problem = { slug: string; title: string; points: number; solvedBy?: string };
+type Pool = Omit<PickRequest, 'ids'> & { id: string; candidates: Problem[] };
+
+// Match slots to distinct problems. A broad filter can give up a match to a
+// narrower filter, so overlapping pools never fail just due to unlucky draws.
+function matchPools(pools: Pool[], fixed: Map<string, Problem>, draw: boolean) {
+    const slots = pools.flatMap(pool => {
+        const candidates = pool.candidates.filter(p => !fixed.has(p.slug));
+        if (draw) {
+            for (let i = candidates.length - 1; i > 0; i--) {
+                const j = randomInt(i + 1);
+                [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+            }
+        }
+        return Array<Problem[]>(pool.count).fill(candidates);
+    });
+    const owners = new Map<string, number>();
+    const chosen: Problem[] = [];
+    function assign(slot: number, seen: Set<number>): boolean {
+        if (seen.has(slot)) return false;
+        seen.add(slot);
+        for (const p of slots[slot]) {
+            const owner = owners.get(p.slug);
+            if (owner !== undefined && !assign(owner, seen)) continue;
+            owners.set(p.slug, slot);
+            chosen[slot] = p;
+            return true;
+        }
+        return false;
+    }
+    for (let i = 0; i < slots.length; i++) {
+        if (!assign(i, new Set())) error(400, 'Not enough distinct problems. Broaden the filters or reduce the count.');
+    }
+    return chosen;
+}
+
 function player(name: string) {
     return { id: randomUUID().slice(0, 8), token: randomUUID(), name,
         attempts: new Map<string, Attempt>() };
@@ -15,6 +51,7 @@ export class Duel {
     readonly host: Player;
     guest?: Player;
     readonly problems = new Map<string, Problem>();
+    private pools: Pool[] = [];
     duration = 1800;
     started = 0;
     expires = Date.now() + retention;
@@ -32,14 +69,47 @@ export class Duel {
         error(403, 'Invalid participant credentials.');
     }
 
-    configure(token: string, action: string, slug = '', value = 0, title = '') {
+    private checkHost(token: string) {
         if (this.seat(token) !== this.host) error(403, 'Only the host can configure the duel.');
         if (this.started) error(409, 'The duel has already started.');
+    }
+
+    private get size() {
+        return this.pools.reduce((n, pool) => n + pool.count, this.problems.size);
+    }
+
+    addRandom(token: string, request: PickRequest, catalog: DuelCatalog['problems']) {
+        this.checkHost(token);
+        const { ids, label, count, points } = request;
+        if (!Array.isArray(ids) || !Number.isInteger(count) || count < 1 || count + this.size > 100 ||
+            typeof label !== 'string' || !label.trim() || label.length > 512)
+            error(400, 'Choose a problem set and a count between 1 and 100 total.');
+        if (!points || levels.some(level => !Number.isInteger(points[level]) || points[level] < 1 || points[level] > 1000000))
+            error(400, 'Choose 1–1,000,000 whole points per difficulty.');
+        const allowed = new Set(ids);
+        const candidates = catalog.flatMap(({ id, title, difficulty }) => {
+            const level = levelOf(difficulty);
+            return allowed.has(id) && level ? [{ slug: id, title, points: points[level] }] : [];
+        });
+        const pools = [...this.pools, { id: randomUUID(), label, count, points, candidates }];
+        matchPools(pools, this.problems, false);
+        this.pools = pools;
+    }
+
+    configure(token: string, action: string, slug = '', value = 0, title = '') {
+        this.checkHost(token);
         const problem = this.problems.get(slug);
         switch (action) {
-            case 'add':
-                if (!slug || problem || this.problems.size >= 100) error(400, 'Choose a new problem (maximum 100).');
-                this.problems.set(slug, { slug, title, points: 100 });
+            case 'add': {
+                if (!slug || problem || this.size >= 100) error(400, 'Choose a new problem (maximum 100).');
+                const fixed = { slug, title, points: 100 };
+                matchPools(this.pools, new Map(this.problems).set(slug, fixed), false);
+                this.problems.set(slug, fixed);
+                break;
+            }
+            case 'remove-random':
+                if (!this.pools.some(pool => pool.id === slug)) error(404, 'Random pick not found.');
+                this.pools = this.pools.filter(pool => pool.id !== slug);
                 break;
             case 'remove':
                 if (!this.problems.delete(slug)) error(404, 'Problem is not in this duel.');
@@ -54,7 +124,9 @@ export class Duel {
                 this.duration = value;
                 break;
             case 'start':
-                if (!this.guest || !this.problems.size) error(409, 'Add a problem and wait for a guest.');
+                if (!this.guest || !this.size) error(409, 'Add a problem and wait for a guest.');
+                for (const p of matchPools(this.pools, this.problems, true)) this.problems.set(p.slug, p);
+                this.pools = [];
                 this.started = Date.now();
                 this.expires = this.deadline + retention;
                 break;
@@ -74,6 +146,7 @@ export class Duel {
         const winner = finished && players[0].score !== players[1].score
             ? players[players[0].score > players[1].score ? 0 : 1].id : null;
         return { id: this.id, you: token ? this.seat(token).id : undefined, players, problems,
+            randomPicks: this.pools.map(({ id, label, count, points }) => ({ id, label, count, points })),
             duration: this.duration, started: this.started, remaining, finished, winner };
     }
 

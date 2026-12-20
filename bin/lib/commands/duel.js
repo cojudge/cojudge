@@ -29,6 +29,7 @@ function display(state) {
   console.log(`Duel ${state.id} · ${phase} · ${state.remaining}s left / ${state.duration}s`);
   for (const p of state.players) console.log(`${p.name} (${p.id})${p.id === state.you ? ' [you]' : ''} · ${p.score} pts`);
   if (state.players.length < 2) console.log('Waiting for guest');
+  for (const pick of state.randomPicks || []) console.log(`${pick.count} × Random · ${pick.label} · revealed at start`);
   for (const p of state.problems) console.log(`${p.slug} · ${p.points} pts · ${player(p.solvedBy) || 'Open'}`);
 }
 
