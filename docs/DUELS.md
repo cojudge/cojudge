@@ -10,7 +10,9 @@ Open **Duel** below **Game** in the home menu. **Host duel** opens a separate wi
 2. The guest can open the link in a browser, paste it under **Duel → Join duel** in their desktop app, or use `cojudge duel join INVITE_URL`. Click **Join duel** in the lobby to claim the seat. Desktop guests open in a separate window without native app permissions.
 3. The host starts the clock once the guest joins. The desktop host needs Docker for invited players’ submissions. The guest needs no installed runtimes. Stop sharing from the lobby to disconnect the invite. Closing the entire app also stops sharing. An unused invite expires with its room, and a started room stops sharing about a minute after the deadline.
 
-Use the packaged desktop app for network hosting. The development server does not provide the desktop sharing listener.
+For local testing, run `npm run desktop:dev`. Choose **Duel → Host duel**, create a room and copy the lobby invite. On the same computer, open **Duel → Join duel** from the original window and paste the invite, or use a browser or `cojudge duel join INVITE_URL`. Use a separate browser tab or profile so the guest has its own seat.
+
+Desktop development uses the loopback-only Vite server and its configured runtimes. Only test with trusted code. Use the packaged desktop app to test the restricted network listener and Docker-only guest execution. Do not expose Vite to the network.
 
 ## Start a standalone web server
 
