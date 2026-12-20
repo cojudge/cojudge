@@ -195,6 +195,7 @@
 	let zoom = 1;
 	let spacePressed = false;
 	let textEditor: TextDraft | null = null;
+	let confirmingDiscard = false;
 	let undoStack: BoardElement[][] = [];
 	let redoStack: BoardElement[][] = [];
 	let clipboardElements: BoardElement[] = [];
@@ -1595,13 +1596,27 @@
 		if (!toolLocked) activeTool = 'selection';
 	}
 
-	function handleTextKeyDown(event: KeyboardEvent): void {
+	async function handleTextKeyDown(event: KeyboardEvent): Promise<void> {
 		event.stopPropagation();
 		if (event.key === 'Escape') {
 			event.preventDefault();
-			if (event.repeat || event.isComposing) return;
-			if (textEditor && textEditor.value !== textEditor.originalValue &&
-				!window.confirm('Discard unsaved text changes?')) return;
+			if (event.repeat || event.isComposing || confirmingDiscard) return;
+			const editor = textEditor;
+			if (editor && editor.value !== editor.originalValue) {
+				// The dialog takes focus. Keep blur from committing the draft underneath it.
+				confirmingDiscard = true;
+				try {
+					const discard = await showConfirm('Your changes to this text will be lost.', {
+						title: 'Discard text changes?',
+						cancelLabel: 'Keep editing',
+						confirmLabel: 'Discard changes',
+						tone: 'danger'
+					});
+					if (!discard || textEditor !== editor) return;
+				} finally {
+					confirmingDiscard = false;
+				}
+			}
 			finishTextEditor(false);
 		}
 		if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
@@ -1896,7 +1911,7 @@
 	}
 
 	function handleKeyDown(event: KeyboardEvent): void {
-		if (!active) return;
+		if (!active || confirmingDiscard) return;
 		const target = event.target;
 		if (target === textArea) return;
 
@@ -2749,7 +2764,7 @@
 			placeholder="Type something..."
 			style={`left: ${editorPosition.x}px; top: ${editorPosition.y}px; width: ${editorPosition.width}px; height: ${editorPosition.height}px; font-size: ${editorPosition.fontSize}px; line-height: 1.25; ${editedShape ? `min-height: 0; text-align: center; transform: rotate(${editedShape.rotation ?? 0}deg); ${isConnector(editedShape) ? 'background: var(--canvas);' : ''}` : ''}`}
 			onkeydown={handleTextKeyDown}
-			onblur={() => finishTextEditor(true)}
+			onblur={() => { if (!confirmingDiscard) finishTextEditor(true); }}
 		></textarea>
 	{/if}
 

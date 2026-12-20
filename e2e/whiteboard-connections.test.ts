@@ -273,25 +273,31 @@ test('text tool shows shortcuts and Escape protects unsaved drafts', async ({ pa
 	await page.locator('.drawing-canvas').click({ position: { x: 400, y: 300 } });
 	const editor = page.getByLabel('Whiteboard text');
 	await expect(editor).toBeFocused();
+	// Desktop webviews may suppress browser confirmation dialogs.
+	await page.evaluate(() => { window.confirm = () => false; });
 	await editor.fill('Draft');
-	const prompts: string[] = [];
-	page.on('dialog', async (dialog) => {
-		prompts.push(dialog.message());
-		if (prompts.length === 1) await dialog.dismiss();
-		else await dialog.accept();
-	});
+	const dialog = page.getByRole('dialog', { name: 'Discard text changes?' });
 	await editor.press('Escape');
+	const keep = dialog.getByRole('button', { name: 'Keep editing' });
+	await expect(keep).toBeFocused();
+	await keep.click();
 	await expect(editor).toHaveValue('Draft');
 	await expect(editor).toBeFocused();
 	await editor.press('Escape');
+	await expect(dialog).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(editor).toBeFocused();
+	await expect(editor).toHaveValue('Draft');
+	await editor.press('Escape');
+	await dialog.getByRole('button', { name: 'Discard changes' }).click();
 	await expect(editor).toBeHidden();
-	expect(prompts).toHaveLength(2);
+	await expect(page.locator('.drawing-canvas tspan')).toHaveCount(0);
 
 	await tool.click();
 	await page.locator('.drawing-canvas').click({ position: { x: 400, y: 300 } });
 	await editor.press('Escape');
 	await expect(editor).toBeHidden();
-	expect(prompts).toHaveLength(2);
+	await expect(dialog).toBeHidden();
 });
 
 test('draft survives reload and board updates until committed or discarded', async ({ page }) => {
@@ -320,8 +326,9 @@ test('draft survives reload and board updates until committed or discarded', asy
 	await canvas.click({ position: { x: 500, y: 400 } });
 	await editor.fill('Discard me');
 	await expect(page.locator('.saved-indicator')).toHaveText('Draft saved');
-	page.once('dialog', (dialog) => dialog.accept());
 	await editor.press('Escape');
+	await page.getByRole('dialog').getByRole('button', { name: 'Discard changes' }).click();
+	await expect(editor).toBeHidden();
 	await page.reload();
 	await expect(tool).toBeVisible();
 	await expect(editor).toHaveCount(0);
