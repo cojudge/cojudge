@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { onMount } from 'svelte';
+    import { onMount, tick } from 'svelte';
+    import Tooltip from './Tooltip.svelte';
     import { Marked } from 'marked';
     import Whiteboard from './Whiteboard.svelte';
     import EditorSettings from './EditorSettings.svelte';
@@ -42,6 +43,23 @@
 
     let problemVisible = true;
     let drawing = false;
+    let editor: CodeEditor;
+    let mac = false;
+
+    async function toggleBoard() {
+        drawing = !drawing;
+        await tick();
+        if (drawing) workspace?.querySelector<SVGSVGElement>('.drawing-canvas')?.focus();
+        else editor?.focus();
+    }
+
+    function handleShortcut(event: KeyboardEvent) {
+        if (!language || event.isComposing || event.altKey || !event.shiftKey || event.code !== 'KeyY') return;
+        if (event.metaKey !== mac || event.ctrlKey === mac || document.querySelector('dialog[open], [role="dialog"]')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) void toggleBoard();
+    }
 
     function choose(lang: string) {
         language = lang as ProgrammingLanguage;
@@ -52,7 +70,9 @@
     $: if (language) sessionStorage.setItem(prefix + ':' + language, code);
 
     onMount(() => {
+        mac = /Mac|iPhone|iPad/.test(navigator.platform);
         const controller = new AbortController();
+        window.addEventListener('keydown', handleShortcut, { capture: true, signal: controller.signal });
         token = sessionStorage.getItem('duel:' + room) || '';
         fetch('/api/duel', {
             signal: controller.signal,
@@ -101,20 +121,23 @@
                         {#each Object.keys(problem.starterCode) as lang}<option value={lang}>{lang}</option>{/each}
                     </select>
                 </label>
-                <button class="board-toggle" aria-pressed={drawing} on:click={() => drawing = !drawing}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
-                        <rect x="3" y="4" width="18" height="16" rx="2"></rect>
-                        <path d="m8 15 6-6 2 2-6 6H8v-2Z"></path>
-                    </svg>
-                    {drawing ? 'Back to code' : 'Whiteboard'}
-                </button>
+                <Tooltip text={mac ? '⌘⇧Y' : 'Ctrl+Shift+Y'} pos="bottom">
+                    <button class="board-toggle" aria-pressed={drawing} on:click={toggleBoard}
+                        aria-keyshortcuts={mac ? 'Meta+Shift+Y' : 'Control+Shift+Y'}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                            <path d="m8 15 6-6 2 2-6 6H8v-2Z"></path>
+                        </svg>
+                        {drawing ? 'Back to code' : 'Whiteboard'}
+                    </button>
+                </Tooltip>
                 <EditorSettings tooltipPosition="left" />
             </div>
             <div class="work-area">
                 <div class="coding" inert={drawing}>
                     <div class="editor">
                         {#key language}
-                            <CodeEditor bind:value={code} {language} theme={effectiveTheme($settings.theme, $settings.themeBase, $themePlugins)}
+                            <CodeEditor bind:this={editor} bind:value={code} {language} theme={effectiveTheme($settings.theme, $settings.themeBase, $themePlugins)}
                                 fontSize={$settings.editorFontSize} vimMode={$settings.vimMode}
                                 indentation={$settings.editorIndentation} allowDebug={false} />
                         {/key}
@@ -147,7 +170,8 @@
     .solution { display: flex; flex-direction: column; min-height: 0; }
     .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; }
     select { padding: 6px 10px; border-radius: 7px; background: var(--color-bg); color: inherit; border: 1px solid var(--color-border); }
-    .board-toggle { margin-left: auto; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+    .toolbar label { margin-right: auto; }
+    .board-toggle { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
     .board-toggle:hover, .board-toggle[aria-pressed=true] { background: var(--color-bg); color: var(--color-primary); }
     .work-area { position: relative; flex: 1; min-height: 0; overflow: hidden; }
     .coding { display: flex; flex-direction: column; height: 100%; }

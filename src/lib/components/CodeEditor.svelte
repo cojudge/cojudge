@@ -152,6 +152,10 @@
         });
     }
 
+    export function focus() {
+        editor?.focus();
+    }
+
     export function getViewState() {
         if (!editor) return null;
         const state = editor.saveViewState();
