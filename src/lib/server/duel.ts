@@ -84,12 +84,16 @@ export class Duel {
         if (!Array.isArray(ids) || !Number.isInteger(count) || count < 1 || count + this.size > 100 ||
             typeof label !== 'string' || !label.trim() || label.length > 512)
             error(400, 'Choose a problem set and a count between 1 and 100 total.');
-        if (!points || levels.some(level => !Number.isInteger(points[level]) || points[level] < 1 || points[level] > 1000000))
+        if (!points || Object.entries(points).some(([key, value]) =>
+            !levels.some(level => level === key) || !Number.isInteger(value) || value < 1 || value > 1000000))
             error(400, 'Choose 1–1,000,000 whole points per difficulty.');
         const allowed = new Set(ids);
         const candidates = catalog.flatMap(({ id, title, difficulty }) => {
             const level = levelOf(difficulty);
-            return allowed.has(id) && level ? [{ slug: id, title, points: points[level] }] : [];
+            if (!allowed.has(id) || !level) return [];
+            const score = points[level];
+            if (score === undefined) error(400, 'Missing points for ' + level + '.');
+            return [{ slug: id, title, points: score }];
         });
         const pools = [...this.pools, { id: randomUUID(), label, count, points, candidates }];
         matchPools(pools, this.problems, false);

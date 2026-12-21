@@ -4,7 +4,7 @@ export type PickRequest = {
     ids: string[];
     label: string;
     count: number;
-    points: typeof defaultPoints;
+    points: Partial<typeof defaultPoints>;
 };
 export type DuelCatalog = {
     problems: { id: string; title: string; difficulty: string; category?: string }[];

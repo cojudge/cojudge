@@ -125,3 +125,11 @@ it('checks random pool edits, fixed exclusions and impossible overlaps before st
     expect(room.state().problems).toHaveLength(3);
     expect(room.problems.get('secret-two')?.points).toBe(100);
 });
+
+it('shows only the configured score for a single difficulty and requires a score for every candidate', () => {
+    const room = createDuel();
+    const easy = { ...pick, count: 1, points: { Easy: 75 } };
+    expect(() => room.addRandom(room.host.token, easy, catalog)).toThrow();
+    room.addRandom(room.host.token, { ...easy, ids: ['secret-one'] }, catalog);
+    expect(room.state().randomPicks[0].points).toEqual({ Easy: 75 });
+});

@@ -7,7 +7,7 @@
     export let add: (pick: PickRequest) => void;
     let set = '';
     let category = '';
-    let difficulty = '';
+    let difficulty: typeof levels[number] | '' = '';
     let count = 1;
     let points = { ...defaultPoints };
 
@@ -23,7 +23,7 @@
     $: label = [course?.title || 'All problems', category.replaceAll('-', ' '), difficulty].filter(Boolean).join(' · ');
 </script>
 
-<form on:submit|preventDefault={() => add({ ids: matches.map(p => p.id), count, points, label })}>
+<form on:submit|preventDefault={() => add({ ids: matches.map(p => p.id), count, points: difficulty ? { [difficulty]: points[difficulty] } : points, label })}>
     <div class="fields">
         <label>Problem set
             <select bind:value={set} on:change={() => category = ''}>
@@ -47,7 +47,10 @@
     <div class="fields">
         <label>Count<input type="number" min="1" max={Math.min(100, matches.length)} bind:value={count} required /></label>
         {#each levels as level}
-            <label>{level} pts<input type="number" min="1" max="1000000" bind:value={points[level]} required /></label>
+            {@const disabled = difficulty !== '' && difficulty !== level}
+            <label class:disabled>{level} pts
+                <input type="number" min="1" max="1000000" bind:value={points[level]} {disabled} required />
+            </label>
         {/each}
     </div>
     <div class="actions">
@@ -70,5 +73,5 @@
     input, select, button { border-radius: 8px; font: inherit; padding: 9px 10px; }
     input, select { min-width: 0; width: 100%; color: var(--color-text); border: 1px solid var(--color-border); background: var(--color-bg); }
     button { border: none; color: var(--color-primary-text); background: var(--color-primary); font-weight: 600; cursor: pointer; }
-    button:disabled { opacity: .5; cursor: default; }
+    .disabled, button:disabled { opacity: .5; cursor: default; }
 </style>

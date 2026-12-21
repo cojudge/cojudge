@@ -268,7 +268,7 @@
                 <div class="row">
                     <div>
                         <strong>{pick.count} × Random · {pick.label}</strong>
-                        <div><span>Easy {pick.points.Easy} · Medium {pick.points.Medium} · Hard {pick.points.Hard} pts</span></div>
+                        <div><span>{Object.entries(pick.points).map(([level, score]) => level + ' ' + score).join(' · ')} pts</span></div>
                     </div>
                     {#if editing}
                         <button class="quiet" disabled={busy} on:click={() => update('remove-random', pick.id)}>Remove</button>
