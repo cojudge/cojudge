@@ -54,11 +54,14 @@ export class Duel {
     private pools: Pool[] = [];
     duration = 1800;
     started = 0;
+    endedAt?: number;
+    private forfeited?: string;
     expires = Date.now() + retention;
 
     constructor(name = 'Host') { this.host = player(name); }
 
     join(name = 'Guest') {
+        if (this.endedAt) error(409, 'Lobby cancelled.');
         if (this.guest) error(409, 'Both seats are taken.');
         return this.guest = player(name);
     }
@@ -71,6 +74,7 @@ export class Duel {
 
     private checkHost(token: string) {
         if (this.seat(token) !== this.host) error(403, 'Only the host can configure the duel.');
+        if (this.endedAt) error(409, 'Duel closed.');
         if (this.started) error(409, 'The duel has already started.');
     }
 
@@ -138,20 +142,36 @@ export class Duel {
         }
     }
 
-    get deadline() { return this.started + this.duration * 1000; }
+    exit(token: string, action: 'end' | 'quit' | 'leave' | 'cancel') {
+        const seat = this.seat(token);
+        if (this.state().finished) error(409, 'Duel already closed.');
+        if ((action === 'end' || action === 'cancel') && seat !== this.host) error(403, 'Only the host can end a duel.');
+        if (action === 'leave' && seat === this.host) error(403, 'Use cancel to close the lobby.');
+        if (this.started && (action === 'leave' || action === 'cancel')) error(409, 'The duel has already started.');
+        if (!this.started && seat === this.guest) {
+            this.guest = undefined;
+            return;
+        }
+        if (this.started && action === 'quit') this.forfeited = seat.id;
+        this.endedAt = Date.now();
+        this.expires = this.endedAt + retention;
+    }
+
+    get deadline() { return this.endedAt ?? this.started + this.duration * 1000; }
 
     state(token?: string) {
         const problems = [...this.problems.values()];
         const players = [this.host, ...(this.guest ? [this.guest] : [])].map(({ id, name }) => ({
             id, name, score: problems.reduce((sum, p) => sum + (p.solvedBy === id ? p.points : 0), 0)
         }));
-        const remaining = this.started ? Math.max(0, Math.ceil((this.deadline - Date.now()) / 1000)) : this.duration;
+        const remaining = this.endedAt ? 0 : this.started ? Math.max(0, Math.ceil((this.deadline - Date.now()) / 1000)) : this.duration;
         const finished = remaining === 0;
-        const winner = finished && players[0].score !== players[1].score
+        const winner = this.forfeited ? players.find(p => p.id !== this.forfeited)!.id
+            : finished && this.started && players[0].score !== players[1].score
             ? players[players[0].score > players[1].score ? 0 : 1].id : null;
         return { id: this.id, you: token ? this.seat(token).id : undefined, players, problems,
             randomPicks: this.pools.map(({ id, label, count, points }) => ({ id, label, count, points })),
-            duration: this.duration, started: this.started, remaining, finished, winner };
+            forfeited: this.forfeited, duration: this.duration, started: this.started, remaining, finished, winner };
     }
 
     activeProblem(token: string, slug: string) {

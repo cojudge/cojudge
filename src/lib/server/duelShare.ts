@@ -73,7 +73,7 @@ export async function shareRoom(room: Duel, address: string) {
     }
     origin = 'http://' + address + ':' + bound.port;
     const timer = setInterval(() => {
-        const end = room.started ? room.deadline + 60000 : room.expires;
+        const end = room.started || room.endedAt ? room.deadline + 60000 : room.expires;
         if (Date.now() >= end) stopSharing(room.id);
     }, 5000);
     timer.unref();

@@ -12,7 +12,7 @@ export const POST: RequestHandler = async ({ request }) => {
     if (!duelsEnabled()) error(403, 'Enable COJUDGE_DUELS=1 on the host server.');
     const { action, slug, id, token, value, name, address, pick } = await request.json();
     const remote = guestRoom.getStore();
-    if (remote && (remote !== id || !['join', 'state', 'statement'].includes(action)))
+    if (remote && (remote !== id || !['join', 'state', 'statement', 'quit', 'leave'].includes(action)))
         error(403, 'This invite only permits participating in its duel.');
     if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.length > 32 || /[\x00-\x1f]/.test(name)))
         error(400, 'Choose a name of 1–32 characters.');
@@ -61,7 +61,13 @@ export const POST: RequestHandler = async ({ request }) => {
         });
     }
     const desktopHost = !remote && globalThis.__cojudgeDuelHandler && key === room.host.token;
-    if (action === 'add-random' || (action === 'create' && pick)) {
+    if (action === 'end' || action === 'quit' || action === 'leave' || action === 'cancel') {
+        room.exit(key, action);
+        if (!room.started && key !== room.host.token) return json({ ...room.state(), left: true });
+    } else if (action === 'rename') {
+        if (!name || key !== room.host.token || room.started || room.endedAt) error(403, 'Only the lobby host can change this name.');
+        room.host.name = name.trim();
+    } else if (action === 'add-random' || (action === 'create' && pick)) {
         if (!pick || key !== room.host.token) error(403, 'Only the host can add random picks.');
         room.addRandom(key, pick, await loadAllProblemSummaries());
     } else if (action === 'share' || action === 'unshare') {

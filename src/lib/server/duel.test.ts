@@ -133,3 +133,38 @@ it('shows only the configured score for a single difficulty and requires a score
     room.addRandom(room.host.token, { ...easy, ids: ['secret-one'] }, catalog);
     expect(room.state().randomPicks[0].points).toEqual({ Easy: 75 });
 });
+
+it('frees the guest seat and protects a cancelled lobby', () => {
+    const room = createDuel();
+    const guest = room.join().token;
+    room.exit(guest, 'leave');
+    expect(() => room.seat(guest)).toThrow();
+    room.join();
+    room.exit(room.host.token, 'end');
+    expect(room.state()).toMatchObject({ finished: true, winner: null });
+    expect(() => room.configure(room.host.token, 'add', 'a')).toThrow();
+    const empty = createDuel();
+    empty.exit(empty.host.token, 'cancel');
+    expect(() => empty.join()).toThrow();
+});
+
+it('ends on current scores and discards outstanding verdicts', () => {
+    const { room, host, guest } = setup();
+    room.configure(host, 'start');
+    room.batch(guest, 'a', 'java', 'code', 0)(1, 1);
+    const pending = room.batch(host, 'b', 'java', 'code', 0);
+    expect(() => room.exit(guest, 'end')).toThrow();
+    expect(() => room.exit(guest, 'leave')).toThrow();
+    room.exit(host, 'end');
+    pending(1, 1);
+    expect(room.state()).toMatchObject({ finished: true, winner: room.guest?.id, remaining: 0 });
+    expect(() => room.exit(guest, 'quit')).toThrow();
+});
+
+it('awards a forfeit to the opponent even when behind', () => {
+    const { room, host, guest } = setup();
+    room.configure(host, 'start');
+    room.batch(guest, 'a', 'java', 'code', 0)(1, 1);
+    room.exit(guest, 'quit');
+    expect(room.state()).toMatchObject({ winner: room.host.id, forfeited: room.guest?.id });
+});

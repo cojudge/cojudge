@@ -9,6 +9,8 @@ const help = `cojudge duel — two-player contest on a running COJUDGE_DUELS=1 s
   host add|remove SLUG                Edit the problem list
   host set SLUG POINTS                Change the default 100 points
   host set-timelimit 30m              Use seconds, m or h
+  host end                            Cancel lobby or finish at current scores
+  quit                                Leave lobby or forfeit a live duel
   host start                          Start the clock
   join ID_OR_INVITE_URL [--name NAME] Take the guest seat
   status [ID] | watch [ID]            Show scores, claims and time left
@@ -24,11 +26,12 @@ function duration(input) {
 
 function display(state) {
   const player = id => state.players.find(p => p.id === id)?.name;
-  const phase = state.finished ? (state.winner ? player(state.winner) + ' wins' : 'Draw')
+  const phase = state.finished && !state.started ? 'Cancelled' : state.finished ? (state.winner ? player(state.winner) + ' wins' : 'Draw')
     : state.started ? 'Live' : 'Lobby';
   console.log(`Duel ${state.id} · ${phase} · ${state.remaining}s left / ${state.duration}s`);
   for (const p of state.players) console.log(`${p.name} (${p.id})${p.id === state.you ? ' [you]' : ''} · ${p.score} pts`);
-  if (state.players.length < 2) console.log('Waiting for guest');
+  if (state.forfeited) console.log(player(state.forfeited) + ' forfeited.');
+  if (!state.finished && state.players.length < 2) console.log('Waiting for guest');
   for (const pick of state.randomPicks || []) console.log(`${pick.count} × Random · ${pick.label} · revealed at start`);
   for (const p of state.problems) console.log(`${p.slug} · ${p.points} pts · ${player(p.solvedBy) || 'Open'}`);
 }
@@ -132,6 +135,13 @@ export async function handleDuel(args, port) {
     if (!verdict.allAccepted) process.exitCode = 1;
     return;
   }
-  if (!host || !['add', 'remove', 'set', 'set-timelimit', 'start'].includes(cmd)) throw new Error(help);
+  if (cmd === 'quit') {
+    const state = await api('quit');
+    if (state.left) fs.rmSync(session(), { force: true });
+    if (state.left && !options.json) console.log('Left the lobby.');
+    else report(state);
+    return;
+  }
+  if (!host || !['end', 'add', 'remove', 'set', 'set-timelimit', 'start'].includes(cmd)) throw new Error(help);
   report(await api(cmd, { slug: arg, value: cmd === 'set-timelimit' ? duration(arg) : Number(file) }));
 }

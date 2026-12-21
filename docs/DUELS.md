@@ -4,7 +4,7 @@ The host plays against one guest. The first accepted submission for each problem
 
 ## Host or join in the desktop app
 
-Open **Duel** below **Game** in the home menu. **Host duel** opens a separate window. Choose a name and a first problem, create the lobby, then add problems and set their scores. The native app keeps its regular server private.
+Open **Duel** below **Game** in the home menu. **Host duel** opens a separate window. The lobby opens directly. Set the display name, problems, scores and time there. The native app keeps its regular server private.
 
 1. Under **Guest access**, select **This computer only** for another local window or choose the private IPv4 address your opponent can reach. Click **Create invite**. Allow the chosen port through the firewall only for the trusted opponent. The invite uses HTTP, so use a trusted network or encrypted private tunnel.
 2. The guest can open the link in a browser, paste it under **Duel → Join duel** in their desktop app, or use `cojudge duel join INVITE_URL`. Click **Join duel** in the lobby to claim the seat. Desktop guests open in a separate window without native app permissions.
@@ -56,6 +56,12 @@ cojudge duel watch
 ```
 
 The CLI prints your public participant ID and keeps your private token under the content directory in `duels/`. Use separate profiles (different `COJUDGE_CONTENT_DIR` values) for two players on one machine. Commands default to your most recent duel. Use `--id ID` for another saved duel, or `status ID` to inspect a room. Add `--json` for automation. Watch emits one update per line and exits at the deadline. A nonzero submit exit indicates failure. An accepted verdict can still finish too late to score, so check the claim on the scoreboard.
+
+## Leaving or ending a duel
+
+In the lobby, the host can cancel and the guest can leave to free the seat. During play, open **Standings**. **End duel** lets the host finish immediately using current scores. **Forfeit** gives the other player the win regardless of score. Closing a window does not forfeit.
+
+The CLI acts immediately. Use `cojudge duel host end` to cancel the lobby or finish on points. Use `cojudge duel quit` to leave the lobby (the host cancels it) or forfeit during play.
 
 ## Play in a browser
 
