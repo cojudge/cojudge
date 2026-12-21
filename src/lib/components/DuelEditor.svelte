@@ -17,6 +17,7 @@
     export let locked: boolean;
     export let judging = false;
 
+    const languageKey = 'duel-language:' + room + ':' + player;
     const prefix = 'duel-draft:' + room + ':' + player + ':' + slug;
     // Render formatting without embedding host-provided HTML or external resources.
     const markdown = new Marked({ renderer: {
@@ -61,9 +62,9 @@
         if (!event.repeat) void toggleBoard();
     }
 
-    function choose(lang: string) {
+    function choose(lang: string, remember = true) {
         language = lang as ProgrammingLanguage;
-        sessionStorage.setItem(prefix, lang);
+        if (remember) sessionStorage.setItem(languageKey, lang);
         code = sessionStorage.getItem(prefix + ':' + lang) ?? problem.starterCode[lang] ?? '';
     }
 
@@ -83,8 +84,8 @@
             const data = await response.json();
             if (!response.ok) throw new Error(data.message || 'Problem unavailable');
             problem = data;
-            const preferred = sessionStorage.getItem(prefix) || $settings.preferredLanguage;
-            choose(Object.hasOwn(problem.starterCode, preferred) ? preferred : Object.keys(problem.starterCode)[0]);
+            const preferred = sessionStorage.getItem(languageKey) || sessionStorage.getItem(prefix) || $settings.preferredLanguage;
+            choose(Object.hasOwn(problem.starterCode, preferred) ? preferred : Object.keys(problem.starterCode)[0], false);
         }).catch(err => message = err.message);
         return () => controller.abort();
     });
