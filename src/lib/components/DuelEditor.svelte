@@ -54,7 +54,7 @@
     }
 
     function handleShortcut(event: KeyboardEvent) {
-        if (!language || event.isComposing || event.altKey || !event.shiftKey || event.code !== 'KeyY') return;
+        if (!language || event.isComposing || event.altKey || event.shiftKey || event.key !== '\\') return;
         if (event.metaKey !== mac || event.ctrlKey === mac || document.querySelector('dialog[open], [role="dialog"]')) return;
         event.preventDefault();
         event.stopPropagation();
@@ -121,9 +121,9 @@
                         {#each Object.keys(problem.starterCode) as lang}<option value={lang}>{lang}</option>{/each}
                     </select>
                 </label>
-                <Tooltip text={mac ? '⌘⇧Y' : 'Ctrl+Shift+Y'} pos="bottom">
+                <Tooltip text={mac ? '⌘\\' : 'Ctrl+\\'} pos="bottom">
                     <button class="board-toggle" aria-pressed={drawing} on:click={toggleBoard}
-                        aria-keyshortcuts={mac ? 'Meta+Shift+Y' : 'Control+Shift+Y'}>
+                        aria-keyshortcuts={mac ? 'Meta+\\' : 'Control+\\'}>
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
                             <rect x="3" y="4" width="18" height="16" rx="2"></rect>
                             <path d="m8 15 6-6 2 2-6 6H8v-2Z"></path>

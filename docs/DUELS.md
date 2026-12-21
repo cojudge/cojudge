@@ -69,7 +69,7 @@ Copy the invite. Guests open the link and click **Join duel**. The host clicks *
 
 A browser seat is saved in the current tab. Keep that tab open. CLI and browser clients use the same API with separate credentials. Opening a link does not transfer your CLI seat. Rooms are held in one server process. They expire two hours after creation if unstarted, or two hours after the deadline. Restarting the process clears them. Standalone web hosting is off by default. Duels are unavailable in exam mode and on the demo site.
 
-Choose **Whiteboard** to sketch beside the statement and **Back to code** to resume editing. Press **⌘⇧Y** on Mac or **Ctrl+Shift+Y** on Windows and Linux to switch between them. Each problem has a separate board saved in this tab for the duel.
+Choose **Whiteboard** to sketch beside the statement and **Back to code** to resume editing. Press `⌘\` on Mac or `Ctrl+\` on Windows and Linux to switch between them. Each problem has a separate board saved in this tab for the duel.
 
 Use **Run** for sample or custom inputs. Only **Submit** can claim points. Hints and reference solutions are excluded from the duel problem response.
 
