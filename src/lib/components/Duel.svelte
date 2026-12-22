@@ -154,8 +154,16 @@
         <nav>
             <button class="quiet" on:click={() => standings.showModal()}>{state.practice ? 'Problems' : 'Standings'}</button>
             <strong class="points">{current.points} pts</strong>
-            <strong>{state.players.map(p => p.name + ' ' + p.score).join('  ·  ')}</strong>
-            <strong>{state.finished ? result : clock(state.remaining)}</strong>
+            {#if state.practice}
+                <strong>Score: {state.players[0].score} pts</strong>
+            {:else}
+                <strong>{state.players.map(p => p.name + ' ' + p.score).join('  ·  ')}</strong>
+            {/if}
+            {#if state.finished}
+                <strong>{result}</strong>
+            {:else}
+                <strong class="clock" class:hours={state.duration >= 3600}>{clock(state.remaining)}</strong>
+            {/if}
         </nav>
         {#if current.solvedBy}
             <p role="status">{state.practice ? 'Solved. Open Problems to choose another.' :
@@ -382,6 +390,9 @@
     em { font-size: 14px; font-style: normal; }
     .timer { text-align: right; }
     .timer b { display: block; }
+    .clock, .timer b { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .clock { min-width: 5ch; text-align: right; }
+    .clock.hours { min-width: 8ch; }
     p, form, .controls { margin: 14px 0; }
     section { padding: 22px; border: 1px solid var(--color-border); border-radius: 15px; background: var(--color-surface); margin: 18px 0; }
     .scores { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
