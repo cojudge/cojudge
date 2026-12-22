@@ -1,5 +1,5 @@
 name: Release desktop installers
-run-name: Release Cojudge v${{ inputs.version }}
+run-name: ${{ inputs.publish && 'Release' || 'Test build' }} Cojudge v${{ inputs.version }} (${{ github.ref_name }})
 
 on:
   workflow_dispatch:
@@ -8,12 +8,19 @@ on:
         description: Version from package.json, without the leading v
         required: true
         type: string
+      publish:
+        # Untick to test a branch: installers are only uploaded as workflow
+        # artifacts (Summary page → Artifacts); no tag, release, winget or tap update.
+        description: Publish a GitHub release (untick for a test build of this branch)
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-release-${{ inputs.version }}
+  group: desktop-${{ inputs.publish && 'release' || format('test-{0}', github.ref_name) }}-${{ inputs.version }}
   cancel-in-progress: false
 
 jobs:
@@ -50,6 +57,7 @@ jobs:
           NODE
 
       - name: Ensure release does not exist
+        if: inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ inputs.version }}
@@ -285,6 +293,7 @@ jobs:
 
   publish:
     needs: build
+    if: inputs.publish
     runs-on: ubuntu-22.04
     permissions:
       contents: write
