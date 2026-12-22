@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Tooltip from './Tooltip.svelte';
     import DuelDuration from './DuelDuration.svelte';
     import DuelRandomPick from './DuelRandomPick.svelte';
     import type { DuelCatalog, PickRequest } from '$lib/duelPicks';
@@ -36,6 +37,12 @@
     let confirming = '';
     $: editing = host && !state?.started && !state?.finished;
     $: totalProblems = state ? state.randomPicks.reduce((n, pick) => n + pick.count, state.problems.length) : 0;
+    $: startHint = [
+        !state?.players[1] && 'Waiting for a guest to join.',
+        !totalProblems && 'Add at least one problem.',
+        timePending && 'Apply the time limit.',
+        busy && 'Updating the lobby…'
+    ].filter(Boolean).join(' ');
     $: current = state?.problems.find(p => p.slug === problem);
     $: result = state?.finished && !state.started ? 'Lobby cancelled' : state?.winner ? player(state, state.winner) + ' wins' : 'Draw';
 
@@ -248,7 +255,15 @@
                     {#key state.duration}
                         <DuelDuration seconds={state.duration} bind:pending={timePending} save={seconds => update('set-timelimit', '', seconds)} />
                     {/key}
-                    <button disabled={busy || timePending || !state.players[1] || !totalProblems} on:click={() => update('start')}>Start duel</button>
+                    {#if startHint}
+                        <div class="start-hint">
+                            <Tooltip text={startHint}>
+                                <button disabled aria-description={startHint}>Start duel</button>
+                            </Tooltip>
+                        </div>
+                    {:else}
+                        <button on:click={() => update('start')}>Start duel</button>
+                    {/if}
                 </div>
             </section>
         {:else if state.finished}
@@ -363,6 +378,15 @@
     input { min-width: 0; flex: 1; }
     input[type=number] { width: 100px; }
     button { background: var(--color-primary); color: var(--color-primary-text); font-weight: 600; cursor: pointer; }
+    .start-hint button { pointer-events: none; }
+    .start-hint :global(.tooltip-box) {
+        width: max-content;
+        max-width: min(240px, 80vw);
+        white-space: normal;
+        left: auto;
+        right: 0;
+        transform: none;
+    }
     button:disabled { opacity: .5; cursor: default; }
     footer { font-size: 12px; overflow-wrap: anywhere; }
     main.playing {
