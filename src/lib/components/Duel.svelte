@@ -496,6 +496,7 @@
                 <p>You can close this invite window to leave the session.</p>
             {:else}
                 <button class="home" on:click={() => location.replace('/')}>Back to home</button>
+                {#if host && state.started}<a class="history" href={'/contests?id=' + room} data-sveltekit-reload>View in Past contests →</a>{/if}
             {/if}
         {:else if state.you}
             <div class="line controls">
@@ -563,6 +564,7 @@
     .compete input { flex: none; width: 16px; height: 16px; padding: 0; margin: 0; }
     .compete span { font-weight: 400; color: var(--color-text-secondary); font-size: 14px; }
     .late { font-size: 14px; margin: 10px 0 0; }
+    .history { display: block; text-align: center; margin-top: 10px; font-size: 14px; color: var(--color-text-secondary); }
     .late code { user-select: all; }
     .scores section { margin: 10px 0 0; }
     .line { margin-top: 6px; }

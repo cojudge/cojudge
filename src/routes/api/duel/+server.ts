@@ -1,3 +1,4 @@
+import '$lib/server/contestHistory'; // saves finished sessions to the host's history
 import { addresses, guestRoom, sharedInvite, shareRoom, stopSharing } from '$lib/server/duelShare';
 import { STDIO_STARTER_CODE, STDIO_PARAM, loadSamples, isStdioProblem } from '$lib/server/stdioProblem';
 import { error, json } from '@sveltejs/kit';

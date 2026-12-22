@@ -150,6 +150,7 @@
                     <button class="choice" disabled={!desktop && !duelsEnabled} on:click={() => window.location.assign('/duel?mode=contest')}>
                         <strong>Contest</strong><span>Host an online contest anyone with the invite can join. Ranked by points, then penalty time.</span>
                     </button>
+                    <a class="history" href="/contests" data-sveltekit-reload>Past contests →</a>
                     {#if !desktop && !duelsEnabled}<p class="note">Mock Contest, Duel hosting and Contest need the server started with <code>COJUDGE_DUELS=1</code>.</p>{/if}
                 {/if}
             </div>
@@ -411,4 +412,6 @@
     .choice:hover:not(:disabled) { border-color: var(--color-primary, currentColor); }
     .choice:disabled { opacity: .5; cursor: not-allowed; }
     .choice span, .note { color: var(--color-text-secondary); font-size: 13px; }
+    .history { align-self: flex-end; font-size: 14px; color: var(--color-text-secondary); }
+    .history:hover { color: var(--color-primary); }
 </style>

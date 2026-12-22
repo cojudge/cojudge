@@ -49,6 +49,19 @@ type Player = ReturnType<typeof player>;
 const retention = 2 * 60 * 60 * 1000;
 
 export type DuelMode = 'solo' | 'duel' | 'contest';
+
+/** What gets saved to the host's contest history when a session finishes (no code). */
+export type ContestRecord = {
+    id: string; mode: DuelMode; host: string; hostCompetes: boolean;
+    startedAt: number; finishedAt: number; duration: number; penaltyMinutes: number;
+    winner: string | null; forfeited: string | null;
+    problems: { slug: string; title: string; points: number; solvers: number }[];
+    players: { name: string; rank: number; score: number; penalty: number;
+        solved: Record<string, number>; wrong: Record<string, number>; left: boolean }[];
+};
+let archiver: ((record: ContestRecord) => void) | undefined;
+/** Register where finished sessions are saved (see contestHistory.ts). */
+export function onFinished(save: (record: ContestRecord) => void) { archiver = save; }
 export const modes: DuelMode[] = ['solo', 'duel', 'contest'];
 const capacity: Record<DuelMode, number> = { solo: 1, duel: 2, contest: 50 };
 /** ICPC-style penalty per wrong submission on a problem that is later solved. */
@@ -75,6 +88,7 @@ export class Duel {
     endedAt?: number;
     private forfeited?: string;
     expires = Date.now() + retention;
+    private archived = false;
 
     constructor(name = 'Host') {
         this.host = player(name);
@@ -281,6 +295,20 @@ export class Duel {
             const tied = this.mode === 'duel' ? first.score === second.score : first.rank === second.rank;
             if (!tied && (first.score > 0 || this.mode === 'duel')) winner = first.id;
         }
+        if (finished && this.begun && !this.archived && archiver) {
+            this.archived = true;
+            const name = (id: string | null | undefined) => this.players.find(p => p.id === id)?.name ?? null;
+            try {
+                archiver({
+                    id: this.id, mode: this.mode, host: this.host.name, hostCompetes: this.competitors.includes(this.host),
+                    startedAt: this.started, finishedAt: Math.min(Date.now(), this.deadline), duration: this.duration, penaltyMinutes,
+                    winner: name(winner), forfeited: name(this.forfeited),
+                    problems: problems.map(({ slug, title, points, solvers }) => ({ slug, title, points, solvers })),
+                    players: [...players].sort((a, b) => a.rank - b.rank)
+                        .map(({ name, rank, score, penalty, solved, wrong, left }) => ({ name, rank, score, penalty, solved, wrong, left }))
+                });
+            } catch (e) { console.error('[duel] could not save contest history', e); }
+        }
         const elapsed = this.begun ? Math.max(0, Math.floor((Math.min(Date.now(), this.deadline) - this.started) / 1000)) : 0;
         return { id: this.id, mode: this.mode, practice: this.practice, exclusive: this.exclusive, locked: this.locked,
             host: this.host.id, hostCompetes: this.competitors.includes(this.host), hostName: this.host.name,
@@ -340,7 +368,10 @@ export class Duel {
 
 const rooms = new Map<string, Duel>();
 export function createDuel(name?: string) {
-    for (const [id, room] of rooms) if (Date.now() >= room.expires) rooms.delete(id);
+    for (const [id, room] of rooms) if (Date.now() >= room.expires) {
+        room.state(); // saves the result if a timed-out contest was never polled again
+        rooms.delete(id);
+    }
     if (rooms.size >= 500) error(503, 'Room limit reached.');
     const room = new Duel(name);
     rooms.set(room.id, room);

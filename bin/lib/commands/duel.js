@@ -18,6 +18,7 @@ const help = `cojudge duel — duels, contests and timed practice on a running C
   host start                          Start the clock
   join ID_OR_INVITE_URL [--name NAME] Join as a guest
   status [ID] | watch [ID]            Show scores, claims and time left
+  history [ID]                        Past contests saved by the server (final standings)
   problem SLUG                        Read the statement and starters
   submit SLUG FILE                    Judge a solution on the host
 Options: --server URL, --id ID, --json. Defaults to the last duel.`;
@@ -52,6 +53,30 @@ function display(state) {
   }
 }
 
+async function history(id, options, port) {
+  const server = new URL(options.server || process.env.COJUDGE_SERVER || 'http://127.0.0.1:' + (options.port || options.p || port)).origin;
+  const response = await fetch(server + '/api/contests' + (id ? '?id=' + encodeURIComponent(id) : ''), { signal: AbortSignal.timeout(30000) })
+    .catch(e => { throw new Error(`Cannot reach ${server}: ${e.cause?.message || e.message}`); });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.message || response.statusText);
+  if (options.json) return console.log(JSON.stringify(data));
+  const when = ms => new Date(ms).toLocaleString();
+  if (!id) {
+    if (!data.length) return console.log('No finished contests yet.');
+    for (const c of data) {
+      const result = c.mode === 'solo' ? 'practice' : c.winner ? c.winner + ' won' : 'no winner';
+      console.log(`${c.id} · ${labels[c.mode]} · ${when(c.finishedAt)} · ${result} · ${c.players} players · ${c.problems} problems`);
+    }
+    return;
+  }
+  console.log(`${labels[data.mode]} ${data.id} · ${when(data.finishedAt)} · hosted by ${data.host} · ${data.winner ? data.winner + ' won' : 'no winner'}`);
+  for (const p of data.players) {
+    const solved = Object.keys(p.solved).length;
+    console.log(`#${p.rank} ${p.name} · ${p.score} pts · ${solved} solved${data.mode === 'contest' ? ` · ${p.penalty} min penalty` : ''}${p.left ? ' · left' : ''}`);
+  }
+  for (const p of data.problems) console.log(`${p.slug} · ${p.points} pts · ${p.solvers} solved`);
+}
+
 export async function handleDuel(args, port) {
   const words = [];
   const options = {};
@@ -70,6 +95,7 @@ export async function handleDuel(args, port) {
   const [cmd = host ? 'create' : 'help', arg, file] = words;
   if (options.mode && (!host || cmd !== 'create')) throw new Error('Use --practice or --contest with cojudge duel host.');
   if (['help', '--help', '-h'].includes(cmd)) return console.log(help);
+  if (cmd === 'history') return history(arg, options, port);
   const dir = path.join(getContentRoot(), 'duels');
   const read = file => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
   const active = path.join(dir, 'active.json');

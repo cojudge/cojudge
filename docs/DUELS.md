@@ -109,3 +109,8 @@ Choose **Whiteboard** to sketch beside the statement and **Back to code** to res
 Use **Run** for sample or custom inputs. Only **Submit** can claim points. Hints and reference solutions are excluded from the duel problem response.
 
 The duel editor saves a separate draft per player, room, problem and language in session storage. Custom test cases stay in that room and window. Drafts survive a refresh in the same window and disappear when the session ends. Duel submissions do not mark practice problems solved. This is a friendly contest, and the CLI allows reading statements before the start.
+
+## Past contests
+
+When a duel, contest or mock contest finishes, the host's server saves its final standings to `~/cojudge/contests/` (or `$COJUDGE_CONTENT_DIR/contests/`): problems, points, ranks, solve times, wrong attempts and penalties, but never submitted code. Lobbies cancelled before the clock started aren't saved. Open **Compete → Past contests** (or **View in Past contests** on the results screen) to browse them, or run `cojudge duel history [ID]`. History is only shown to the host; invite links can't reach it.
+
