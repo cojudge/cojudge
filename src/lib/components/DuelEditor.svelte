@@ -1,5 +1,6 @@
 <script lang="ts">
     import { onMount, tick } from 'svelte';
+    import ExampleBlocks from './ExampleBlocks.svelte';
     import Tooltip from './Tooltip.svelte';
     import { Marked } from 'marked';
     import Whiteboard from './Whiteboard.svelte';
@@ -28,6 +29,7 @@
     let problem: {
         id: string;
         statement: string;
+        mode?: string;
         examples: { input: string; output: string }[];
         starterCode: Record<string, string>;
     };
@@ -99,7 +101,7 @@
                 <div class="markdown-body">{@html markdown.parse(problem.statement, { async: false })}</div>
                 {#each problem.examples as example, i}
                     <h3>Example {i + 1}</h3>
-                    <pre>Input: {example.input}{"\n"}Output: {example.output}</pre>
+                    <ExampleBlocks {example} stdio={problem.mode === 'stdio'} visible />
                 {/each}
             </article>
             <button class="divider" aria-label="Resize statement" title="Drag to resize, double-click to reset"
@@ -165,7 +167,6 @@
     .workspace.expanded { grid-template-columns: 100%; }
     article, .solution { border-radius: 12px; border: 1px solid var(--color-border); background: var(--color-surface); overflow: hidden; }
     article { padding: 20px; overflow: auto; overflow-wrap: anywhere; }
-    pre { white-space: pre-wrap; font-size: 14px; }
     h3 { font-weight: 600; margin: 16px 0 6px; }
     h2 { margin-bottom: 12px; font-size: 21px; font-weight: 650; }
     .solution { display: flex; flex-direction: column; min-height: 0; }
