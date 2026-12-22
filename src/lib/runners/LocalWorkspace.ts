@@ -1,3 +1,4 @@
+import { duelEngine } from '$lib/server/duelEngine';
 import { guestRoom } from '$lib/server/duelShare';
 import { getDuel } from '$lib/server/duel';
 import { spawn } from 'child_process';
@@ -27,15 +28,25 @@ export class LocalWorkspace {
 
     /** Workspace for `language`, or null when no enabled runtime plugin provides it. */
     static async forLanguage(language: string): Promise<LocalWorkspace | null> {
+        const selection = duelEngine.getStore();
+        const engine = selection?.language === language ? selection.engine : undefined;
+        if (engine === 'docker') return null;
         // Invite-link guests must not run programs as the desktop user, unless the host
         // explicitly allowed it for this room (trusted players only).
         const room = guestRoom.getStore();
         if (room) {
-            try { if (!getDuel(room).guestsUnsandboxed) return null; }
-            catch { return null; }
+            let allowed = false;
+            try { allowed = getDuel(room).guestsUnsandboxed; } catch { /* closed room */ }
+            if (!allowed) {
+                if (engine === 'plugin') throw new Error('Guest plugin access is disabled.');
+                return null;
+            }
         }
         const rt = runtimePlugin(language);
-        if (!rt || !rt.enabled) return null;
+        if (!rt?.enabled) {
+            if (engine === 'plugin') throw new Error('The selected runtime plugin is unavailable.');
+            return null;
+        }
         const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cojudge-run-'));
         return new LocalWorkspace(dir, rt.bin, runtimeEnv(language, rt.dir, rt.bin));
     }

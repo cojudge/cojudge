@@ -1,3 +1,4 @@
+import { runtimeSelection } from '$lib/duelRuntimes';
 import '$lib/server/contestHistory'; // saves finished sessions to the host's history
 import { addresses, guestRoom, reachable, sharedInvite, shareRoom, stopSharing } from '$lib/server/duelShare';
 import { STDIO_STARTER_CODE, STDIO_PARAM, loadSamples, isStdioProblem } from '$lib/server/stdioProblem';
@@ -7,12 +8,12 @@ import type { RequestHandler } from './$types';
 import { createDuel, getDuel } from '$lib/server/duel';
 import { loadAllCourses, loadAllProblemSummaries } from '$lib/server/courseCatalog';
 import { resolveProblemFile } from '$lib/server/contentPaths';
-import { availableStarters } from '$lib/server/duelLanguages';
+import { availableStarters, detectRuntimes, selectEngine } from '$lib/server/duelLanguages';
 import { duelsEnabled } from '$lib/server/duelsEnabled';
 
 export const POST: RequestHandler = async ({ request, url }) => {
     if (!duelsEnabled()) error(403, 'Enable COJUDGE_DUELS=1 on the host server.');
-    const { action, slug, id, token, value, name, address, pick, practice, mode, target } = await request.json();
+    const { action, expectedRuntimes, slug, id, token, value, name, address, pick, practice, mode, target } = await request.json();
     const remote = guestRoom.getStore();
     if (remote && (remote !== id || !['join', 'state', 'statement', 'quit', 'leave'].includes(action)))
         error(403, 'This invite only permits participating in its duel.');
@@ -62,11 +63,33 @@ export const POST: RequestHandler = async ({ request, url }) => {
             examples: meta.examples?.length ? meta.examples : samples || [],
             starterCode: await availableStarters(
                 samples ? { ...STDIO_STARTER_CODE, ...meta.starterCode } : meta.starterCode ?? {},
-                !remote || room.guestsUnsandboxed
+                !remote || room.guestsUnsandboxed, room.engines
             )
         });
     }
     const desktopHost = !remote && globalThis.__cojudgeDuelHandler && key === room.host.token;
+    if (['runtimes', 'runtime', 'start'].includes(action)) {
+        if (key !== room.host.token) error(403, 'Only the host can configure runtimes.');
+        const allowLocal = room.practice || !desktopHost || room.guestsUnsandboxed;
+        const choices = new Map(room.runtimeChoices);
+        const rows = await detectRuntimes(allowLocal, choices);
+        if (room.started || room.state().finished) error(409, 'Runtime settings are locked.');
+        if (allowLocal !== (room.practice || !desktopHost || room.guestsUnsandboxed))
+            error(409, 'Guest access changed. Refresh the runtime list.');
+        if (rows.some(row => choices.get(row.language) !== room.runtimeChoices.get(row.language)))
+            error(409, 'Runtime choices changed. Refresh and try again.');
+        if (action === 'runtime') {
+            selectEngine(rows, target, value, allowLocal);
+            room.runtimeChoices.set(target, value);
+        }
+        if (action !== 'start') return json({ rows, allowLocal });
+        if (!rows.some(row => row.selected)) error(409, 'Enable at least one available runtime before starting.');
+        if (rows.some(row => row.unavailable) ||
+            (expectedRuntimes !== undefined && expectedRuntimes !== runtimeSelection(rows)))
+            error(409, 'Runtime availability changed. Review the updated choices before starting.');
+        room.engines.clear();
+        for (const row of rows) if (row.selected) room.engines.set(row.language, row.selected);
+    }
     if (action === 'end' || action === 'quit' || action === 'leave' || action === 'cancel') {
         room.exit(key, action);
         if (!room.started && key !== room.host.token) return json({ ...room.state(), left: true });

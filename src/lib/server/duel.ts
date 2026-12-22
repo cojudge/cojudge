@@ -1,3 +1,4 @@
+import type { Engine } from '../duelRuntimes';
 import { levelOf, levels, type PickRequest, type DuelCatalog } from '../duelPicks';
 import { randomInt, randomUUID, createHash } from 'node:crypto';
 import { error } from '@sveltejs/kit';
@@ -80,6 +81,8 @@ export class Duel {
      * in the room may let guest code use local runtimes, which run unsandboxed as the host.
      */
     guestsUnsandboxed = false;
+    readonly runtimeChoices = new Map<string, Engine | null>();
+    readonly engines = new Map<string, Engine>();
     /** Contest only: whether the host also competes or just organizes (default). */
     hostCompetes = false;
     private banned = new Set<string>();

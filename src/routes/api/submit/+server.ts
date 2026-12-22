@@ -1,3 +1,4 @@
+import { duelEngine, selectedEngine } from '$lib/server/duelEngine';
 import { guestRoom, guestSafeError } from '$lib/server/duelShare';
 import { getDuel } from '$lib/server/duel';
 import { duelsEnabled } from '$lib/server/duelsEnabled';
@@ -353,11 +354,13 @@ export const POST: RequestHandler = async ({ request }) => {
         error(403, 'Join this duel before submitting.');
     const offset = Number(startTcNo) || 0;
     if (duel && !duelsEnabled()) error(403, 'Duels are disabled.');
+    const selection = duel ? selectedEngine(getDuel(duel.id).engines, language) : undefined;
     const score = duel && getDuel(duel.id).batch(duel.token, problemId, language, code, offset);
     const id = genId();
     const job: SubmitJob = { id, room: remote, status: 'pending', createdAt: Date.now() };
     jobs.set(id, job);
-    executeSubmit(problemId, language, code, offset, job).then(() => {
+    const submit = () => executeSubmit(problemId, language, code, offset, job);
+    (selection ? duelEngine.run(selection, submit) : submit()).then(() => {
         const result = job.result;
         if (!score) return;
         if (job.status === 'completed' && result?.accepted && result.totalTc && result.passedTc) {

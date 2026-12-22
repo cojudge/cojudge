@@ -53,3 +53,11 @@ it('never shows invite guests the host’s paths or Docker setup', () => {
     expect(guestSafeError('Compile error in /home/alex/cojudge/tmp/Main.java line 3')).toBe('Compile error in <host path> line 3');
     expect(guestSafeError('Wrong answer on test 2')).toBe('Wrong answer on test 2');
 });
+
+it('honors Docker selection even when local plugins are permitted', async () => {
+    const { duelEngine } = await import('./duelEngine');
+    const local = await duelEngine.run({ language: 'cpp', engine: 'docker' },
+        () => LocalWorkspace.forLanguage('cpp'));
+    expect(local).toBeNull();
+    expect(duelEngine.getStore()).toBeUndefined();
+});

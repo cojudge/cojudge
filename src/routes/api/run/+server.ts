@@ -1,3 +1,4 @@
+import { duelEngine, selectedEngine } from '$lib/server/duelEngine';
 import { guestRoom, guestSafeError } from '$lib/server/duelShare';
 import { getDuel } from '$lib/server/duel';
 import { duelsEnabled } from '$lib/server/duelsEnabled';
@@ -346,6 +347,8 @@ export const POST: RequestHandler = async ({ request }) => {
         getDuel(duel.id).activeProblem(duel.token, problemId);
     }
 
+    const selection = duel ? selectedEngine(getDuel(duel.id).engines, language) : undefined;
+    if (duel && debugLines?.length) error(403, 'Debugging is disabled during contests.');
     if (debugLines && Array.isArray(debugLines) && debugLines.length > 0) {
         try {
             // stdio problems are whole programs: debug them like the
@@ -376,7 +379,9 @@ export const POST: RequestHandler = async ({ request }) => {
     const id = genId();
     const job: RunJob = { id, room: remote, status: 'pending', createdAt: Date.now() };
     jobs.set(id, job);
-    executeRun(problemId, language, code, testCases, job);
+    const run = () => executeRun(problemId, language, code, testCases, job);
+    if (selection) duelEngine.run(selection, run);
+    else run();
     return json({ jobId: id });
 };
 

@@ -7,6 +7,9 @@
     import { onMount, tick } from 'svelte';
     import type { Duel } from '$lib/server/duel';
 
+    import DuelRuntimes from './DuelRuntimes.svelte';
+    let runtimeHint = 'Checking runtimes…';
+    let runtimePanel: DuelRuntimes;
     import DuelEditor from './DuelEditor.svelte';
     let problem = '';
     let standings: HTMLDialogElement;
@@ -105,6 +108,7 @@
     }
     $: totalProblems = state ? state.randomPicks.reduce((n, pick) => n + pick.count, state.problems.length + state.hiddenProblems) : 0;
     $: startHint = [
+        runtimeHint,
         !state?.practice && guestCount < 1 && 'Waiting for another player to join.',
         !totalProblems && 'Add at least one problem.',
         timePending && 'Apply the time limit.',
@@ -158,7 +162,7 @@
             const token = sessionStorage.getItem('duel:' + room);
             const response = await fetch('/api/duel', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action, address, id: room, token, slug: target, target, value, pick, name: name.trim() || undefined, mode: action === 'create' && mode || undefined })
+                body: JSON.stringify({ action, address, expectedRuntimes: action === 'start' ? runtimePanel?.selection() : undefined, id: room, token, slug: target, target, value, pick, name: name.trim() || undefined, mode: action === 'create' && mode || undefined })
             });
             const data = await response.json();
             if (request !== generation) return;
@@ -209,6 +213,7 @@
             }
             if (action !== 'state') message = '';
         } catch (err) {
+            if (action === 'start') void runtimePanel?.refresh();
             message = err instanceof Error ? err.message : 'Connection failed';
             if (/removed you/.test(message)) {
                 // Drop the dead credentials and keep watching the scoreboard as a spectator.
@@ -407,6 +412,11 @@
             </section>
         {/if}
         {#if editing}
+            <section>
+                {#key state.guestsUnsandboxed}
+                    <DuelRuntimes {room} bind:this={runtimePanel} bind:hint={runtimeHint} {busy} />
+                {/key}
+            </section>
             <section>
                 {#if !state.practice}
                 <form on:submit|preventDefault={() => update('rename')}>
