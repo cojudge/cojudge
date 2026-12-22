@@ -62,6 +62,8 @@ export class Duel {
     mode: DuelMode = 'duel';
     /** Contest only: refuse new joins. */
     locked = false;
+    /** Contest only: whether the host also competes or just organizes (default). */
+    hostCompetes = false;
     private banned = new Set<string>();
     readonly problems = new Map<string, Problem>();
     private pools: Pool[] = [];
@@ -80,13 +82,22 @@ export class Duel {
     /** Duel: the first accepted solution claims a problem for everyone. */
     get exclusive() { return this.mode === 'duel'; }
     get guests() { return this.players.slice(1); }
+    /** Guest seats: the capacity, minus one when the host also plays. */
+    private guestSeats(mode: DuelMode) {
+        return capacity[mode] - (mode === 'contest' && !this.hostCompetes ? 0 : 1);
+    }
+
+    /** Players who appear in the standings and can submit. */
+    get competitors() {
+        return this.mode === 'contest' && !this.hostCompetes ? this.guests : this.players;
+    }
 
     join(name = 'Guest') {
         if (this.endedAt || this.state().finished) error(409, 'This session has ended.');
         if (this.mode === 'solo') error(409, 'Practice sessions are solo.');
         if (this.mode === 'duel' && this.started) error(409, 'The duel has already started.');
         if (this.locked) error(409, 'The host has locked this contest.');
-        if (this.players.length >= capacity[this.mode]) error(409, this.mode === 'duel' ? 'Both seats are taken.' : 'This contest is full.');
+        if (this.guests.length >= this.guestSeats(this.mode)) error(409, this.mode === 'duel' ? 'Both seats are taken.' : 'This contest is full.');
         const seat = player(name);
         this.players.push(seat);
         return seat;
@@ -124,7 +135,7 @@ export class Duel {
     setMode(token: string, mode: string) {
         this.checkHost(token);
         if (!modes.includes(mode as DuelMode)) error(400, 'Unknown mode.');
-        if (this.players.length > capacity[mode as DuelMode]) error(409, 'Too many players have joined for that mode.');
+        if (this.guests.length > this.guestSeats(mode as DuelMode)) error(409, 'Too many players have joined for that mode.');
         this.mode = mode as DuelMode;
         if (this.mode !== 'contest') this.locked = false;
     }
@@ -188,9 +199,14 @@ export class Duel {
                 if (!Number.isInteger(value) || value < 1 || value > 86400) error(400, 'Choose 1 second to 24 hours.');
                 this.duration = value;
                 break;
+            case 'compete':
+                if (this.mode !== 'contest') error(409, 'Only contest hosts can choose whether to compete.');
+                if (value === 1 && this.guests.length >= capacity.contest) error(409, 'The contest is full, so you can’t take a seat.');
+                this.hostCompetes = value === 1;
+                break;
             case 'start':
                 if (!this.size) error(409, 'Add a problem before starting.');
-                if (this.mode !== 'solo' && this.players.length < 2) error(409, 'Wait for another player to join.');
+                if (this.mode !== 'solo' && this.guests.length < 1) error(409, 'Wait for another player to join.');
                 for (const p of matchPools(this.pools, this.problems, true)) this.problems.set(p.slug, p);
                 this.pools = [];
                 this.started = Date.now();
@@ -225,9 +241,9 @@ export class Duel {
 
     state(token?: string) {
         const problems = [...this.problems.values()].map(p => ({
-            ...p, solvers: this.players.filter(player => player.solved.has(p.slug)).length
+            ...p, solvers: this.competitors.filter(player => player.solved.has(p.slug)).length
         }));
-        const players = this.players.map(p => {
+        const players = this.competitors.map(p => {
             let score = 0, penalty = 0;
             const solved: Record<string, number> = {};
             for (const [slug, at] of p.solved) {
@@ -255,6 +271,7 @@ export class Duel {
         }
         const elapsed = this.started ? Math.floor((Math.min(Date.now(), this.deadline) - this.started) / 1000) : 0;
         return { id: this.id, mode: this.mode, practice: this.practice, exclusive: this.exclusive, locked: this.locked,
+            host: this.host.id, hostCompetes: this.competitors.includes(this.host), hostName: this.host.name,
             capacity: capacity[this.mode], penaltyMinutes,
             elapsed, you: token ? this.seat(token).id : undefined, players, problems,
             randomPicks: this.pools.map(({ id, label, count, points }) => ({ id, label, count, points })),
@@ -267,6 +284,7 @@ export class Duel {
         if (!problem) error(404, 'Problem is not in this duel.');
         if (!this.started || Date.now() >= this.deadline) error(409, 'Duel is not running.');
         if (seat.left) error(409, 'You left this contest.');
+        if (!this.competitors.includes(seat)) error(403, 'Organizers don’t compete in this contest.');
         if (this.exclusive && problem.solvedBy) error(409, 'Problem already claimed.');
         if (seat.solved.has(slug)) error(409, 'You already solved this problem.');
         return { seat, problem };
@@ -290,7 +308,7 @@ export class Duel {
                 if (attempt.next !== total) return;
                 seat.solved.set(slug, Date.now() - this.started);
                 problem.solvedBy ??= seat.id;
-                const active = this.players.filter(p => !p.left);
+                const active = this.competitors.filter(p => !p.left);
                 if (this.mode !== 'duel' && active.every(p => this.problems.size === p.solved.size)) {
                     this.endedAt = Date.now();
                     this.expires = this.endedAt + retention;

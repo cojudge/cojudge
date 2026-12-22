@@ -254,7 +254,7 @@ describe('contests', () => {
         expect(byId[id0]).toMatchObject({ score: 100, penalty: 25, rank: 2, wrong: { a: 1 } });
         expect(byId[id1]).toMatchObject({ score: 100, penalty: 10, rank: 1 });
         expect(byId[id2]).toMatchObject({ score: 0, rank: 3 });
-        expect(byId[room.host.id]).toMatchObject({ score: 0, rank: 3 });
+        expect(byId[room.host.id]).toBeUndefined(); // the host organizes by default
         expect(state).toMatchObject({ winner: id1, exclusive: false });
         expect(state.problems.find(p => p.slug === 'a')).toMatchObject({ solvers: 2, solvedBy: id0 });
     });
@@ -267,7 +267,7 @@ describe('contests', () => {
         room.lock(host, true);
         rejects(() => room.join('Blocked'), /locked/);
         room.lock(host, false);
-        while (room.players.length < 50) room.join();
+        while (room.guests.length < 50) room.join();
         rejects(() => room.join(), /full/);
         expect(() => room.lock(tokens[0], true)).toThrow();
     });
@@ -300,7 +300,7 @@ describe('contests', () => {
     it('ends once every active player has solved everything', () => {
         const { room, host, tokens: [p0] } = contest(1);
         room.configure(host, 'start');
-        for (const t of [host, p0]) for (const slug of ['a', 'b']) room.batch(t, slug, 'java', 'x', 0).pass(1, 1);
+        for (const slug of ['a', 'b']) room.batch(p0, slug, 'java', 'x', 0).pass(1, 1);
         expect(room.state().finished).toBe(true);
     });
 
@@ -315,5 +315,19 @@ describe('contests', () => {
         expect(() => duel.kick(duel.host.token, duel.guests[0].id)).toThrow();
         expect(() => duel.join()).toThrow();
         expect(g.token).toBeTruthy();
+    });
+
+    it('keeps an organizing host out of the standings unless they opt in', () => {
+        const { room, host, tokens: [p0] } = contest(1);
+        expect(room.state()).toMatchObject({ host: room.host.id, hostCompetes: false });
+        room.configure(host, 'compete', '', 1);
+        expect(room.state().players.map(p => p.id)).toContain(room.host.id);
+        room.configure(host, 'compete', '', 0);
+        room.configure(host, 'start');
+        rejects(() => room.activeProblem(host, 'a'), /Organizers/);
+        room.activeProblem(p0, 'a');
+        expect(() => room.configure(host, 'compete', '', 1)).toThrow(); // lobby only
+        const duel = createDuel();
+        expect(() => duel.configure(duel.host.token, 'compete', '', 1)).toThrow();
     });
 });

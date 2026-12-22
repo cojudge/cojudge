@@ -8,7 +8,7 @@ Choose **Compete → Mock Contest** from the menu to open a solo lobby. Choose s
 
 ## Contests
 
-Choose **Compete → Contest** to host a contest that anyone with the invite can join (up to 50 players). Every player can solve every problem, so nothing is locked once someone else solves it. Standings rank by points, then penalty time: the minutes from the start to each accepted solution, plus 20 minutes per rejected submission (wrong answer, time limit or runtime error) on problems you later solve. Compile errors cost nothing.
+Choose **Compete → Contest** to host a contest that anyone with the invite can join (up to 50 players). By default the host only organizes: after **Start contest** they stay on a live standings dashboard with the clock, **Lock joins**, **Remove** and **End contest**, and they don't appear in the standings. Tick **I’m also competing** in the lobby to play as well. Every player can solve every problem, so nothing is locked once someone else solves it. Standings rank by points, then penalty time: the minutes from the start to each accepted solution, plus 20 minutes per rejected submission (wrong answer, time limit or runtime error) on problems you later solve. Compile errors cost nothing.
 
 Players can join after the start until the host selects **Lock joins**. The host can **Remove** a player at any time; that seat can't submit or rejoin, but the invite still works for new players until joins are locked. A player who selects **Leave contest** keeps their standing but can't submit again. The contest ends when time runs out, when the host selects **End contest**, or when every remaining player has solved every problem.
 
@@ -18,6 +18,7 @@ cojudge duel host add two-sum
 cojudge duel host start
 cojudge duel host kick PLAYER_ID   # IDs from cojudge duel status
 cojudge duel host lock             # or unlock
+cojudge duel host compete on       # also compete (default: organize only)
 ```
 
 ```sh

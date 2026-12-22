@@ -37,7 +37,10 @@
     let dismiss: ReturnType<typeof setTimeout>;
     let polling = false;
     let generation = 0;
-    $: host = state && state.you === state.players[0].id;
+    $: host = state && state.you === state.host;
+    // A contest host organizes from the standings dashboard unless they opted in to compete.
+    $: organizer = contest && host && !state?.hostCompetes;
+    $: guestCount = state ? state.players.filter(p => p.id !== state?.host).length : 0;
     $: contest = state?.mode === 'contest';
     $: me = state?.players.find(p => p.id === state?.you);
     $: noun = state?.practice ? 'mock contest' : contest ? 'contest' : 'duel';
@@ -77,7 +80,7 @@
     $: editing = host && !state?.started && !state?.finished;
     $: totalProblems = state ? state.randomPicks.reduce((n, pick) => n + pick.count, state.problems.length) : 0;
     $: startHint = [
-        !state?.practice && (state?.players.length ?? 0) < 2 && 'Waiting for another player to join.',
+        !state?.practice && guestCount < 1 && 'Waiting for another player to join.',
         !totalProblems && 'Add at least one problem.',
         timePending && 'Apply the time limit.',
         busy && 'Updating the lobby…'
@@ -159,7 +162,8 @@
             }
             remoteGuest = !!data.remoteGuest;
             const showResults = next.finished && !state?.finished && next.started && next.you;
-            if (next.started && next.you && !problem) {
+            const organizing = next.mode === 'contest' && next.you === next.host && !next.hostCompetes;
+            if (next.started && next.you && !problem && !organizing) {
                 problem = next.problems[0].slug;
             }
             state = next;
@@ -168,7 +172,7 @@
                 if (standings && !standings.open) standings.showModal();
                 standings?.scrollTo(0, 0);
             }
-            if (next.you === next.players[0].id && !next.started && !next.finished) loadCatalog();
+            if (next.you === next.host && !next.started && !next.finished) loadCatalog();
             if (data.addresses) {
                 addresses = data.addresses;
                 invite = data.invite || '';
@@ -297,18 +301,22 @@
                             {#each ranked as p (p.id)}
                                 <tr class:you={p.id === state.you} class:left={p.left}>
                                     <td>{state.started ? p.rank : ''}</td>
-                                    <td class="name">{p.name}{p.id === state.you ? ' · you' : p.id === state.players[0].id ? ' · host' : ''}{p.left ? ' · left' : ''}</td>
+                                    <td class="name">{p.name}{p.id === state.you ? ' · you' : p.id === state.host ? ' · host' : ''}{p.left ? ' · left' : ''}</td>
                                     <td>{p.score}</td>
                                     <td>{p.penalty}</td>
                                     {#if state.started}{#each state.problems as q (q.slug)}<td class:solved={p.solved[q.slug] !== undefined}>{cell(p, q.slug)}</td>{/each}{/if}
                                     {#if host && !state.finished}
-                                        <td>{#if p.id !== state.players[0].id}<button class="quiet kick" disabled={busy} on:click={() => kick(p.id, p.name)}>Remove</button>{/if}</td>
+                                        <td>{#if p.id !== state.host}<button class="quiet kick" disabled={busy} on:click={() => kick(p.id, p.name)}>Remove</button>{/if}</td>
                                     {/if}
                                 </tr>
                             {/each}
                         </tbody>
                     </table>
+                    {#if !state.players.length}<p>No players yet. Share the invite link below.</p>{/if}
                 </div>
+                {#if organizer && state.started && !state.finished && invite && !state.locked}
+                    <p class="late">Late joins are open: <code>{invite}</code></p>
+                {/if}
             </section>
         {:else}
             <div class="scores">
@@ -342,7 +350,7 @@
                 {#if !state.practice}
                 <form on:submit|preventDefault={() => update('rename')}>
                     <label for="host-name">Display name</label>
-                    <input id="host-name" placeholder={state.players[0].name} maxlength="32" bind:value={name} />
+                    <input id="host-name" placeholder={state.hostName} maxlength="32" bind:value={name} />
                     <button class="quiet" disabled={busy || !name.trim()}>Save name</button>
                 </form>
                 {/if}
@@ -360,6 +368,11 @@
                         catch { message = 'Select the invite link and copy it manually.'; }
                     }}>{copied ? 'Copied' : 'Copy link'}</button>
                 </div>
+                {/if}
+                {#if contest}
+                    <label class="compete"><input type="checkbox" checked={state.hostCompetes} disabled={busy}
+                        on:change={e => update('compete', '', e.currentTarget.checked ? 1 : 0)} />
+                        I’m also competing <span>— otherwise you run the contest from the standings dashboard</span></label>
                 {/if}
                 <div class="line controls">
                     {#key state.duration}
@@ -428,13 +441,13 @@
                     {:else}
                         <span>{p.points} pts{contest && state.started ? ' · ' + p.solvers + ' solved' : ''}</span>
                         {#if closed(p.slug)}<strong class="solved">✓ {state.exclusive ? player(state, p.solvedBy ?? '') : 'Solved'}</strong>
-                        {:else if state.started && !state.finished && state.you && !me?.left}
+                        {:else if state.started && !state.finished && me && !me.left}
                             <button disabled={judging && problem !== p.slug} on:click={() => {
                                 standings.close();
                                 problem = p.slug;
                                 claim = '';
                             }}>{problem === p.slug ? 'Resume' : 'Solve →'}</button>
-                        {:else}<span>{state.started ? (state.exclusive ? 'Unclaimed' : 'Unsolved') : 'Ready'}</span>{/if}
+                        {:else if !organizer}<span>{state.started ? (state.exclusive ? 'Unclaimed' : 'Unsolved') : 'Ready'}</span>{/if}
                     {/if}
                 </div>
             {/each}
@@ -499,6 +512,11 @@
     tr.left td { opacity: .55; }
     td.solved { color: color-mix(in srgb, var(--color-primary) 68%, var(--color-text)); font-weight: 600; }
     td .kick { margin: 0; }
+    .compete { display: flex; align-items: center; justify-content: flex-start; gap: 8px; margin: 12px 0 4px; font-weight: 600; }
+    .compete input { flex: none; width: 16px; height: 16px; padding: 0; margin: 0; }
+    .compete span { font-weight: 400; color: var(--color-text-secondary); font-size: 14px; }
+    .late { font-size: 14px; margin: 10px 0 0; }
+    .late code { user-select: all; }
     .scores section { margin: 10px 0 0; }
     .line { margin-top: 6px; }
     .controls { flex-wrap: wrap; }
