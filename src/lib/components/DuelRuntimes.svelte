@@ -90,7 +90,11 @@
     h2 { font-size: 18px; margin: 0; }
     p { font-size: 14px; color: var(--color-text-secondary); margin: 8px 0 12px; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 0 24px; }
-    .runtime { padding: 9px 0; border-top: 1px solid var(--color-border); flex-wrap: wrap; }
+    .runtime { padding: 9px 0; border-top: 1px solid var(--color-border); flex-wrap: wrap; container-type: inline-size; }
+    .engines { display: grid; grid-template-columns: repeat(2, 86px); margin-left: auto; }
+    @container (max-width: 300px) {
+        .engines { width: 100%; grid-template-columns: repeat(2, 1fr); }
+    }
     input { accent-color: var(--color-primary); width: 16px; height: 16px; margin: 0; }
     label, strong { font-size: 14px; font-weight: 600; }
     button { background: var(--color-bg); color: inherit; border: 1px solid var(--color-border); border-radius: 6px; padding: 6px 10px; font-size: 13px; cursor: pointer; }

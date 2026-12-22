@@ -8,11 +8,13 @@ vi.mock('./plugins', () => ({
 vi.mock('./imagePuller', () => ({
     imageForLanguage: (language: string) => language === 'unknown' ? null : language
 }));
+const daemon = vi.hoisted(() => ({ online: true }));
 vi.mock('dockerode', () => ({
     default: class {
         getImage(image: string) {
             return { inspect: async () => {
-                if (image !== 'cpp') throw new Error('Image unavailable');
+                if (!daemon.online) throw Object.assign(new Error('Docker stopped'), { code: 'ECONNREFUSED' });
+                if (image !== 'cpp') throw Object.assign(new Error('Image unavailable'), { statusCode: 404 });
             } };
         }
     }
@@ -55,4 +57,26 @@ it('respects unchecked languages and never substitutes a missing engine', async 
 it('rejects submissions for unchecked languages and pins the selected engine', () => {
     expect(() => selectedEngine(engines, 'java')).toThrow();
     expect(selectedEngine(engines, 'cpp')).toEqual({ language: 'cpp', engine: 'docker' });
+});
+
+it('disables only missing images while the daemon is reachable', async () => {
+    const rows = await detectRuntimes(true, new Map());
+    expect(rows.filter(row => row.docker).map(row => row.language)).toEqual(['cpp']);
+    expect(rows.find(row => row.language === 'python')?.selected).toBe('plugin');
+});
+
+it('rechecks a stopped daemon and keeps permitted plugins usable', async () => {
+    const choices = new Map<string, 'docker'>([['cpp', 'docker']]);
+    try {
+        daemon.online = false;
+        const rows = await detectRuntimes(false, choices);
+        expect(rows.every(row => !row.docker && !row.selected)).toBe(true);
+        expect(rows.find(row => row.language === 'cpp')?.unavailable).toBe(true);
+        expect(() => selectEngine(rows, 'cpp', 'docker', false)).toThrow();
+        expect(await availableStarters(starters, true, engines)).toEqual({ python: 'py' });
+        expect(await availableStarters(starters, false, engines)).toEqual({});
+    } finally {
+        daemon.online = true;
+    }
+    expect((await detectRuntimes(false, choices)).find(row => row.language === 'cpp')?.selected).toBe('docker');
 });
