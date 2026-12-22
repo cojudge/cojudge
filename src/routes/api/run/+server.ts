@@ -339,7 +339,7 @@ async function executeStdioRun(problemId: string, problemData: any, language: st
 export const POST: RequestHandler = async ({ request }) => {
     const { problemId, language, code, testCases, debugLines, duel } = await request.json();
     const remote = guestRoom.getStore();
-    if (remote && (duel?.id !== remote || getDuel(remote).guest?.token !== duel.token))
+    if (remote && (duel?.id !== remote || !getDuel(remote).isGuest(duel.token)))
         error(403, 'Join this duel before running code.');
     if (duel) {
         if (!duelsEnabled()) error(403, 'Duels are disabled.');

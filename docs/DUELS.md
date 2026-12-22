@@ -6,6 +6,20 @@ The host plays against one guest. The first accepted submission for each problem
 
 Choose **Compete → Mock Contest** from the menu to open a solo lobby. Choose specific problems or random picks, set the time and points, then select **Start contest**. Open **Problems** to switch problems or finish early. Solving the last problem finishes the contest automatically. The results popup shows points, problems solved and elapsed time. Select **Back to home** to return in the same window. Mock contests stay separate from regular progress. From the CLI, use `cojudge duel host --practice`.
 
+## Contests
+
+Choose **Compete → Contest** to host a contest that anyone with the invite can join (up to 50 players). Every player can solve every problem, so nothing is locked once someone else solves it. Standings rank by points, then penalty time: the minutes from the start to each accepted solution, plus 20 minutes per rejected submission (wrong answer, time limit or runtime error) on problems you later solve. Compile errors cost nothing.
+
+Players can join after the start until the host selects **Lock joins**. The host can **Remove** a player at any time; that seat can't submit or rejoin, but the invite still works for new players until joins are locked. A player who selects **Leave contest** keeps their standing but can't submit again. The contest ends when time runs out, when the host selects **End contest**, or when every remaining player has solved every problem.
+
+```bash
+cojudge duel host --contest
+cojudge duel host add two-sum
+cojudge duel host start
+cojudge duel host kick PLAYER_ID   # IDs from cojudge duel status
+cojudge duel host lock             # or unlock
+```
+
 ```sh
 cojudge duel host --practice
 cojudge duel host add two-sum

@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDuel, getDuel } from './duel';
 
 afterEach(() => { vi.useRealTimers(); });
@@ -23,7 +23,7 @@ it('allows unscored runs only for participants on open problems during play', ()
     expect(() => room.activeProblem(guest, 'missing')).toThrow();
     room.activeProblem(guest, 'a');
     expect(room.state().players.map(p => p.score)).toEqual([0, 0]);
-    room.batch(host, 'a', 'python', 'code', 0)(1, 1);
+    room.batch(host, 'a', 'python', 'code', 0).pass(1, 1);
     expect(() => room.activeProblem(guest, 'a')).toThrow();
     vi.advanceTimersByTime(60000);
     expect(() => room.activeProblem(guest, 'b')).toThrow();
@@ -49,13 +49,13 @@ it('requires consecutive passes and awards each problem once across simultaneous
     room.configure(host, 'start');
     const finish = room.batch(host, 'a', 'java', 'a', 0);
     expect(() => room.batch(guest, 'a', 'java', 'b', 3)).toThrow();
-    room.batch(guest, 'a', 'java', 'b', 0)(2, 3);
+    room.batch(guest, 'a', 'java', 'b', 0).pass(2, 3);
     expect(() => room.batch(guest, 'a', 'java', 'c', 2)).toThrow();
     expect(() => room.batch(guest, 'b', 'java', 'b', 2)).toThrow();
-    room.batch(guest, 'a', 'java', 'b', 2)(1, 3);
-    finish(3, 3);
+    room.batch(guest, 'a', 'java', 'b', 2).pass(1, 3);
+    finish.pass(3, 3);
     expect(() => room.batch(host, 'a', 'java', 'a', 0)).toThrow();
-    room.batch(host, 'b', 'cpp', 'code', 0)(2, 2);
+    room.batch(host, 'b', 'cpp', 'code', 0).pass(2, 2);
     expect(room.state().players.map(p => p.score)).toEqual([150, 100]);
     expect(room.state().winner).toBeNull();
     vi.advanceTimersByTime(60000);
@@ -67,11 +67,11 @@ it('rejects late completions, expired rooms and stale attempts', () => {
     room.configure(host, 'start');
     const submit = () => room.batch(host, 'a', 'cpp', 'a', 0);
     const old = submit();
-    submit()(0, 0);
-    old(2, 2);
+    submit().pass(0, 0);
+    old.pass(2, 2);
     const late = submit();
     vi.advanceTimersByTime(60000);
-    late(2, 2);
+    late.pass(2, 2);
     expect(() => submit()).toThrow();
     expect(room.state()).toMatchObject({ finished: true, winner: null });
     vi.advanceTimersByTime(7200000);
@@ -102,7 +102,7 @@ it('keeps picks out of lobby state until start and scores by the actual difficul
     expect(room.state().randomPicks).toEqual([]);
     expect(room.state().problems.map(p => p.points).sort((a, b) => a - b)).toEqual([50, 125, 400]);
     expect(room.state(host).problems).toEqual(room.state(guest).problems);
-    room.batch(guest, 'secret-three', 'java', 'code', 0)(1, 1);
+    room.batch(guest, 'secret-three', 'java', 'code', 0).pass(1, 1);
     expect(room.state().players[1].score).toBe(400);
     expect(() => room.addRandom(host, pick, catalog)).toThrow();
 });
@@ -151,36 +151,36 @@ it('frees the guest seat and protects a cancelled lobby', () => {
 it('ends on current scores and discards outstanding verdicts', () => {
     const { room, host, guest } = setup();
     room.configure(host, 'start');
-    room.batch(guest, 'a', 'java', 'code', 0)(1, 1);
+    room.batch(guest, 'a', 'java', 'code', 0).pass(1, 1);
     const pending = room.batch(host, 'b', 'java', 'code', 0);
     expect(() => room.exit(guest, 'end')).toThrow();
     expect(() => room.exit(guest, 'leave')).toThrow();
     room.exit(host, 'end');
-    pending(1, 1);
-    expect(room.state()).toMatchObject({ finished: true, winner: room.guest?.id, remaining: 0 });
+    pending.pass(1, 1);
+    expect(room.state()).toMatchObject({ finished: true, winner: room.guests[0]?.id, remaining: 0 });
     expect(() => room.exit(guest, 'quit')).toThrow();
 });
 
 it('awards a forfeit to the opponent even when behind', () => {
     const { room, host, guest } = setup();
     room.configure(host, 'start');
-    room.batch(guest, 'a', 'java', 'code', 0)(1, 1);
+    room.batch(guest, 'a', 'java', 'code', 0).pass(1, 1);
     room.exit(guest, 'quit');
-    expect(room.state()).toMatchObject({ winner: room.host.id, forfeited: room.guest?.id });
+    expect(room.state()).toMatchObject({ winner: room.host.id, forfeited: room.guests[0]?.id });
 });
 
 it('runs private timed practice with random picks and no opponent', () => {
     vi.useFakeTimers();
     const room = createDuel();
     const host = room.host.token;
-    room.configure(host, 'practice', '', 1);
+    room.setMode(host, 'solo');
     expect(() => room.join()).toThrow();
     expect(() => room.configure(host, 'start')).toThrow();
     room.addRandom(host, pick, catalog);
     room.configure(host, 'start');
-    expect(() => room.configure(host, 'practice', '', 0)).toThrow();
+    expect(() => room.setMode(host, 'duel')).toThrow();
     const first = room.state().problems[0];
-    room.batch(host, first.slug, 'java', 'code', 0)(1, 1);
+    room.batch(host, first.slug, 'java', 'code', 0).pass(1, 1);
     vi.advanceTimersByTime(1801000);
     expect(room.state()).toMatchObject({ practice: true, winner: null, finished: true,
         elapsed: 1800, players: [{ score: first.points }] });
@@ -191,7 +191,7 @@ it('freezes elapsed time on early solo finishes and protects occupied duels', ()
     for (const action of ['end', 'quit'] as const) {
         const room = createDuel();
         const host = room.host.token;
-        room.configure(host, 'practice', '', 1);
+        room.setMode(host, 'solo');
         room.configure(host, 'add', 'a');
         room.configure(host, 'start');
         vi.advanceTimersByTime(42000);
@@ -200,21 +200,120 @@ it('freezes elapsed time on early solo finishes and protects occupied duels', ()
         expect(room.state()).toMatchObject({ winner: null, finished: true, elapsed: 42, forfeited: undefined });
     }
     const { room, host } = setup();
-    expect(() => room.configure(host, 'practice', '', 1)).toThrow();
+    expect(() => room.setMode(host, 'solo')).toThrow();
 });
 
 it('finishes practice at the last accepted solution and freezes the elapsed time', () => {
     vi.useFakeTimers();
     const room = createDuel();
     const host = room.host.token;
-    room.configure(host, 'practice', '', 1);
+    room.setMode(host, 'solo');
     room.configure(host, 'add', 'a');
     room.configure(host, 'add', 'b');
     room.configure(host, 'start');
-    room.batch(host, 'a', 'java', 'code', 0)(1, 1);
+    room.batch(host, 'a', 'java', 'code', 0).pass(1, 1);
     expect(room.state().finished).toBe(false);
     vi.advanceTimersByTime(12000);
-    room.batch(host, 'b', 'java', 'code', 0)(1, 1);
+    room.batch(host, 'b', 'java', 'code', 0).pass(1, 1);
     vi.advanceTimersByTime(5000);
     expect(room.state()).toMatchObject({ finished: true, elapsed: 12, players: [{ score: 200 }] });
+});
+
+describe('contests', () => {
+    /** SvelteKit's error() keeps the text in `body.message`, not `message`. */
+    function rejects(fn: () => unknown, text: RegExp) {
+        try { fn(); } catch (e: any) { expect(e.body?.message).toMatch(text); return; }
+        throw new Error('Expected a rejection matching ' + text);
+    }
+
+    function contest(players = 3) {
+        vi.useFakeTimers();
+        const room = createDuel('Host');
+        const host = room.host.token;
+        room.setMode(host, 'contest');
+        room.configure(host, 'add', 'a');
+        room.configure(host, 'add', 'b');
+        const tokens = Array.from({ length: players }, (_, i) => room.join('P' + i).token);
+        return { room, host, tokens };
+    }
+
+    it('lets every player score each problem and ranks ties by penalty time', () => {
+        const { room, host, tokens: [p0, p1, p2] } = contest();
+        room.configure(host, 'start');
+        vi.advanceTimersByTime(5 * 60000);
+        room.batch(p0, 'a', 'java', 'x', 0).fail();
+        room.batch(p0, 'a', 'java', 'y', 0).pass(1, 1);   // 5 min + 20 penalty
+        vi.advanceTimersByTime(5 * 60000);
+        room.batch(p1, 'a', 'java', 'z', 0).pass(1, 1);   // 10 min, same problem still open
+        rejects(() => room.activeProblem(p1, 'a'), /already solved/);
+        room.activeProblem(p2, 'a');
+        room.exit(host, 'end');
+        const state = room.state();
+        const byId = Object.fromEntries(state.players.map(p => [p.id, p]));
+        const [id0, id1, id2] = room.guests.map(p => p.id);
+        expect(byId[id0]).toMatchObject({ score: 100, penalty: 25, rank: 2, wrong: { a: 1 } });
+        expect(byId[id1]).toMatchObject({ score: 100, penalty: 10, rank: 1 });
+        expect(byId[id2]).toMatchObject({ score: 0, rank: 3 });
+        expect(byId[room.host.id]).toMatchObject({ score: 0, rank: 3 });
+        expect(state).toMatchObject({ winner: id1, exclusive: false });
+        expect(state.problems.find(p => p.slug === 'a')).toMatchObject({ solvers: 2, solvedBy: id0 });
+    });
+
+    it('allows late joins until locked and caps capacity', () => {
+        const { room, host, tokens } = contest(2);
+        room.configure(host, 'start');
+        const late = room.join('Late').token;
+        room.activeProblem(late, 'a');
+        room.lock(host, true);
+        rejects(() => room.join('Blocked'), /locked/);
+        room.lock(host, false);
+        while (room.players.length < 50) room.join();
+        rejects(() => room.join(), /full/);
+        expect(() => room.lock(tokens[0], true)).toThrow();
+    });
+
+    it('kicks players for good, even mid-contest', () => {
+        const { room, host, tokens: [p0, p1] } = contest(2);
+        room.configure(host, 'start');
+        const id0 = room.guests[0].id;
+        expect(() => room.kick(p1, id0)).toThrow();
+        expect(() => room.kick(host, room.host.id)).toThrow();
+        room.kick(host, id0);
+        rejects(() => room.seat(p0), /removed/);
+        expect(room.isGuest(p0)).toBe(false);
+        expect(room.state().players.map(p => p.id)).not.toContain(id0);
+        room.activeProblem(p1, 'a');
+    });
+
+    it('keeps quitters in the standings without ending the contest', () => {
+        const { room, host, tokens: [p0, p1] } = contest(2);
+        room.configure(host, 'start');
+        room.batch(p0, 'a', 'java', 'x', 0).pass(1, 1);
+        room.exit(p0, 'quit');
+        rejects(() => room.activeProblem(p0, 'b'), /left/);
+        expect(() => room.exit(host, 'quit')).toThrow();
+        expect(room.state()).toMatchObject({ finished: false });
+        expect(room.state().players.find(p => p.left)).toMatchObject({ score: 100 });
+        room.activeProblem(p1, 'a');
+    });
+
+    it('ends once every active player has solved everything', () => {
+        const { room, host, tokens: [p0] } = contest(1);
+        room.configure(host, 'start');
+        for (const t of [host, p0]) for (const slug of ['a', 'b']) room.batch(t, slug, 'java', 'x', 0).pass(1, 1);
+        expect(room.state().finished).toBe(true);
+    });
+
+    it('only allows mode changes that fit the players and keeps duel kicks to the lobby', () => {
+        const { room, host } = contest(2);
+        rejects(() => room.setMode(host, 'duel'), /Too many/);
+        expect(() => room.setMode(host, 'bogus')).toThrow();
+        const duel = createDuel();
+        const g = duel.join('G');
+        duel.configure(duel.host.token, 'add', 'a');
+        duel.configure(duel.host.token, 'start');
+        expect(() => duel.kick(duel.host.token, duel.guests[0].id)).toThrow();
+        expect(() => duel.join()).toThrow();
+        expect(g.token).toBeTruthy();
+    });
 });

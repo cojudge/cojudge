@@ -35,6 +35,7 @@ type SubmitJob = {
     result?: SubmitResult;
     timeout?: boolean;
     timeoutTestCase?: any;
+    runtimeError?: boolean;
     error?: string;
     errorTestCase?: any;
     /** Absolute 0-based index (across all official tests) of the test that crashed. */
@@ -293,6 +294,8 @@ async function executeSubmit(problemId: string, language: string, code: string, 
             // chunks (runners flush per test). Count them to blame the test
             // that actually crashed instead of the batch start.
             const partial = ProgramRunner.crashStdout(error);
+            // Only a program that actually ran can crash; compile and engine errors can't.
+            job.runtimeError = partial !== null;
             let crashIndex = 0;
             if (partial !== null && batchTestCases.length > 0) {
                 crashIndex = Math.min(
@@ -346,7 +349,7 @@ async function executeStdioSubmit(problemId: string, problemData: any, language:
 export const POST: RequestHandler = async ({ request }) => {
     const { problemId, language, code, startTcNo, duel } = await request.json();
     const remote = guestRoom.getStore();
-    if (remote && (duel?.id !== remote || getDuel(remote).guest?.token !== duel.token))
+    if (remote && (duel?.id !== remote || !getDuel(remote).isGuest(duel.token)))
         error(403, 'Join this duel before submitting.');
     const offset = Number(startTcNo) || 0;
     if (duel && !duelsEnabled()) error(403, 'Duels are disabled.');
@@ -356,10 +359,14 @@ export const POST: RequestHandler = async ({ request }) => {
     jobs.set(id, job);
     executeSubmit(problemId, language, code, offset, job).then(() => {
         const result = job.result;
-        if (score && job.status === 'completed' && result?.accepted && result.totalTc && result.passedTc) {
-            score(result.passedTc, result.totalTc);
+        if (!score) return;
+        if (job.status === 'completed' && result?.accepted && result.totalTc && result.passedTc) {
+            score.pass(result.passedTc, result.totalTc);
             // Avoid a redundant empty batch after the winning test.
             if (offset + result.passedTc === result.totalTc) result.allAccepted = true;
+        } else if (job.status === 'completed' || job.runtimeError) {
+            // Wrong answer, time limit or runtime error. Compile and engine errors cost nothing.
+            score.fail();
         }
     });
     return json({ jobId: id });

@@ -10,7 +10,7 @@ import { duelsEnabled } from '$lib/server/duelsEnabled';
 
 export const POST: RequestHandler = async ({ request }) => {
     if (!duelsEnabled()) error(403, 'Enable COJUDGE_DUELS=1 on the host server.');
-    const { action, slug, id, token, value, name, address, pick, practice } = await request.json();
+    const { action, slug, id, token, value, name, address, pick, practice, mode, target } = await request.json();
     const remote = guestRoom.getStore();
     if (remote && (remote !== id || !['join', 'state', 'statement', 'quit', 'leave'].includes(action)))
         error(403, 'This invite only permits participating in its duel.');
@@ -39,7 +39,7 @@ export const POST: RequestHandler = async ({ request }) => {
     const room = action === 'create' ? createDuel(name?.trim()) : getDuel(id);
     if (remote && room.host.token === token) error(403, 'Host access is local only.');
     const key = action === 'create' ? room.host.token : action === 'join' ? room.join(name?.trim()).token : token;
-    if (action === 'create' && practice === true) room.configure(key, 'practice', '', 1);
+    if (action === 'create' && (mode || practice === true)) room.setMode(key, practice === true ? 'solo' : mode);
     if (room.practice && key !== room.host.token) error(403, 'Private practice session.');
     if (action === 'create' && value !== undefined) room.configure(key, 'set-timelimit', '', value);
     if (action === 'create' && slug) room.configure(key, 'add', slug, 0, title);
@@ -66,6 +66,15 @@ export const POST: RequestHandler = async ({ request }) => {
     if (action === 'end' || action === 'quit' || action === 'leave' || action === 'cancel') {
         room.exit(key, action);
         if (!room.started && key !== room.host.token) return json({ ...room.state(), left: true });
+    } else if (action === 'mode') {
+        room.setMode(key, mode);
+        if (room.practice) stopSharing(room.id);
+    } else if (action === 'kick') {
+        const who = target ?? slug;
+        if (typeof who !== 'string') error(400, 'Choose a player to remove.');
+        room.kick(key, who);
+    } else if (action === 'lock' || action === 'unlock') {
+        room.lock(key, action === 'lock');
     } else if (action === 'rename') {
         if (!name || key !== room.host.token || room.started || room.endedAt) error(403, 'Only the lobby host can change this name.');
         room.host.name = name.trim();
@@ -78,7 +87,6 @@ export const POST: RequestHandler = async ({ request }) => {
         else stopSharing(room.id);
     } else if (!['create', 'join', 'state'].includes(action)) {
         room.configure(key, action, slug, value, title);
-        if (action === 'practice' && room.practice) stopSharing(room.id);
     }
     return json({ ...room.state(key), remoteGuest: remote ? true : undefined, token: ['create', 'join'].includes(action) ? key : undefined, ...(desktopHost ? {
         addresses: addresses(), invite: sharedInvite(room.id)

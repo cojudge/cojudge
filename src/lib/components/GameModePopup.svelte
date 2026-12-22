@@ -147,7 +147,10 @@
                     <button class="choice" on:click={() => { choosing = false; duelMode = true; }}>
                         <strong>Duel</strong><span>1v1 timed contest against another player.</span>
                     </button>
-                    {#if !desktop && !duelsEnabled}<p class="note">Mock Contest and hosting need the server started with <code>COJUDGE_DUELS=1</code>.</p>{/if}
+                    <button class="choice" disabled={!desktop && !duelsEnabled} on:click={() => window.location.assign('/duel?mode=contest')}>
+                        <strong>Contest</strong><span>Host an online contest anyone with the invite can join. Ranked by points, then penalty time.</span>
+                    </button>
+                    {#if !desktop && !duelsEnabled}<p class="note">Mock Contest, Duel hosting and Contest need the server started with <code>COJUDGE_DUELS=1</code>.</p>{/if}
                 {/if}
             </div>
         {:else if duelMode && desktop}

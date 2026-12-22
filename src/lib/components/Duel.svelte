@@ -21,7 +21,8 @@
     let address = '127.0.0.1';
     export let room = '';
     export let initial = '';
-    export let practice = false;
+    /** Mode for a new lobby: solo, duel or contest. */
+    export let mode = '';
 
     let state: ReturnType<Duel['state']> | undefined;
     let name = '';
@@ -37,8 +38,17 @@
     let polling = false;
     let generation = 0;
     $: host = state && state.you === state.players[0].id;
+    $: contest = state?.mode === 'contest';
+    $: me = state?.players.find(p => p.id === state?.you);
+    $: noun = state?.practice ? 'mock contest' : contest ? 'contest' : 'duel';
+    // Contest: each player solves independently. Duel: the first solve closes a problem.
+    $: closed = (slug: string) => !!state && (state.exclusive ? !!state.problems.find(p => p.slug === slug)?.solvedBy : !!me?.solved[slug]);
+    $: canJoin = !!state && !state.practice && !state.finished && !state.you && !state.locked &&
+        state.players.length < state.capacity && !(state.mode === 'duel' && state.started);
     const confirmations: Record<string, { title: string; message: string; label: string }> = {
         end: { title: 'End duel now?', message: 'The duel finishes immediately and the winner is decided by the current scores.', label: 'End duel' },
+        endContest: { title: 'End contest now?', message: 'The contest finishes immediately and the current standings become final.', label: 'End contest' },
+        leaveContest: { title: 'Leave contest?', message: 'You keep your current standing but can’t submit again.', label: 'Leave contest' },
         finish: { title: 'Finish contest?', message: 'Your mock contest ends now with your current score.', label: 'Finish' },
         quit: { title: 'Forfeit duel?', message: 'Your opponent will be declared the winner. This cannot be undone.', label: 'Forfeit' },
         cancel: { title: 'Cancel lobby?', message: 'The lobby closes and the invite link stops working.', label: 'Cancel lobby' },
@@ -46,26 +56,41 @@
     };
 
     async function confirmAction(kind: string) {
-        const action = kind === 'finish' ? 'end' : kind;
+        const action = kind === 'finish' || kind === 'endContest' ? 'end' : kind === 'leaveContest' ? 'quit' : kind;
         const { title, label } = confirmations[kind];
         const message = kind === 'cancel' && state?.practice ? 'The mock contest lobby closes.' : confirmations[kind].message;
+        await confirmed(title, message, label, () => update(action));
+    }
+
+    async function kick(id: string, name: string) {
+        await confirmed('Remove ' + name + '?', name + ' leaves the ' + noun + ' and that seat can’t come back.' + (contest ? ' Lock joins to stop new players using the invite.' : ''), 'Remove', () => update('kick', id));
+    }
+
+    async function confirmed(title: string, message: string, label: string, run: () => unknown) {
         // Standings is a native modal in the top layer; the app dialog can't sit above it.
         const reopen = standings?.open;
         if (reopen) standings.close();
         const ok = await showConfirm(message, { title, confirmLabel: label, cancelLabel: 'Go back', tone: 'danger' });
-        if (ok) void update(action);
+        if (ok) void run();
         else if (reopen && state && !state.finished) standings.showModal();
     }
     $: editing = host && !state?.started && !state?.finished;
     $: totalProblems = state ? state.randomPicks.reduce((n, pick) => n + pick.count, state.problems.length) : 0;
     $: startHint = [
-        !state?.practice && !state?.players[1] && 'Waiting for a guest to join.',
+        !state?.practice && (state?.players.length ?? 0) < 2 && 'Waiting for another player to join.',
         !totalProblems && 'Add at least one problem.',
         timePending && 'Apply the time limit.',
         busy && 'Updating the lobby…'
     ].filter(Boolean).join(' ');
     $: current = state?.problems.find(p => p.slug === problem);
-    $: result = state?.finished && !state.started ? 'Lobby cancelled' : state?.practice ? 'Contest complete' : state?.winner ? player(state, state.winner) + ' wins' : 'Draw';
+    $: result = state?.finished && !state.started ? 'Lobby cancelled' : state?.practice ? 'Contest complete'
+        : state?.winner ? player(state, state.winner) + ' wins' : contest ? 'Final standings' : 'Draw';
+    $: ranked = state ? [...state.players].sort((a, b) => a.rank - b.rank) : [];
+    function cell(p: NonNullable<typeof state>['players'][number], slug: string) {
+        const wrong = p.wrong[slug] ?? 0;
+        if (p.solved[slug] !== undefined) return '✓ ' + clock(p.solved[slug]) + (wrong ? ' (−' + wrong + ')' : '');
+        return wrong ? '−' + wrong : '';
+    }
 
     function dismissStandings(event: MouseEvent) {
         // The backdrop and the dialog padding both target the dialog itself.
@@ -105,7 +130,7 @@
             const token = sessionStorage.getItem('duel:' + room);
             const response = await fetch('/api/duel', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action, address, id: room, token, slug: target, value, pick, name: name.trim() || undefined, practice: action === 'create' && practice || undefined })
+                body: JSON.stringify({ action, address, id: room, token, slug: target, target, value, pick, name: name.trim() || undefined, mode: action === 'create' && mode || undefined })
             });
             const data = await response.json();
             if (request !== generation) return;
@@ -123,7 +148,7 @@
             if (action === 'add') slug = '';
             const next: NonNullable<typeof state> = data;
             for (const p of next.problems) {
-                if (p.solvedBy && !previous.has(p.slug)) {
+                if (next.exclusive && p.solvedBy && !previous.has(p.slug)) {
                     if (state && problem) {
                         claim = player(next, p.solvedBy) + ' claimed ' + p.title + ' (+' + p.points + ')';
                         clearTimeout(dismiss);
@@ -181,6 +206,8 @@
             <button class="quiet" on:click={() => standings.showModal()}>{state.practice ? 'Problems' : 'Standings'}</button>
             {#if state.practice}
                 <strong class="total">Score: {state.players[0].score} pts</strong>
+            {:else if contest && me}
+                <strong class="total">Rank #{me.rank} of {state.players.length} · {me.score} pts</strong>
             {:else}
                 <strong class="total">{state.players.map(p => p.name + ' ' + p.score).join('  ·  ')}</strong>
             {/if}
@@ -190,13 +217,15 @@
                 <strong class="clock" class:hours={state.duration >= 3600}>{clock(state.remaining)}</strong>
             {/if}
         </nav>
-        {#if current.solvedBy}
-            <p role="status">{state.practice ? 'Solved. Open Problems to choose another.' :
-                player(state, current.solvedBy) + ' claimed this problem. Return to standings to choose another.'}</p>
+        {#if me?.left}
+            <p role="status">You left this contest. Your standing is kept.</p>
+        {:else if closed(current.slug)}
+            <p role="status">{state.practice ? 'Solved. Open Problems to choose another.' : !state.exclusive ? 'Solved. Open Standings to choose another.' :
+                player(state, current.solvedBy ?? '') + ' claimed this problem. Return to standings to choose another.'}</p>
         {:else if claim}<p role="status">{claim}</p>{/if}
         {#if message}<p role="alert">{message}</p>{/if}
         {#key current.slug}
-            <DuelEditor bind:statementWidth bind:judging {room} player={state.you} slug={current.slug} title={current.title} points={current.points} locked={state.finished || !!current.solvedBy} />
+            <DuelEditor bind:statementWidth bind:judging {room} player={state.you} slug={current.slug} title={current.title} points={current.points} locked={state.finished || !!me?.left || closed(current.slug)} />
         {/key}
         <dialog aria-label={state.practice ? 'Problems' : 'Standings'} bind:this={standings}>
             {@render board()}
@@ -217,9 +246,11 @@
     {/if}
     <header>
         <div>
-            <h1>{state?.finished ? result : state?.practice ? 'Mock contest' : state?.started ? 'Duel in progress' : room ? 'Duel lobby' : 'Opening lobby…'}</h1>
+            <h1>{state?.finished ? result : state?.practice ? 'Mock contest' : state?.started ? (contest ? 'Contest' : 'Duel') + ' in progress' : room && state ? (contest ? 'Contest' : 'Duel') + ' lobby' : 'Opening lobby…'}</h1>
             {#if !current && !state?.finished && !state?.started}
-                <p class="sub">{state?.practice ? 'Solve against the clock on your own. Regular progress stays unchanged.' : 'First accepted solution claims the points. Highest score when time runs out wins.'}</p>
+                <p class="sub">{state?.practice ? 'Solve against the clock on your own. Regular progress stays unchanged.'
+                    : contest ? `Everyone can solve every problem. Ranked by points, then penalty time (solve time + ${state?.penaltyMinutes} min per rejected submission).`
+                    : 'First accepted solution claims the points. Highest score when time runs out wins.'}</p>
             {/if}
         </div>
         {#if state && !state.finished && !editing}<div class="timer"><span>{state.started ? 'Time left' : 'Time limit'}</span><b>{clock(state.remaining)}</b></div>{/if}
@@ -227,13 +258,13 @@
     {#if message}<p role="alert">{message}</p>{/if}
     {#if !room && message}
         <button on:click={() => update('create')}>Open empty lobby</button>
-    {:else if state && !state.practice && !state.finished && !state.you && state.players.length === 1}
+    {:else if canJoin && state}
         <section>
-            <h2>Take the guest seat</h2>
+            <h2>{contest ? 'Join the contest' : 'Take the guest seat'}</h2>
             <p>Play only with someone you trust. The host’s server runs the code you submit.</p>
             <form on:submit|preventDefault={() => update('join')}>
                 <input aria-label="Display name" placeholder="Display name (optional)" maxlength="32" bind:value={name} />
-                <button disabled={busy}>Join duel</button>
+                <button disabled={busy}>{contest ? 'Join contest' : 'Join duel'}</button>
             </form>
         </section>
     {/if}
@@ -246,12 +277,46 @@
                     <span>{clock(state.elapsed)} elapsed</span>
                 </section>
             {/if}
+        {:else if contest}
+            <section class="standings">
+                <div class="line">
+                    <h2>{state.started ? 'Standings' : 'Players'} <em>{state.players.length} / {state.capacity}</em></h2>
+                    {#if host && !state.finished}
+                        <button class="quiet" disabled={busy} on:click={() => update(state?.locked ? 'unlock' : 'lock')}>
+                            {state.locked ? 'Unlock joins' : 'Lock joins'}</button>
+                    {:else if state.locked}<span>Joins locked</span>{/if}
+                </div>
+                <div class="table">
+                    <table>
+                        <thead><tr>
+                            <th>#</th><th class="name">Player</th><th>Pts</th><th title="Solve time plus {state.penaltyMinutes} min per rejected submission">Penalty</th>
+                            {#if state.started}{#each state.problems as p, i (p.slug)}<th title={p.title}>{String.fromCharCode(65 + i)}</th>{/each}{/if}
+                            {#if host && !state.finished}<th></th>{/if}
+                        </tr></thead>
+                        <tbody>
+                            {#each ranked as p (p.id)}
+                                <tr class:you={p.id === state.you} class:left={p.left}>
+                                    <td>{state.started ? p.rank : ''}</td>
+                                    <td class="name">{p.name}{p.id === state.you ? ' · you' : p.id === state.players[0].id ? ' · host' : ''}{p.left ? ' · left' : ''}</td>
+                                    <td>{p.score}</td>
+                                    <td>{p.penalty}</td>
+                                    {#if state.started}{#each state.problems as q (q.slug)}<td class:solved={p.solved[q.slug] !== undefined}>{cell(p, q.slug)}</td>{/each}{/if}
+                                    {#if host && !state.finished}
+                                        <td>{#if p.id !== state.players[0].id}<button class="quiet kick" disabled={busy} on:click={() => kick(p.id, p.name)}>Remove</button>{/if}</td>
+                                    {/if}
+                                </tr>
+                            {/each}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
         {:else}
             <div class="scores">
                 {#each [state.players[0], state.players[1]] as p, i}
                     <section class:guest={i === 1}>
                         <small>{i ? 'GUEST' : 'HOST'} {p && p.id === state.you ? ' · YOU' : ''}</small>
                         <div class="line"><h2>{p?.name || (state.finished ? 'No guest' : 'Waiting for guest…')}</h2><b>{p?.score ?? '–'} <em>pts</em></b></div>
+                        {#if i === 1 && p && editing}<button class="quiet kick" disabled={busy} on:click={() => kick(p.id, p.name)}>Remove</button>{/if}
                     </section>
                 {/each}
             </div>
@@ -304,18 +369,18 @@
                         <div class="start-hint">
                             <Tooltip text={startHint}>
                                 <span id="duel-start-hint" hidden>{startHint}</span>
-                                <button disabled aria-describedby="duel-start-hint">{state.practice ? 'Start contest' : 'Start duel'}</button>
+                                <button disabled aria-describedby="duel-start-hint">{state.practice || contest ? 'Start contest' : 'Start duel'}</button>
                             </Tooltip>
                         </div>
                     {:else}
-                        <button on:click={() => update('start')}>{state.practice ? 'Start contest' : 'Start duel'}</button>
+                        <button on:click={() => update('start')}>{state.practice || contest ? 'Start contest' : 'Start duel'}</button>
                     {/if}
                 </div>
             </section>
         {:else if state.finished}
             {#if state.forfeited}<p>{player(state, state.forfeited)} forfeited.</p>{/if}
-        {:else if !state.you && state.players.length === 2}
-            <p>Both seats are taken. You’re watching the scoreboard.</p>
+        {:else if !state.you && !canJoin}
+            <p>{state.locked ? 'The host locked this contest.' : contest ? 'This contest is full.' : 'Both seats are taken.'} You’re watching the scoreboard.</p>
         {:else if !state.started && state.you}
             <p>Waiting for the host to start…</p>
         {/if}
@@ -327,7 +392,9 @@
                         <option value="random">Random pick</option>
                         <option value="specific">Specific problem</option>
                     </select>
-                {:else if !state.practice}
+                {:else if contest && me}
+                    <span>{Object.keys(me.solved).length} / {totalProblems} solved</span>
+                {:else if state.exclusive}
                     <span>{state.problems.filter(p => p.solvedBy).length} / {totalProblems} claimed</span>
                 {/if}
             </div>
@@ -359,21 +426,21 @@
                             on:change={e => update('set', p.slug, e.currentTarget.valueAsNumber)} /> pts</label>
                         <button class="quiet" on:click={() => update('remove', p.slug)}>Remove</button>
                     {:else}
-                        <span>{p.points} pts</span>
-                        {#if p.solvedBy}<strong class="solved">✓ {player(state, p.solvedBy)}</strong>
-                        {:else if state.started && !state.finished && state.you}
+                        <span>{p.points} pts{contest && state.started ? ' · ' + p.solvers + ' solved' : ''}</span>
+                        {#if closed(p.slug)}<strong class="solved">✓ {state.exclusive ? player(state, p.solvedBy ?? '') : 'Solved'}</strong>
+                        {:else if state.started && !state.finished && state.you && !me?.left}
                             <button disabled={judging && problem !== p.slug} on:click={() => {
                                 standings.close();
                                 problem = p.slug;
                                 claim = '';
                             }}>{problem === p.slug ? 'Resume' : 'Solve →'}</button>
-                        {:else}<span>{state.started ? (state.practice ? 'Unsolved' : 'Unclaimed') : 'Ready'}</span>{/if}
+                        {:else}<span>{state.started ? (state.exclusive ? 'Unclaimed' : 'Unsolved') : 'Ready'}</span>{/if}
                     {/if}
                 </div>
             {/each}
             {#if !totalProblems}<p>No problems added yet.</p>{/if}
         </section>
-        {#if !state.practice}<footer>Duel ID &nbsp; {room}</footer>{/if}
+        {#if !state.practice}<footer>{contest ? 'Contest' : 'Duel'} ID &nbsp; {room}</footer>{/if}
         {#if state.finished}
             {#if remoteGuest}
                 <p>You can close this invite window to leave the session.</p>
@@ -383,8 +450,9 @@
         {:else if state.you}
             <div class="line controls">
                 {#if state.started}
-                    {#if host}<button class="quiet" on:click={() => confirmAction(state.practice ? 'finish' : 'end')}>{state.practice ? 'Finish contest' : 'End duel'}</button>{/if}
-                    {#if !state.practice}<button class="quiet" on:click={() => confirmAction('quit')}>Forfeit</button>{/if}
+                    {#if host}<button class="quiet" on:click={() => confirmAction(state?.practice ? 'finish' : contest ? 'endContest' : 'end')}>{state.practice ? 'Finish contest' : contest ? 'End contest' : 'End duel'}</button>
+                    {:else if contest}{#if !me?.left}<button class="quiet" on:click={() => confirmAction('leaveContest')}>Leave contest</button>{/if}
+                    {:else}<button class="quiet" on:click={() => confirmAction('quit')}>Forfeit</button>{/if}
                 {:else}
                     <button class="quiet" on:click={() => confirmAction(host ? 'cancel' : 'leave')}>
                         {host ? 'Cancel lobby' : 'Leave lobby'}
@@ -419,6 +487,16 @@
     p, form, .controls { margin: 14px 0; }
     section { padding: 16px 18px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); margin: 12px 0; }
     .scores { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .kick { margin-top: 8px; padding: 4px 10px; font-size: 13px; }
+    .standings .table { overflow-x: auto; margin-top: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+    th, td { padding: 7px 8px; text-align: center; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
+    th { font-size: 12px; color: var(--color-text-secondary); font-weight: 600; }
+    th.name, td.name { text-align: left; width: 100%; }
+    tr.you td { background: color-mix(in srgb, var(--color-primary) 8%, transparent); }
+    tr.left td { opacity: .55; }
+    td.solved { color: color-mix(in srgb, var(--color-primary) 68%, var(--color-text)); font-weight: 600; }
+    td .kick { margin: 0; }
     .scores section { margin: 10px 0 0; }
     .line { margin-top: 6px; }
     .controls { flex-wrap: wrap; }

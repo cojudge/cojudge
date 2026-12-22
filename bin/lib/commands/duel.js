@@ -4,15 +4,17 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { getContentRoot } from '../contentPaths.js';
 import { getLangFromExt } from '../utils.js';
 
-const help = `cojudge duel — two-player contest on a running COJUDGE_DUELS=1 server
-  host [--practice] [--name NAME]                  Create a duel and take the host seat
+const help = `cojudge duel — duels, contests and timed practice on a running COJUDGE_DUELS=1 server
+  host [--practice|--contest] [--name NAME]  Create a duel (or solo practice / multi-player contest)
   host add|remove SLUG                Edit the problem list
   host set SLUG POINTS                Change the default 100 points
   host set-timelimit 30m              Use seconds, m or h
   host end                            Cancel lobby or finish at current scores
-  quit                                Leave lobby or forfeit a live duel
+  host kick PLAYER_ID                 Remove a player (they can't rejoin)
+  host lock | host unlock             Contest: stop or allow new joins
+  quit                                Leave lobby, forfeit a duel or leave a contest
   host start                          Start the clock
-  join ID_OR_INVITE_URL [--name NAME] Take the guest seat
+  join ID_OR_INVITE_URL [--name NAME] Join as a guest
   status [ID] | watch [ID]            Show scores, claims and time left
   problem SLUG                        Read the statement and starters
   submit SLUG FILE                    Judge a solution on the host
@@ -24,17 +26,27 @@ function duration(input) {
   return Number(match[1]) * ({ s: 1, m: 60, h: 3600 }[match[2]] || 1);
 }
 
+const labels = { solo: 'Practice', duel: 'Duel', contest: 'Contest' };
+
 function display(state) {
   const player = id => state.players.find(p => p.id === id)?.name;
-  const phase = state.finished && !state.started ? 'Cancelled' : state.practice && state.finished ? 'Practice complete' : state.finished ? (state.winner ? player(state.winner) + ' wins' : 'Draw')
+  const contest = state.mode === 'contest';
+  const phase = state.finished && !state.started ? 'Cancelled' : state.practice && state.finished ? 'Practice complete' : state.finished ? (state.winner ? player(state.winner) + ' wins' : contest ? 'Final' : 'Draw')
     : state.started ? 'Live' : 'Lobby';
-  console.log(`${state.practice ? 'Practice' : 'Duel'} ${state.id} · ${phase} · ${state.remaining}s left / ${state.duration}s`);
-  for (const p of state.players) console.log(`${p.name} (${p.id})${p.id === state.you ? ' [you]' : ''} · ${p.score} pts`);
+  console.log(`${labels[state.mode] || 'Duel'} ${state.id} · ${phase} · ${state.remaining}s left / ${state.duration}s${state.locked ? ' · locked' : ''}`);
+  const players = contest ? [...state.players].sort((a, b) => a.rank - b.rank) : state.players;
+  for (const p of players) {
+    const extra = contest ? ` · ${Object.keys(p.solved).length} solved · ${p.penalty} min penalty${p.left ? ' · left' : ''}` : '';
+    console.log(`${contest ? '#' + p.rank + ' ' : ''}${p.name} (${p.id})${p.id === state.you ? ' [you]' : ''} · ${p.score} pts${extra}`);
+  }
   if (state.forfeited) console.log(player(state.forfeited) + ' forfeited.');
   if (state.practice && state.started) console.log(`${state.problems.filter(p => p.solvedBy).length}/${state.problems.length} solved · ${state.elapsed}s elapsed`);
-  if (!state.practice && !state.finished && state.players.length < 2) console.log('Waiting for guest');
+  if (!state.practice && !state.finished && state.players.length < 2) console.log('Waiting for players');
   for (const pick of state.randomPicks || []) console.log(`${pick.count} × Random · ${pick.label} · revealed at start`);
-  for (const p of state.problems) console.log(`${p.slug} · ${p.points} pts · ${player(p.solvedBy) || 'Open'}`);
+  for (const p of state.problems) {
+    const status = contest ? `${p.solvers} solved` : player(p.solvedBy) || 'Open';
+    console.log(`${p.slug} · ${p.points} pts · ${status}`);
+  }
 }
 
 export async function handleDuel(args, port) {
@@ -42,7 +54,8 @@ export async function handleDuel(args, port) {
   const options = {};
   for (let i = 1; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--practice') options.practice = true;
+    if (arg === '--practice') options.mode = 'solo';
+    else if (arg === '--contest') options.mode = 'contest';
     else if (arg === '--json') options.json = true;
     else if (['--server', '--name', '--id', '--port', '-p'].includes(arg)) {
       if (!args[i + 1]) throw new Error('Missing value for ' + arg);
@@ -52,7 +65,7 @@ export async function handleDuel(args, port) {
   const host = words[0] === 'host';
   if (host) words.shift();
   const [cmd = host ? 'create' : 'help', arg, file] = words;
-  if (options.practice && (!host || cmd !== 'create')) throw new Error('Use cojudge duel host --practice.');
+  if (options.mode && (!host || cmd !== 'create')) throw new Error('Use --practice or --contest with cojudge duel host.');
   if (['help', '--help', '-h'].includes(cmd)) return console.log(help);
   const dir = path.join(getContentRoot(), 'duels');
   const read = file => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
@@ -83,9 +96,9 @@ export async function handleDuel(args, port) {
 
   if (fresh) {
     if (cmd === 'join' && fs.existsSync(session())) {
-      throw new Error('This profile already has a seat in this duel. Use a separate COJUDGE_CONTENT_DIR for another player.');
+      throw new Error('This profile already has a seat in this session. Use a separate COJUDGE_CONTENT_DIR for another player.');
     }
-    const state = await api(cmd, { name: options.name, practice: options.practice });
+    const state = await api(cmd, { name: options.name, mode: options.mode });
     id = state.id;
     if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error('Invalid server response.');
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -145,6 +158,7 @@ export async function handleDuel(args, port) {
     else report(state);
     return;
   }
-  if (!host || !['end', 'add', 'remove', 'set', 'set-timelimit', 'start'].includes(cmd)) throw new Error(help);
-  report(await api(cmd, { slug: arg, value: cmd === 'set-timelimit' ? duration(arg) : Number(file) }));
+  if (!host || !['end', 'add', 'remove', 'set', 'set-timelimit', 'start', 'kick', 'lock', 'unlock'].includes(cmd)) throw new Error(help);
+  if (cmd === 'kick' && !arg) throw new Error('Use duel host kick PLAYER_ID (see duel status).');
+  report(await api(cmd, cmd === 'kick' ? { target: arg } : { slug: arg, value: cmd === 'set-timelimit' ? duration(arg) : Number(file) }));
 }
