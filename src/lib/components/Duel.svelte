@@ -57,7 +57,9 @@
     $: me = state?.players.find(p => p.id === state?.you);
     $: noun = state?.practice ? 'mock contest' : contest ? 'contest' : 'duel';
     // Contest: each player solves independently. Duel: the first solve closes a problem.
-    $: closed = (slug: string) => !!state && (state.exclusive ? !!state.problems.find(p => p.slug === slug)?.solvedBy : !!me?.solved[slug]);
+    $: closed = (slug: string) => !!state && (state.exclusive
+        ? !!state.problems.find(p => p.slug === slug)?.solvedBy
+        : me?.solved[slug] !== undefined);
     // Set when the host removes this browser's seat; stops the join form from inviting them straight back.
     let removed = false;
     $: canJoin = !!state && !removed && !state.practice && !state.finished && !state.you && !state.locked &&
@@ -573,8 +575,9 @@
             <div class="line controls">
                 {#if state.started}
                     {#if host}<button class="quiet" on:click={() => confirmAction(state?.practice ? 'finish' : contest ? 'endContest' : 'end')}>{state.practice ? 'Finish contest' : contest ? 'End contest' : 'End duel'}</button>
-                    {:else if contest}{#if !me?.left}<button class="quiet" on:click={() => confirmAction('leaveContest')}>Leave contest</button>{/if}
-                    {:else}<button class="quiet" on:click={() => confirmAction('quit')}>Forfeit</button>{/if}
+                    {/if}
+                    {#if contest}{#if !host && !me?.left}<button class="quiet" on:click={() => confirmAction('leaveContest')}>Leave contest</button>{/if}
+                    {:else if !state.practice}<button class="quiet" on:click={() => confirmAction('quit')}>Forfeit</button>{/if}
                 {:else}
                     <button class="quiet" on:click={() => confirmAction(host ? 'cancel' : 'leave')}>
                         {host ? 'Cancel lobby' : 'Leave lobby'}

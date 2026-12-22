@@ -434,5 +434,13 @@ describe('contests', () => {
         room.allowUnsandboxedGuests(host, true);
         expect(room.state().guestsUnsandboxed).toBe(true);
     });
+
+    it('names the only scoring competitor of a contest as the winner', () => {
+        const { room, host, tokens: [p0] } = contest(1);
+        room.configure(host, 'start');
+        room.batch(p0, 'a', 'java', 'x', 0).pass(1, 1);
+        room.exit(host, 'end');
+        expect(room.state().winner).toBe(room.guests[0].id);
+    });
 });
 

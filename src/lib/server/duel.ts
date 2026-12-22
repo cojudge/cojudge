@@ -305,10 +305,11 @@ export class Duel {
         const finished = remaining === 0;
         let winner: string | null = null;
         if (this.forfeited) winner = players.find(p => p.id !== this.forfeited)?.id ?? null;
-        else if (finished && this.begun && players.length > 1) {
+        else if (finished && this.begun && this.mode !== 'solo' && players.length >= (this.mode === 'duel' ? 2 : 1)) {
             // Duels are decided on points alone; contests break ties with penalty time.
+            // A contest's only competitor still wins if they scored.
             const [first, second] = this.mode === 'duel' ? [...players].sort((a, b) => b.score - a.score) : order;
-            const tied = this.mode === 'duel' ? first.score === second.score : first.rank === second.rank;
+            const tied = !second ? false : this.mode === 'duel' ? first.score === second.score : first.rank === second.rank;
             if (!tied && (first.score > 0 || this.mode === 'duel')) winner = first.id;
         }
         if (finished && this.begun && !this.archived && archiver) {
