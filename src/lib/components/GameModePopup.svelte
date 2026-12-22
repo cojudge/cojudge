@@ -148,7 +148,7 @@
                         <strong>Duel</strong><span>1v1 timed contest against another player.</span>
                     </button>
                     <button class="choice" disabled={!desktop && !duelsEnabled} on:click={() => window.location.assign('/duel?mode=contest')}>
-                        <strong>Contest</strong><span>Host an online contest anyone with the invite can join. Ranked by points, then penalty time.</span>
+                        <strong>Contest</strong><span>Host a multi-player contest on this computer. Players join with your invite link over your local network. Ranked by points, then penalty time.</span>
                     </button>
                     <a class="history" href="/contests" data-sveltekit-reload>Past contests →</a>
                     {#if !desktop && !duelsEnabled}<p class="note">Mock Contest, Duel hosting and Contest need the server started with <code>COJUDGE_DUELS=1</code>.</p>{/if}
