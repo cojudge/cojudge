@@ -153,6 +153,14 @@ export class Duel {
         this.players = this.players.filter(p => p !== target);
     }
 
+    private duelDecided() {
+        const problems = [...this.problems.values()];
+        const open = problems.filter(p => !p.solvedBy).reduce((sum, p) => sum + p.points, 0);
+        if (open === 0) return true;
+        const scores = this.players.map(p => problems.reduce((sum, q) => sum + (q.solvedBy === p.id ? q.points : 0), 0));
+        return scores.length === 2 && Math.abs(scores[0] - scores[1]) > open;
+    }
+
     allowUnsandboxedGuests(token: string, allow: boolean) {
         if (this.seat(token) !== this.host) error(403, 'Only the host can change how guest code runs.');
         if (this.state().finished) error(409, 'This session has ended.');
@@ -380,7 +388,11 @@ export class Duel {
                 seat.solved.set(slug, Date.now() - this.started);
                 problem.solvedBy ??= seat.id;
                 const active = this.competitors.filter(p => !p.left);
-                if (this.mode !== 'duel' && active.every(p => this.problems.size === p.solved.size)) {
+                // A duel is decided once nothing is left to claim, or once the leader is ahead by
+                // more than the unclaimed points (the trailing player can't even tie).
+                // Contests end once every remaining player has solved everything.
+                const done = this.mode === 'duel' ? this.duelDecided() : active.every(p => this.problems.size === p.solved.size);
+                if (done) {
                     this.endedAt = Date.now();
                     this.expires = this.endedAt + retention;
                 }

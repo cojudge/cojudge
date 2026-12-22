@@ -58,8 +58,7 @@ it('requires consecutive passes and awards each problem once across simultaneous
     expect(() => room.batch(host, 'a', 'java', 'a', 0)).toThrow();
     room.batch(host, 'b', 'cpp', 'code', 0).pass(2, 2);
     expect(room.state().players.map(p => p.score)).toEqual([150, 100]);
-    expect(room.state().winner).toBeNull();
-    vi.advanceTimersByTime(60000);
+    // Every problem is claimed, so the duel ends right away.
     expect(room.state()).toMatchObject({ finished: true, remaining: 0, winner: room.host.id });
 });
 
@@ -441,6 +440,60 @@ describe('contests', () => {
         room.batch(p0, 'a', 'java', 'x', 0).pass(1, 1);
         room.exit(host, 'end');
         expect(room.state().winner).toBe(room.guests[0].id);
+    });
+
+    it('ends a duel as soon as every problem is claimed', () => {
+        vi.useFakeTimers();
+        const room = createDuel();
+        room.countdown = 0;
+        const host = room.host.token;
+        room.configure(host, 'add', 'a');
+        room.configure(host, 'add', 'b');
+        const g = room.join('G').token;
+        room.configure(host, 'start');
+        room.batch(g, 'a', 'java', 'x', 0).pass(1, 1);
+        expect(room.state().finished).toBe(false);
+        room.batch(g, 'b', 'java', 'x', 0).pass(1, 1);
+        expect(room.state()).toMatchObject({ finished: true, winner: room.guests[0].id });
+    });
+
+    it('ends a duel early once the trailing player cannot catch up', () => {
+        vi.useFakeTimers();
+        const room = createDuel();
+        room.countdown = 0;
+        const host = room.host.token;
+        for (const slug of ['a', 'b', 'c']) room.configure(host, 'add', slug);
+        room.configure(host, 'set', 'a', 300);          // a = 300, b = c = 100
+        const g = room.join('G').token;
+        room.configure(host, 'start');
+        room.batch(g, 'b', 'java', 'x', 0).pass(1, 1);   // 100 vs 0, 400 still open
+        expect(room.state().finished).toBe(false);
+        room.batch(g, 'c', 'java', 'x', 0).pass(1, 1);   // 200 vs 0, 300 open: still catchable
+        expect(room.state().finished).toBe(false);
+        room.batch(g, 'a', 'java', 'x', 0).pass(1, 1);   // all claimed
+        expect(room.state()).toMatchObject({ finished: true, winner: room.guests[0].id });
+
+        const tie = createDuel();
+        tie.countdown = 0;
+        tie.configure(tie.host.token, 'add', 'a');
+        tie.configure(tie.host.token, 'add', 'b');
+        tie.configure(tie.host.token, 'add', 'c');
+        tie.configure(tie.host.token, 'set', 'c', 200); // a = b = 100, c = 200
+        const t = tie.join('T').token;
+        tie.configure(tie.host.token, 'start');
+        tie.batch(t, 'a', 'java', 'x', 0).pass(1, 1);
+        tie.batch(t, 'b', 'java', 'x', 0).pass(1, 1);  // 200 vs 0 with exactly 200 open: a tie is still possible
+        expect(tie.state().finished).toBe(false);
+
+        const lead = createDuel();
+        lead.countdown = 0;
+        lead.configure(lead.host.token, 'add', 'a');
+        lead.configure(lead.host.token, 'add', 'b');
+        lead.configure(lead.host.token, 'set', 'a', 300); // a = 300, b = 100
+        const l = lead.join('L').token;
+        lead.configure(lead.host.token, 'start');
+        lead.batch(l, 'a', 'java', 'x', 0).pass(1, 1);  // 300 vs 0 with 100 open: decided
+        expect(lead.state()).toMatchObject({ finished: true, winner: lead.guests[0].id });
     });
 });
 
