@@ -1,6 +1,6 @@
 <script lang="ts">
     import Tooltip from './Tooltip.svelte';
-    import { showConfirm } from '$lib/dialogs';
+    import { showAlert, showConfirm } from '$lib/dialogs';
     import DuelDuration from './DuelDuration.svelte';
     import DuelRandomPick from './DuelRandomPick.svelte';
     import type { DuelCatalog, PickRequest } from '$lib/duelPicks';
@@ -86,6 +86,14 @@
             title: 'Run guest code without Docker?', confirmLabel: 'Allow', cancelLabel: 'Keep Docker only', tone: 'danger'
         })) return;
         await update('guest-local', '', allow ? 1 : 0);
+    }
+
+    async function claimedAlert(who: string, title: string) {
+        if (standings?.open) standings.close(); // the app dialog can't sit above a native modal
+        await showAlert(`${who} solved ${title} first, so this problem is closed. Pick another one from Standings.`, {
+            title: `${who} claimed ${title}`, confirmLabel: 'Choose another problem'
+        });
+        if (state && !state.finished && standings && !standings.open) standings.showModal();
     }
 
     async function kick(id: string, name: string) {
@@ -186,6 +194,8 @@
                         claim = player(next, p.solvedBy) + ' claimed ' + p.title + ' (+' + p.points + ')';
                         clearTimeout(dismiss);
                         dismiss = setTimeout(() => claim = '', 6000);
+                        // Someone else took the problem this player is looking at: easy to miss, so say it loudly.
+                        if (p.slug === problem && p.solvedBy !== next.you && !next.finished) void claimedAlert(player(next, p.solvedBy) ?? 'Your opponent', p.title);
                     }
                     previous.add(p.slug);
                 }
@@ -257,6 +267,11 @@
     {#if current && state?.you}
         <nav>
             <button class="quiet" on:click={() => standings.showModal()}>{state.practice ? 'Problems' : 'Standings'}</button>
+            <!-- Status lives in the top bar so the workspace below never shifts. -->
+            <span class="bar-status" role="status">{#if me?.left}You left this contest. Your standing is kept.
+                {:else if closed(current.slug)}{state.practice ? 'Solved. Open Problems to choose another.' : !state.exclusive ? 'Solved. Open Standings to choose another.' :
+                    player(state, current.solvedBy ?? '') + ' claimed this problem. Open Standings to choose another.'}
+                {:else if claim}{claim}{/if}</span>
             {#if state.practice}
                 <strong class="total">Score: {state.players[0].score} pts</strong>
             {:else if contest && me}
@@ -270,12 +285,6 @@
                 <strong class="clock" class:hours={state.duration >= 3600}>{clock(state.remaining)}</strong>
             {/if}
         </nav>
-        {#if me?.left}
-            <p role="status">You left this contest. Your standing is kept.</p>
-        {:else if closed(current.slug)}
-            <p role="status">{state.practice ? 'Solved. Open Problems to choose another.' : !state.exclusive ? 'Solved. Open Standings to choose another.' :
-                player(state, current.solvedBy ?? '') + ' claimed this problem. Return to standings to choose another.'}</p>
-        {:else if claim}<p role="status">{claim}</p>{/if}
         {#if message}<p role="alert">{message}</p>{/if}
         {#key current.slug}
             <DuelEditor bind:statementWidth bind:judging {room} player={state.you} slug={current.slug} title={current.title} points={current.points} solved={closed(current.slug)} locked={state.finished || !!me?.left || closed(current.slug)} />
@@ -613,6 +622,7 @@
     .clock.hours { min-width: 8ch; }
     /* The monospace clock has different font metrics; line up text baselines, not boxes. */
     main.playing > nav { align-items: baseline; }
+    .bar-status { flex: 1 1 auto; min-width: 0; margin-left: 4px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     p, form, .controls { margin: 14px 0; }
     section { padding: 16px 18px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); margin: 12px 0; }
     .scores { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
