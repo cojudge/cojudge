@@ -484,6 +484,8 @@
     .clock, .timer b { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .clock { min-width: 5ch; text-align: right; }
     .clock.hours { min-width: 8ch; }
+    /* The monospace clock has different font metrics; line up text baselines, not boxes. */
+    main.playing > nav { align-items: baseline; }
     p, form, .controls { margin: 14px 0; }
     section { padding: 16px 18px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); margin: 12px 0; }
     .scores { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
