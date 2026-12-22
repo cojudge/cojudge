@@ -20,6 +20,11 @@
         }
     }
     export let duelMode = false;
+    /** Opened from the Compete menu item: start on the mode chooser. */
+    export let compete = false;
+    /** Duel and Mock Contest are unavailable on demo/exam sites. */
+    export let multiplayer = true;
+    let choosing = compete;
     export let duelsEnabled = false;
     let duration = 1800;
     let firstProblem = '';
@@ -129,10 +134,26 @@
 <div bind:this={dialog} class="modal-backdrop" on:click={handleBackdropClick} on:keydown={(e) => { if (e.key === 'Escape') dispatch('close'); }} role="dialog" aria-modal="true" aria-labelledby="game-mode-title" tabindex="-1" transition:fade={{ duration: 200 }}>
     <div class="modal" transition:scale={{ start: 0.95, duration: 200 }}>
         <button class="close-btn" on:click={() => dispatch('close')} aria-label="Close">&times;</button>
-        {#if duelMode && desktop}
+        {#if choosing}
+            <h2 id="game-mode-title">Compete</h2>
+            <div class="choices">
+                <button class="choice" on:click={() => { choosing = false; duelMode = false; }}>
+                    <strong>Game</strong><span>One random problem against the clock, ranked by runs and submits.</span>
+                </button>
+                {#if multiplayer}
+                    <button class="choice" disabled={!desktop && !duelsEnabled} on:click={() => window.location.assign('/duel?practice=1')}>
+                        <strong>Mock Contest</strong><span>Solo timed contest with several problems and scoring.</span>
+                    </button>
+                    <button class="choice" on:click={() => { choosing = false; duelMode = true; }}>
+                        <strong>Duel</strong><span>1v1 timed contest against another player.</span>
+                    </button>
+                    {#if !desktop && !duelsEnabled}<p class="note">Mock Contest and hosting need the server started with <code>COJUDGE_DUELS=1</code>.</p>{/if}
+                {/if}
+            </div>
+        {:else if duelMode && desktop}
             <h2 id="game-mode-title">Duel</h2>
             <div class="rules">
-                <p>Host a duel or practice solo in this window. Your regular progress stays unchanged.</p>
+                <p>Host a duel in this window. Your regular progress stays unchanged.</p>
                 <p>Host on a trusted network or join with an invite from another player.</p>
             </div>
             <button class="start-btn" disabled={busy} on:click={() => window.location.assign('/duel')}>Host duel</button>
@@ -382,4 +403,9 @@
     .start-btn:active {
         transform: translateY(-1px);
     }
+    .choices { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+    .choice { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 14px 16px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-bg-secondary, transparent); color: var(--color-text); cursor: pointer; }
+    .choice:hover:not(:disabled) { border-color: var(--color-primary, currentColor); }
+    .choice:disabled { opacity: .5; cursor: not-allowed; }
+    .choice span, .note { color: var(--color-text-secondary); font-size: 13px; }
 </style>

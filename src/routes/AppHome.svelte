@@ -1880,7 +1880,7 @@
                         class="dropdown-item"
                         role="menuitem"
                         onclick={() => { showGamePopup = true; showDropdown = false; }}
-                        title="Random problem game mode"
+                        title="Game, Mock Contest or Duel"
                     >
                         <span class="dropdown-item-content">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1890,24 +1890,9 @@
                                 <line x1="18" y1="11" x2="18.01" y2="11"></line>
                                 <rect x="2" y="6" width="20" height="12" rx="2"></rect>
                             </svg>
-                            Game
+                            Compete
                         </span>
                     </button>
-                    {#if !$page.data.isDemoSite && !$page.data.isExamMode}
-                        <button
-                            class="dropdown-item"
-                            role="menuitem"
-                            onclick={() => { showDuelPopup = true; showDropdown = false; }}
-                            title="Host a timed duel"
-                        >
-                            <span class="dropdown-item-content">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <path d="m3 3 4 1 11 11-3 3L4 7zM14 19l5-5m-2 3 4 4M14 8l4-4 3-1-1 4-4 4M9 15l-4 4m0-5 5 5m-3-2-4 4"/>
-                                </svg>
-                                Duel
-                            </span>
-                        </button>
-                    {/if}
                     {#if !$page.data.isDemoSite}
                         <button
                             class="dropdown-item"
@@ -2648,6 +2633,8 @@
         <GameModePopup
             desktop={isDesktopMode}
             duelMode={showDuelPopup}
+            compete={showGamePopup}
+            multiplayer={!$page.data.isDemoSite && !$page.data.isExamMode}
             duelsEnabled={$page.data.duelsEnabled}
             problems={baseProblems}
             poolLabel={showBookmarks ? 'your bookmarks' : null}

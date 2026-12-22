@@ -1,5 +1,6 @@
 <script lang="ts">
     import Tooltip from './Tooltip.svelte';
+    import { showConfirm } from '$lib/dialogs';
     import DuelDuration from './DuelDuration.svelte';
     import DuelRandomPick from './DuelRandomPick.svelte';
     import type { DuelCatalog, PickRequest } from '$lib/duelPicks';
@@ -20,6 +21,7 @@
     let address = '127.0.0.1';
     export let room = '';
     export let initial = '';
+    export let practice = false;
 
     let state: ReturnType<Duel['state']> | undefined;
     let name = '';
@@ -35,7 +37,25 @@
     let polling = false;
     let generation = 0;
     $: host = state && state.you === state.players[0].id;
-    let confirming = '';
+    const confirmations: Record<string, { title: string; message: string; label: string }> = {
+        end: { title: 'End duel now?', message: 'The duel finishes immediately and the winner is decided by the current scores.', label: 'End duel' },
+        finish: { title: 'Finish contest?', message: 'Your mock contest ends now with your current score.', label: 'Finish' },
+        quit: { title: 'Forfeit duel?', message: 'Your opponent will be declared the winner. This cannot be undone.', label: 'Forfeit' },
+        cancel: { title: 'Cancel lobby?', message: 'The lobby closes and the invite link stops working.', label: 'Cancel lobby' },
+        leave: { title: 'Leave lobby?', message: 'Your seat is freed. You can rejoin with the invite link while the lobby is open.', label: 'Leave lobby' }
+    };
+
+    async function confirmAction(kind: string) {
+        const action = kind === 'finish' ? 'end' : kind;
+        const { title, label } = confirmations[kind];
+        const message = kind === 'cancel' && state?.practice ? 'The mock contest lobby closes.' : confirmations[kind].message;
+        // Standings is a native modal in the top layer; the app dialog can't sit above it.
+        const reopen = standings?.open;
+        if (reopen) standings.close();
+        const ok = await showConfirm(message, { title, confirmLabel: label, cancelLabel: 'Go back', tone: 'danger' });
+        if (ok) void update(action);
+        else if (reopen && state && !state.finished) standings.showModal();
+    }
     $: editing = host && !state?.started && !state?.finished;
     $: totalProblems = state ? state.randomPicks.reduce((n, pick) => n + pick.count, state.problems.length) : 0;
     $: startHint = [
@@ -45,7 +65,7 @@
         busy && 'Updating the lobby…'
     ].filter(Boolean).join(' ');
     $: current = state?.problems.find(p => p.slug === problem);
-    $: result = state?.finished && !state.started ? 'Lobby cancelled' : state?.practice ? 'Practice complete' : state?.winner ? player(state, state.winner) + ' wins' : 'Draw';
+    $: result = state?.finished && !state.started ? 'Lobby cancelled' : state?.practice ? 'Contest complete' : state?.winner ? player(state, state.winner) + ' wins' : 'Draw';
 
     function dismissStandings(event: MouseEvent) {
         // The backdrop and the dialog padding both target the dialog itself.
@@ -85,7 +105,7 @@
             const token = sessionStorage.getItem('duel:' + room);
             const response = await fetch('/api/duel', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action, address, id: room, token, slug: target, value, pick, name: name.trim() || undefined })
+                body: JSON.stringify({ action, address, id: room, token, slug: target, value, pick, name: name.trim() || undefined, practice: action === 'create' && practice || undefined })
             });
             const data = await response.json();
             if (request !== generation) return;
@@ -117,7 +137,6 @@
             if (next.started && next.you && !problem) {
                 problem = next.problems[0].slug;
             }
-            if (next.started !== state?.started) confirming = '';
             state = next;
             if (showResults) {
                 await tick();
@@ -180,7 +199,7 @@
         {#key current.slug}
             <DuelEditor bind:statementWidth bind:judging {room} player={state.you} slug={current.slug} title={current.title} locked={state.finished || !!current.solvedBy} />
         {/key}
-        <dialog on:close={() => confirming = ''} aria-label={state.practice ? 'Practice' : 'Standings'} bind:this={standings}>
+        <dialog aria-label={state.practice ? 'Problems' : 'Standings'} bind:this={standings}>
             {@render board()}
         </dialog>
     {:else}
@@ -195,23 +214,19 @@
         </datalist>
     {/if}
     {#if current}
-        <nav><strong>{state?.practice ? 'Practice' : 'Standings'}</strong><button class="quiet" on:click={() => standings.close()}>Close</button></nav>
+        <nav><strong>{state?.practice ? 'Problems' : 'Standings'}</strong><button class="quiet" on:click={() => standings.close()}>Close</button></nav>
     {:else}
-        <nav><strong>Cojudge</strong><span>{state?.practice ? 'SOLO / PRACTICE' : '1V1 / DUEL'}</span></nav>
+        <nav><strong>Cojudge</strong><span>{state?.practice ? 'SOLO / MOCK CONTEST' : '1V1 / DUEL'}</span></nav>
     {/if}
     <header>
         <div>
             <small>{state?.finished ? 'FINAL SCORE' : state?.started ? '● LIVE' : 'LOBBY'}</small>
-            <h1>{state?.finished ? result : state?.practice ? 'Timed practice' : state?.started ? 'Duel in progress' : room ? 'Duel lobby' : 'Opening lobby…'}</h1>
+            <h1>{state?.finished ? result : state?.practice ? 'Mock contest' : state?.started ? 'Duel in progress' : room ? 'Duel lobby' : 'Opening lobby…'}</h1>
         </div>
         {#if state && !state.finished}<div class="timer"><small>{state.started ? 'TIME LEFT' : 'TIME LIMIT'}</small><b>{clock(state.remaining)}</b></div>{/if}
     </header>
-    {#if editing && state && !state.players[1]}
-        <label class="practice"><input type="checkbox" checked={state.practice} disabled={busy}
-            on:change={e => update('practice', '', e.currentTarget.checked ? 1 : 0)} /> Practice mode</label>
-    {/if}
     {#if state?.practice && !state.started && !state.finished}
-        <p>Practice solo against the clock. Your regular problem progress stays unchanged.</p>
+        <p>Solve against the clock on your own. Your regular problem progress stays unchanged.</p>
     {:else if !current && !state?.finished}<p>First accepted solution claims the points. Highest score when time runs out wins.</p>{/if}
     {#if message}<p role="alert">{message}</p>{/if}
     {#if !room && message}
@@ -291,11 +306,11 @@
                         <div class="start-hint">
                             <Tooltip text={startHint}>
                                 <span id="duel-start-hint" hidden>{startHint}</span>
-                                <button disabled aria-describedby="duel-start-hint">{state.practice ? 'Start practice' : 'Start duel'}</button>
+                                <button disabled aria-describedby="duel-start-hint">{state.practice ? 'Start contest' : 'Start duel'}</button>
                             </Tooltip>
                         </div>
                     {:else}
-                        <button on:click={() => update('start')}>{state.practice ? 'Start practice' : 'Start duel'}</button>
+                        <button on:click={() => update('start')}>{state.practice ? 'Start contest' : 'Start duel'}</button>
                     {/if}
                 </div>
             </section>
@@ -369,17 +384,11 @@
             {/if}
         {:else if state.you}
             <div class="line controls">
-                {#if confirming}
-                    <span>{confirming === 'end' ? 'Finish now using the current scores?' :
-                        confirming === 'quit' ? 'Forfeit and give your opponent the win?' :
-                        confirming === 'cancel' ? 'Cancel this lobby?' : 'Leave and free your seat?'}</span>
-                    <button class="quiet" on:click={() => confirming = ''}>Go back</button>
-                    <button disabled={busy} on:click={() => { void update(confirming); confirming = ''; }}>Confirm</button>
-                {:else if state.started}
-                    {#if host}<button class="quiet" on:click={() => confirming = 'end'}>{state.practice ? 'Finish practice' : 'End duel'}</button>{/if}
-                    {#if !state.practice}<button class="quiet" on:click={() => confirming = 'quit'}>Forfeit</button>{/if}
+                {#if state.started}
+                    {#if host}<button class="quiet" on:click={() => confirmAction(state.practice ? 'finish' : 'end')}>{state.practice ? 'Finish contest' : 'End duel'}</button>{/if}
+                    {#if !state.practice}<button class="quiet" on:click={() => confirmAction('quit')}>Forfeit</button>{/if}
                 {:else}
-                    <button class="quiet" on:click={() => confirming = host ? 'cancel' : 'leave'}>
+                    <button class="quiet" on:click={() => confirmAction(host ? 'cancel' : 'leave')}>
                         {host ? 'Cancel lobby' : 'Leave lobby'}
                     </button>
                 {/if}
