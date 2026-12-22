@@ -179,11 +179,10 @@
     {#if current && state?.you}
         <nav>
             <button class="quiet" on:click={() => standings.showModal()}>{state.practice ? 'Problems' : 'Standings'}</button>
-            <strong class="points">{current.points} pts</strong>
             {#if state.practice}
-                <strong>Score: {state.players[0].score} pts</strong>
+                <strong class="total">Score: {state.players[0].score} pts</strong>
             {:else}
-                <strong>{state.players.map(p => p.name + ' ' + p.score).join('  ·  ')}</strong>
+                <strong class="total">{state.players.map(p => p.name + ' ' + p.score).join('  ·  ')}</strong>
             {/if}
             {#if state.finished}
                 <strong>{result}</strong>
@@ -197,7 +196,7 @@
         {:else if claim}<p role="status">{claim}</p>{/if}
         {#if message}<p role="alert">{message}</p>{/if}
         {#key current.slug}
-            <DuelEditor bind:statementWidth bind:judging {room} player={state.you} slug={current.slug} title={current.title} locked={state.finished || !!current.solvedBy} />
+            <DuelEditor bind:statementWidth bind:judging {room} player={state.you} slug={current.slug} title={current.title} points={current.points} locked={state.finished || !!current.solvedBy} />
         {/key}
         <dialog aria-label={state.practice ? 'Problems' : 'Standings'} bind:this={standings}>
             {@render board()}
@@ -454,7 +453,7 @@
         flex-direction: column;
         overflow: hidden;
     }
-    .points { color: var(--color-primary); margin-right: auto; }
+    .total { margin-left: auto; }
     dialog {
         margin: auto;
         width: min(820px, 94vw);

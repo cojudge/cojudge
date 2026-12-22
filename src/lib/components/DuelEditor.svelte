@@ -15,6 +15,7 @@
     export let player: string;
     export let slug: string;
     export let title: string;
+    export let points = 0;
     export let locked: boolean;
     export let judging = false;
 
@@ -97,7 +98,7 @@
     <div class="workspace" bind:this={workspace} style:--width={statementWidth + "%"} class:expanded={!problemVisible}>
         {#if problemVisible}
             <article>
-                <h2>{title}</h2>
+                <h2>{title}{#if points}<span class="points" class:solved={locked} title="Points for solving this problem">{locked ? '✓ ' : ''}{points} pts</span>{/if}</h2>
                 <div class="markdown-body">{@html markdown.parse(problem.statement, { async: false })}</div>
                 {#each problem.examples as example, i}
                     <h3>Example {i + 1}</h3>
@@ -169,6 +170,8 @@
     article { padding: 20px; overflow: auto; overflow-wrap: anywhere; }
     h3 { font-weight: 600; margin: 16px 0 6px; }
     h2 { margin-bottom: 12px; font-size: 21px; font-weight: 650; }
+    .points { margin-left: 10px; padding: 2px 8px; border-radius: 999px; font-size: 13px; font-weight: 600; vertical-align: middle; white-space: nowrap; color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 12%, transparent); }
+    .points.solved { color: var(--color-text-secondary); background: var(--color-border); }
     .solution { display: flex; flex-direction: column; min-height: 0; }
     .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; }
     select { padding: 6px 10px; border-radius: 7px; background: var(--color-bg); color: inherit; border: 1px solid var(--color-border); }
