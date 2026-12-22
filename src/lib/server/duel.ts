@@ -75,6 +75,11 @@ export class Duel {
     mode: DuelMode = 'duel';
     /** Contest only: refuse new joins. */
     locked = false;
+    /**
+     * Invite-link guests normally run code only in Docker. A host who trusts everyone
+     * in the room may let guest code use local runtimes, which run unsandboxed as the host.
+     */
+    guestsUnsandboxed = false;
     /** Contest only: whether the host also competes or just organizes (default). */
     hostCompetes = false;
     private banned = new Set<string>();
@@ -142,6 +147,12 @@ export class Duel {
         if (!target) error(404, 'Player not found.');
         this.banned.add(target.token);
         this.players = this.players.filter(p => p !== target);
+    }
+
+    allowUnsandboxedGuests(token: string, allow: boolean) {
+        if (this.seat(token) !== this.host) error(403, 'Only the host can change how guest code runs.');
+        if (this.state().finished) error(409, 'This session has ended.');
+        this.guestsUnsandboxed = allow;
     }
 
     lock(token: string, locked: boolean) {
@@ -310,21 +321,33 @@ export class Duel {
             } catch (e) { console.error('[duel] could not save contest history', e); }
         }
         const elapsed = this.begun ? Math.max(0, Math.floor((Math.min(Date.now(), this.deadline) - this.started) / 1000)) : 0;
+        // During the start countdown nobody (host included) may see which problems were drawn.
+        const hidden = this.started && !this.begun && !this.endedAt;
         return { id: this.id, mode: this.mode, practice: this.practice, exclusive: this.exclusive, locked: this.locked,
             host: this.host.id, hostCompetes: this.competitors.includes(this.host), hostName: this.host.name,
+            guestsUnsandboxed: this.guestsUnsandboxed,
             capacity: capacity[this.mode], penaltyMinutes,
-            elapsed, you: token ? this.seat(token).id : undefined, players, problems,
+            elapsed, you: token ? this.seat(token).id : undefined, players, problems: hidden ? [] : problems,
+            hiddenProblems: hidden ? problems.length : 0,
             randomPicks: this.pools.map(({ id, label, count, points }) => ({ id, label, count, points })),
             forfeited: this.forfeited, duration: this.duration, countdown: this.countdown, startsIn,
             // Clients treat `started` as "the clock is running", so hide it during the countdown.
             started: this.begun ? this.started : 0, remaining, finished, winner };
     }
 
+    /** Statements are only served once the clock runs (never during the start countdown). */
+    readableProblem(token: string, slug: string) {
+        this.seat(token);
+        // Checked first so guessing slugs can't reveal which problems were drawn.
+        if (this.started && !this.begun && !this.endedAt) error(409, 'The contest hasn’t started yet.');
+        if (!this.problems.has(slug)) error(404, 'Problem is not in this duel.');
+    }
+
     activeProblem(token: string, slug: string) {
         const seat = this.seat(token);
+        if (!this.begun || Date.now() >= this.deadline) error(409, this.started && !this.begun ? 'The contest hasn’t started yet.' : 'Duel is not running.');
         const problem = this.problems.get(slug);
         if (!problem) error(404, 'Problem is not in this duel.');
-        if (!this.begun || Date.now() >= this.deadline) error(409, this.started && !this.begun ? 'The contest hasn’t started yet.' : 'Duel is not running.');
         if (seat.left) error(409, 'You left this contest.');
         if (!this.competitors.includes(seat)) error(403, 'Organizers don’t compete in this contest.');
         if (this.exclusive && problem.solvedBy) error(409, 'Problem already claimed.');

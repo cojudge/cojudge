@@ -384,4 +384,35 @@ describe('contests', () => {
         expect(solo.state().startsIn).toBe(0);
         solo.activeProblem(solo.host.token, 'a');
     });
+
+    it('hides drawn problems and statements from everyone during the countdown', () => {
+        vi.useFakeTimers();
+        const room = createDuel();
+        const host = room.host.token;
+        room.setMode(host, 'contest');
+        room.configure(host, 'set-countdown', '', 30);
+        room.addRandom(host, pick, catalog);
+        const p0 = room.join('P0').token;
+        room.configure(host, 'start');
+        for (const token of [host, p0, undefined]) {
+            expect(room.state(token)).toMatchObject({ problems: [], hiddenProblems: room.problems.size, randomPicks: [] });
+        }
+        const slug = [...room.problems.keys()][0];
+        rejects(() => room.readableProblem(p0, slug), /hasn’t started/);
+        rejects(() => room.readableProblem(host, slug), /hasn’t started/);
+        rejects(() => room.readableProblem(p0, 'not-drawn'), /hasn’t started/); // no membership oracle
+        vi.advanceTimersByTime(30000);
+        expect(room.state(p0)).toMatchObject({ hiddenProblems: 0 });
+        expect(room.state(p0).problems.map(p => p.slug)).toContain(slug);
+        room.readableProblem(p0, slug);
+    });
+
+    it('lets only the host allow unsandboxed guest code', () => {
+        const { room, host, tokens: [p0] } = contest(1);
+        expect(room.state().guestsUnsandboxed).toBe(false);
+        expect(() => room.allowUnsandboxedGuests(p0, true)).toThrow();
+        room.allowUnsandboxedGuests(host, true);
+        expect(room.state().guestsUnsandboxed).toBe(true);
+    });
 });
+

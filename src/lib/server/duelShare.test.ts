@@ -45,3 +45,11 @@ it('keeps network execution isolated across async work and revokes access', asyn
     expect(sharedInvite(room.id)).toBeUndefined();
     await expect(fetch(invite)).rejects.toThrow();
 });
+
+import { guestSafeError } from './duelShare';
+it('never shows invite guests the host’s paths or Docker setup', () => {
+    expect(guestSafeError('Execution failed: details: connect ENOENT /Users/alex/.orbstack/run/docker.sock'))
+        .toMatch(/Docker isn’t running on the host/);
+    expect(guestSafeError('Compile error in /home/alex/cojudge/tmp/Main.java line 3')).toBe('Compile error in <host path> line 3');
+    expect(guestSafeError('Wrong answer on test 2')).toBe('Wrong answer on test 2');
+});

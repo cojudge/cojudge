@@ -55,6 +55,7 @@ function display(state) {
   if (state.practice && state.finished && state.players[0]) console.log(breakdown(state.problems, state.players[0]));
   if (!state.practice && !state.started && state.players.filter(p => p.id !== state.host).length < 1) console.log('Waiting for players');
   for (const pick of state.randomPicks || []) console.log(`${pick.count} × Random · ${pick.label} · revealed at start`);
+  if (state.hiddenProblems) console.log(`${state.hiddenProblems} problem(s) · revealed when the clock starts`);
   for (const p of state.problems) {
     const status = contest ? `${p.solvers} solved` : player(p.solvedBy) || 'Open';
     console.log(`${p.slug} · ${p.points} pts · ${status}`);

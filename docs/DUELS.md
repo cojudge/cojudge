@@ -115,7 +115,7 @@ The duel editor saves a separate draft per player, room, problem and language in
 Players on other computers need to reach the host's server:
 
 - **Web server:** start it on all interfaces, e.g. `COJUDGE_DUELS=1 npm run dev -- --host 0.0.0.0` (or `node build` with `HOST=0.0.0.0`), and allow the port through the host's firewall. If you open the lobby on `localhost`, the invite link automatically uses the host's network address; pick another one from the menu next to **Invite link** (for example a Tailscale address) if needed.
-- **Desktop app:** choose your network interface under **Guest access → Create invite**. Guest code runs in Docker on the host.
+- **Desktop app:** choose your network interface under **Guest access → Create invite**. Guest code runs in Docker on the host (Docker Desktop or OrbStack must be running). If everyone with the link is trusted, tick **Let guests run code without Docker** to use your local runtimes instead; their programs then run unsandboxed as you.
 - Players join from a browser with the invite link, or with `cojudge duel join INVITE_URL`. Their code runs on the host, so only play with people you trust.
 
 ## Past contests

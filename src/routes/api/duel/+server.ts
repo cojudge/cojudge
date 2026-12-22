@@ -45,8 +45,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
     if (action === 'create' && value !== undefined) room.configure(key, 'set-timelimit', '', value);
     if (action === 'create' && slug) room.configure(key, 'add', slug, 0, title);
     if (action === 'statement') {
-        room.seat(key);
-        if (!room.problems.has(slug)) error(404, 'Problem is not in this duel.');
+        room.readableProblem(key, slug);
         const statement = await readFile(await resolveProblemFile(slug, 'statement.md'), 'utf8').catch(() => '');
         const meta = JSON.parse(await readFile(await resolveProblemFile(slug, 'metadata.json'), 'utf8'));
         // Allowlist the fields needed by the editor. Never send hints or solutions.
@@ -74,6 +73,8 @@ export const POST: RequestHandler = async ({ request, url }) => {
         const who = target ?? slug;
         if (typeof who !== 'string') error(400, 'Choose a player to remove.');
         room.kick(key, who);
+    } else if (action === 'guest-local') {
+        room.allowUnsandboxedGuests(key, value === 1);
     } else if (action === 'lock' || action === 'unlock') {
         room.lock(key, action === 'lock');
     } else if (action === 'rename') {

@@ -77,6 +77,13 @@
         await confirmed(title, message, label, () => update(action));
     }
 
+    async function toggleUnsandboxed(allow: boolean) {
+        if (allow && !await showConfirm('Guest programs will run directly on this computer as your user, with access to your files and network. Only do this if you trust everyone who has the invite link.', {
+            title: 'Run guest code without Docker?', confirmLabel: 'Allow', cancelLabel: 'Keep Docker only', tone: 'danger'
+        })) return;
+        await update('guest-local', '', allow ? 1 : 0);
+    }
+
     async function kick(id: string, name: string) {
         await confirmed('Remove ' + name + '?', name + ' leaves the ' + noun + ' and that seat can’t come back.' + (contest ? ' Lock joins to stop new players using the invite.' : ''), 'Remove', () => update('kick', id));
     }
@@ -96,7 +103,7 @@
         const total = Math.max(0, Math.floor(min || 0)) * 60 + Math.max(0, Math.min(59, Math.floor(sec || 0)));
         if (total !== state?.countdown) void update('set-countdown', '', total);
     }
-    $: totalProblems = state ? state.randomPicks.reduce((n, pick) => n + pick.count, state.problems.length) : 0;
+    $: totalProblems = state ? state.randomPicks.reduce((n, pick) => n + pick.count, state.problems.length + state.hiddenProblems) : 0;
     $: startHint = [
         !state?.practice && guestCount < 1 && 'Waiting for another player to join.',
         !totalProblems && 'Add at least one problem.',
@@ -284,7 +291,7 @@
     <header>
         <div>
             <h1>{state?.finished ? result : state?.startsIn ? (contest ? 'Contest' : 'Duel') + ' starting…' : state?.practice ? 'Mock contest' : state?.started ? (contest ? 'Contest' : 'Duel') + ' in progress' : room && state ? (contest ? 'Contest' : 'Duel') + ' lobby' : 'Opening lobby…'}</h1>
-            {#if !current && !state?.finished && !state?.started && !state?.startsIn}
+            {#if state && !current && !state.finished && !state.started && !state.startsIn}
                 <p class="sub">{state?.practice ? 'Solve against the clock on your own. Regular progress stays unchanged.'
                     : contest ? `Everyone can solve every problem. Ranked by points, then penalty time (solve time + ${state?.penaltyMinutes} min per rejected submission).`
                     : 'First accepted solution claims the points. Highest score when time runs out wins.'}</p>
@@ -383,7 +390,7 @@
         {#if host && !state.practice && addresses.length && !state.finished}
             <section>
                 <h2>Guest access</h2>
-                <p>Share only on a trusted private network. Guest submissions require Docker. Your practice server stays private.</p>
+                <p>Share only on a trusted private network. Guest code runs in Docker on this computer unless you allow otherwise below. Your practice server stays private.</p>
                 {#if invite}
                     <button class="quiet" on:click={() => update('unshare')}>Stop sharing</button>
                 {:else}
@@ -394,6 +401,9 @@
                         <button disabled={busy} on:click={() => update('share')}>Create invite</button>
                     </div>
                 {/if}
+                <label class="compete unsafe"><input type="checkbox" checked={state.guestsUnsandboxed} disabled={busy}
+                    on:click|preventDefault={() => toggleUnsandboxed(!state?.guestsUnsandboxed)} />
+                    Let guests run code without Docker <span>— uses your local runtimes; their programs run as you, with access to your files</span></label>
             </section>
         {/if}
         {#if editing}
@@ -444,10 +454,10 @@
                             {#key state.countdown}
                                 <div class="countdown-input">
                                     <strong>Countdown</strong>
-                                    <input type="number" min="0" max="60" aria-label="Countdown minutes" value={countdownMin}
-                                        on:change={e => saveCountdown(e.currentTarget.valueAsNumber, countdownSec)} /> min
-                                    <input type="number" min="0" max="59" aria-label="Countdown seconds" value={countdownSec}
-                                        on:change={e => saveCountdown(countdownMin, e.currentTarget.valueAsNumber)} /> sec
+                                    <label><input type="number" min="0" max="60" aria-label="Countdown minutes" value={countdownMin}
+                                        on:change={e => saveCountdown(e.currentTarget.valueAsNumber, countdownSec)} /> min</label>
+                                    <label><input type="number" min="0" max="59" aria-label="Countdown seconds" value={countdownSec}
+                                        on:change={e => saveCountdown(countdownMin, e.currentTarget.valueAsNumber)} /> sec</label>
                                 </div>
                             {/key}
                         {/if}
@@ -505,6 +515,9 @@
                     {:else}<span>Revealed at start</span>{/if}
                 </div>
             {/each}
+            {#if state.hiddenProblems}
+                <div class="row"><strong>{state.hiddenProblems} problem{state.hiddenProblems === 1 ? '' : 's'}</strong><span>Revealed when the clock starts</span></div>
+            {/if}
             {#each state.problems as p (p.slug)}
                 <div class="row">
                     <strong>{p.title}</strong>
@@ -588,8 +601,11 @@
     .countdown { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
     .countdown b { font-size: 34px; font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; }
     .limits { display: flex; flex-direction: column; gap: 10px; }
-    .countdown-input { display: flex; align-items: center; gap: 8px; }
-    .countdown-input strong { min-width: 5.5em; }
+    /* Same label column and field spacing as DuelDuration, so the two rows line up. */
+    .countdown-input, .countdown-input label { display: flex; align-items: center; gap: 8px; }
+    .countdown-input { gap: 12px; }
+    .countdown-input strong, .limits :global(.duration > strong) { min-width: 6.5em; }
+    .countdown-input label, .limits :global(.duration > label) { min-width: 108px; }
     .countdown-input input[type=number] { width: 68px; flex: none; }
     table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
     th, td { padding: 7px 8px; text-align: center; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
@@ -601,6 +617,7 @@
     td .kick { margin: 0; }
     .compete { display: flex; align-items: center; justify-content: flex-start; gap: 8px; margin: 12px 0 4px; font-weight: 600; }
     .compete input { flex: none; width: 16px; height: 16px; padding: 0; margin: 0; }
+    .compete.unsafe { margin-top: 14px; }
     .compete span { font-weight: 400; color: var(--color-text-secondary); font-size: 14px; }
     .late { font-size: 14px; margin: 10px 0 0; }
     .hint { font-size: 13px; margin: 6px 0 0; }

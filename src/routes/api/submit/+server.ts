@@ -1,4 +1,4 @@
-import { guestRoom } from '$lib/server/duelShare';
+import { guestRoom, guestSafeError } from '$lib/server/duelShare';
 import { getDuel } from '$lib/server/duel';
 import { duelsEnabled } from '$lib/server/duelsEnabled';
 import { error, json } from '@sveltejs/kit';
@@ -383,7 +383,8 @@ export const GET: RequestHandler = async ({ url }) => {
         return json({ ready: true, timeout: true, timeoutTestCase: job.timeoutTestCase });
     }
     if (job.status === 'error') {
-        return json({ ready: true, error: job.error || 'Submission failed', errorTestCase: job.errorTestCase, errorTestIndex: job.errorTestIndex }, { status: 400 });
+        const message = job.error || 'Submission failed';
+        return json({ ready: true, error: job.room ? guestSafeError(message) : message, errorTestCase: job.errorTestCase, errorTestIndex: job.errorTestIndex }, { status: 400 });
     }
     return json({
         ready: true,

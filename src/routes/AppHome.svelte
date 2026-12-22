@@ -3063,8 +3063,9 @@
         transition: background-color 0.15s ease;
     }
     .update-row { display: flex; }
-    .update-row .dropdown-item { flex: 1; min-width: 0; padding-right: 0.25rem; flex-wrap: wrap; }
-    .update-row .dropdown-item-content { white-space: normal; overflow-wrap: anywhere; }
+    /* Keep the "New" badge beside the label; only the label may wrap. */
+    .update-row .dropdown-item { flex: 1; min-width: 0; padding-right: 0.25rem; }
+    .update-row .dropdown-item-content { flex: 1 1 auto; white-space: normal; overflow-wrap: anywhere; }
     .update-row svg { flex-shrink: 0; }
     .update-row :global(.tooltip-box.showtop) {
         left: auto;

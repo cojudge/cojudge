@@ -48,6 +48,18 @@ async function probeAddresses(port: number) {
     return { all: ips, open: ips.filter((_, i) => open[i]) };
 }
 
+/**
+ * Error text for invite-link guests: never reveal the host's paths, user name or
+ * Docker setup. A missing Docker engine gets an explanation the guest can relay.
+ */
+export function guestSafeError(message: string) {
+    if (/docker|\.sock|ENOENT|ECONNREFUSED|EACCES/i.test(message))
+        return 'The host can’t judge guest code right now: Docker isn’t running on the host’s computer. Ask the host to start Docker (or OrbStack) and try again.';
+    return message
+        .replace(/(?:[A-Za-z]:\\|\/)(?:Users|home|root|private|var\/folders)[^\s'"`)]*/g, '<host path>')
+        .replace(/[A-Za-z]:\\[^\s'"`)]+/g, '<host path>');
+}
+
 export function sharedInvite(id: string) {
     return shares.get(id)?.invite;
 }
