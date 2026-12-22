@@ -2,6 +2,20 @@
 
 The host plays against one guest. The first accepted submission for each problem claims its points. The server must finish judging before the deadline, including the last batch of tests. Later submissions cannot steal points. The higher score wins at zero, even if problems remain open. Equal scores draw. The clock continues if every problem is claimed.
 
+## Solo timed practice
+
+Enable **Practice mode** in the lobby before anyone joins. This closes any shared invite. Choose specific problems or random picks, set the time and points, then select **Start practice**. Open **Problems** to switch problems or finish early. The final summary shows points, problems solved and elapsed time. Practice here stays separate from regular progress.
+
+```sh
+cojudge duel host --practice
+cojudge duel host add two-sum
+cojudge duel host set-timelimit 30m
+cojudge duel host start
+cojudge duel status
+```
+
+Use the usual duel submit command. Both `cojudge duel host end` and `cojudge duel quit` finish a solo session without a forfeit.
+
 ## Host or join in the desktop app
 
 Open **Duel** below **Game** in the home menu. **Host duel** opens a separate window. The lobby opens directly. Set the display name, problems, scores and time there. The native app keeps its regular server private.

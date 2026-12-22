@@ -50,6 +50,7 @@ export class Duel {
     readonly id = randomUUID();
     readonly host: Player;
     guest?: Player;
+    practice = false;
     readonly problems = new Map<string, Problem>();
     private pools: Pool[] = [];
     duration = 1800;
@@ -62,6 +63,7 @@ export class Duel {
 
     join(name = 'Guest') {
         if (this.endedAt) error(409, 'Lobby cancelled.');
+        if (this.practice) error(409, 'Practice sessions are solo.');
         if (this.guest) error(409, 'Both seats are taken.');
         return this.guest = player(name);
     }
@@ -131,8 +133,13 @@ export class Duel {
                 if (!Number.isInteger(value) || value < 1 || value > 86400) error(400, 'Choose 1 second to 24 hours.');
                 this.duration = value;
                 break;
+            case 'practice':
+                if (this.guest) error(409, 'A guest has already joined.');
+                this.practice = value === 1;
+                break;
             case 'start':
-                if (!this.guest || !this.size) error(409, 'Add a problem and wait for a guest.');
+                if (this.practice && !this.size) error(409, 'Add a problem before starting practice.');
+                if (!this.practice && (!this.guest || !this.size)) error(409, 'Add a problem and wait for a guest.');
                 for (const p of matchPools(this.pools, this.problems, true)) this.problems.set(p.slug, p);
                 this.pools = [];
                 this.started = Date.now();
@@ -152,7 +159,7 @@ export class Duel {
             this.guest = undefined;
             return;
         }
-        if (this.started && action === 'quit') this.forfeited = seat.id;
+        if (!this.practice && this.started && action === 'quit') this.forfeited = seat.id;
         this.endedAt = Date.now();
         this.expires = this.endedAt + retention;
     }
@@ -167,9 +174,10 @@ export class Duel {
         const remaining = this.endedAt ? 0 : this.started ? Math.max(0, Math.ceil((this.deadline - Date.now()) / 1000)) : this.duration;
         const finished = remaining === 0;
         const winner = this.forfeited ? players.find(p => p.id !== this.forfeited)!.id
-            : finished && this.started && players[0].score !== players[1].score
+            : finished && this.started && this.guest && players[0].score !== players[1].score
             ? players[players[0].score > players[1].score ? 0 : 1].id : null;
-        return { id: this.id, you: token ? this.seat(token).id : undefined, players, problems,
+        const elapsed = this.started ? Math.floor((Math.min(Date.now(), this.deadline) - this.started) / 1000) : 0;
+        return { id: this.id, practice: this.practice, elapsed, you: token ? this.seat(token).id : undefined, players, problems,
             randomPicks: this.pools.map(({ id, label, count, points }) => ({ id, label, count, points })),
             forfeited: this.forfeited, duration: this.duration, started: this.started, remaining, finished, winner };
     }

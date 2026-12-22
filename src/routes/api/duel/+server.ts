@@ -10,7 +10,7 @@ import { duelsEnabled } from '$lib/server/duelsEnabled';
 
 export const POST: RequestHandler = async ({ request }) => {
     if (!duelsEnabled()) error(403, 'Enable COJUDGE_DUELS=1 on the host server.');
-    const { action, slug, id, token, value, name, address, pick } = await request.json();
+    const { action, slug, id, token, value, name, address, pick, practice } = await request.json();
     const remote = guestRoom.getStore();
     if (remote && (remote !== id || !['join', 'state', 'statement', 'quit', 'leave'].includes(action)))
         error(403, 'This invite only permits participating in its duel.');
@@ -39,6 +39,8 @@ export const POST: RequestHandler = async ({ request }) => {
     const room = action === 'create' ? createDuel(name?.trim()) : getDuel(id);
     if (remote && room.host.token === token) error(403, 'Host access is local only.');
     const key = action === 'create' ? room.host.token : action === 'join' ? room.join(name?.trim()).token : token;
+    if (action === 'create' && practice === true) room.configure(key, 'practice', '', 1);
+    if (room.practice && key !== room.host.token) error(403, 'Private practice session.');
     if (action === 'create' && value !== undefined) room.configure(key, 'set-timelimit', '', value);
     if (action === 'create' && slug) room.configure(key, 'add', slug, 0, title);
     if (action === 'statement') {
@@ -71,11 +73,12 @@ export const POST: RequestHandler = async ({ request }) => {
         if (!pick || key !== room.host.token) error(403, 'Only the host can add random picks.');
         room.addRandom(key, pick, await loadAllProblemSummaries());
     } else if (action === 'share' || action === 'unshare') {
-        if (!desktopHost) error(403, 'Only the desktop host can manage invites.');
+        if (!desktopHost || room.practice) error(403, 'Only the desktop host can manage invites.');
         if (action === 'share') await shareRoom(room, address);
         else stopSharing(room.id);
     } else if (!['create', 'join', 'state'].includes(action)) {
         room.configure(key, action, slug, value, title);
+        if (action === 'practice' && room.practice) stopSharing(room.id);
     }
     return json({ ...room.state(key), token: ['create', 'join'].includes(action) ? key : undefined, ...(desktopHost ? {
         addresses: addresses(), invite: sharedInvite(room.id)

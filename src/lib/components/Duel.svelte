@@ -38,13 +38,13 @@
     $: editing = host && !state?.started && !state?.finished;
     $: totalProblems = state ? state.randomPicks.reduce((n, pick) => n + pick.count, state.problems.length) : 0;
     $: startHint = [
-        !state?.players[1] && 'Waiting for a guest to join.',
+        !state?.practice && !state?.players[1] && 'Waiting for a guest to join.',
         !totalProblems && 'Add at least one problem.',
         timePending && 'Apply the time limit.',
         busy && 'Updating the lobby…'
     ].filter(Boolean).join(' ');
     $: current = state?.problems.find(p => p.slug === problem);
-    $: result = state?.finished && !state.started ? 'Lobby cancelled' : state?.winner ? player(state, state.winner) + ' wins' : 'Draw';
+    $: result = state?.finished && !state.started ? 'Lobby cancelled' : state?.practice ? 'Practice complete' : state?.winner ? player(state, state.winner) + ' wins' : 'Draw';
 
     function dismissStandings(event: MouseEvent) {
         // The backdrop and the dialog padding both target the dialog itself.
@@ -152,19 +152,20 @@
 <main class:playing={!!current}>
     {#if current && state?.you}
         <nav>
-            <button class="quiet" on:click={() => standings.showModal()}>Standings</button>
+            <button class="quiet" on:click={() => standings.showModal()}>{state.practice ? 'Problems' : 'Standings'}</button>
             <strong class="points">{current.points} pts</strong>
             <strong>{state.players.map(p => p.name + ' ' + p.score).join('  ·  ')}</strong>
             <strong>{state.finished ? result : clock(state.remaining)}</strong>
         </nav>
         {#if current.solvedBy}
-            <p role="status">{player(state, current.solvedBy)} claimed this problem. Return to standings to choose another.</p>
+            <p role="status">{state.practice ? 'Solved. Open Problems to choose another.' :
+                player(state, current.solvedBy) + ' claimed this problem. Return to standings to choose another.'}</p>
         {:else if claim}<p role="status">{claim}</p>{/if}
         {#if message}<p role="alert">{message}</p>{/if}
         {#key current.slug}
             <DuelEditor bind:statementWidth bind:judging {room} player={state.you} slug={current.slug} title={current.title} locked={state.finished || !!current.solvedBy} />
         {/key}
-        <dialog on:close={() => confirming = ''} aria-label="Standings" bind:this={standings}>
+        <dialog on:close={() => confirming = ''} aria-label={state.practice ? 'Practice' : 'Standings'} bind:this={standings}>
             {@render board()}
         </dialog>
     {:else}
@@ -179,22 +180,28 @@
         </datalist>
     {/if}
     {#if current}
-        <nav><strong>Standings</strong><button class="quiet" on:click={() => standings.close()}>Close</button></nav>
+        <nav><strong>{state?.practice ? 'Practice' : 'Standings'}</strong><button class="quiet" on:click={() => standings.close()}>Close</button></nav>
     {:else}
-        <nav><strong>Cojudge</strong><span>1V1 &nbsp; / &nbsp; DUEL</span></nav>
+        <nav><strong>Cojudge</strong><span>{state?.practice ? 'SOLO / PRACTICE' : '1V1 / DUEL'}</span></nav>
     {/if}
     <header>
         <div>
             <small>{state?.finished ? 'FINAL SCORE' : state?.started ? '● LIVE' : 'LOBBY'}</small>
-            <h1>{state?.finished ? result : state?.started ? 'Duel in progress' : room ? 'Duel lobby' : 'Opening lobby…'}</h1>
+            <h1>{state?.finished ? result : state?.practice ? 'Timed practice' : state?.started ? 'Duel in progress' : room ? 'Duel lobby' : 'Opening lobby…'}</h1>
         </div>
         {#if state && !state.finished}<div class="timer"><small>{state.started ? 'TIME LEFT' : 'TIME LIMIT'}</small><b>{clock(state.remaining)}</b></div>{/if}
     </header>
-    {#if !current && !state?.finished}<p>First accepted solution claims the points. Highest score when time runs out wins.</p>{/if}
+    {#if editing && state && !state.players[1]}
+        <label class="practice"><input type="checkbox" checked={state.practice} disabled={busy}
+            on:change={e => update('practice', '', e.currentTarget.checked ? 1 : 0)} /> Practice mode</label>
+    {/if}
+    {#if state?.practice && !state.started && !state.finished}
+        <p>Practice solo against the clock. Your regular problem progress stays unchanged.</p>
+    {:else if !current && !state?.finished}<p>First accepted solution claims the points. Highest score when time runs out wins.</p>{/if}
     {#if message}<p role="alert">{message}</p>{/if}
     {#if !room && message}
         <button on:click={() => update('create')}>Open empty lobby</button>
-    {:else if state && !state.finished && !state.you && state.players.length === 1}
+    {:else if state && !state.practice && !state.finished && !state.you && state.players.length === 1}
         <section>
             <h2>Take the guest seat</h2>
             <p>Play only with someone you trust. The host’s server runs the code you submit.</p>
@@ -205,15 +212,25 @@
         </section>
     {/if}
     {#if state}
-        <div class="scores">
-            {#each [state.players[0], state.players[1]] as p, i}
-                <section class:guest={i === 1}>
-                    <small>{i ? 'GUEST' : 'HOST'} {p && p.id === state.you ? ' · YOU' : ''}</small>
-                    <div class="line"><h2>{p?.name || (state.finished ? 'No guest' : 'Waiting for guest…')}</h2><b>{p?.score ?? '–'} <em>pts</em></b></div>
+        {#if state.practice}
+            {#if state.started}
+                <section class="line controls">
+                    <b>{state.players[0].score} pts</b>
+                    <strong>{state.problems.filter(p => p.solvedBy).length} / {totalProblems} solved</strong>
+                    <span>{clock(state.elapsed)} elapsed</span>
                 </section>
-            {/each}
-        </div>
-        {#if host && addresses.length && !state.finished}
+            {/if}
+        {:else}
+            <div class="scores">
+                {#each [state.players[0], state.players[1]] as p, i}
+                    <section class:guest={i === 1}>
+                        <small>{i ? 'GUEST' : 'HOST'} {p && p.id === state.you ? ' · YOU' : ''}</small>
+                        <div class="line"><h2>{p?.name || (state.finished ? 'No guest' : 'Waiting for guest…')}</h2><b>{p?.score ?? '–'} <em>pts</em></b></div>
+                    </section>
+                {/each}
+            </div>
+        {/if}
+        {#if host && !state.practice && addresses.length && !state.finished}
             <section>
                 <h2>Guest access</h2>
                 <p>Share only on a trusted private network. Guest submissions require Docker. Your practice server stays private.</p>
@@ -236,7 +253,7 @@
                     <input id="host-name" placeholder={state.players[0].name} maxlength="32" bind:value={name} />
                     <button class="quiet" disabled={busy || !name.trim()}>Save name</button>
                 </form>
-                {#if invite}
+                {#if invite && !state.practice}
                 <label for="invite">Invite link</label>
                 <div class="line">
                     <input id="invite" readonly value={invite} on:click={e => e.currentTarget.select()} />
@@ -258,11 +275,12 @@
                     {#if startHint}
                         <div class="start-hint">
                             <Tooltip text={startHint}>
-                                <button disabled aria-description={startHint}>Start duel</button>
+                                <span id="duel-start-hint" hidden>{startHint}</span>
+                                <button disabled aria-describedby="duel-start-hint">{state.practice ? 'Start practice' : 'Start duel'}</button>
                             </Tooltip>
                         </div>
                     {:else}
-                        <button on:click={() => update('start')}>Start duel</button>
+                        <button on:click={() => update('start')}>{state.practice ? 'Start practice' : 'Start duel'}</button>
                     {/if}
                 </div>
             </section>
@@ -281,7 +299,7 @@
                         <option value="random">Random pick</option>
                         <option value="specific">Specific problem</option>
                     </select>
-                {:else}
+                {:else if !state.practice}
                     <span>{state.problems.filter(p => p.solvedBy).length} / {totalProblems} claimed</span>
                 {/if}
             </div>
@@ -321,24 +339,24 @@
                                 problem = p.slug;
                                 claim = '';
                             }}>{problem === p.slug ? 'Resume' : 'Solve →'}</button>
-                        {:else}<span>{state.started ? 'Unclaimed' : 'Ready'}</span>{/if}
+                        {:else}<span>{state.started ? (state.practice ? 'Unsolved' : 'Unclaimed') : 'Ready'}</span>{/if}
                     {/if}
                 </div>
             {/each}
             {#if !totalProblems}<p>No problems added yet.</p>{/if}
         </section>
-        <footer>Duel ID &nbsp; {room}</footer>
+        {#if !state.practice}<footer>Duel ID &nbsp; {room}</footer>{/if}
         {#if state.you && !state.finished}
             <div class="line controls">
                 {#if confirming}
                     <span>{confirming === 'end' ? 'Finish now using the current scores?' :
                         confirming === 'quit' ? 'Forfeit and give your opponent the win?' :
-                        confirming === 'cancel' ? 'Cancel this lobby for everyone?' : 'Leave and free your seat?'}</span>
+                        confirming === 'cancel' ? 'Cancel this lobby?' : 'Leave and free your seat?'}</span>
                     <button class="quiet" on:click={() => confirming = ''}>Go back</button>
                     <button disabled={busy} on:click={() => { void update(confirming); confirming = ''; }}>Confirm</button>
                 {:else if state.started}
-                    {#if host}<button class="quiet" on:click={() => confirming = 'end'}>End duel</button>{/if}
-                    <button class="quiet" on:click={() => confirming = 'quit'}>Forfeit</button>
+                    {#if host}<button class="quiet" on:click={() => confirming = 'end'}>{state.practice ? 'Finish practice' : 'End duel'}</button>{/if}
+                    {#if !state.practice}<button class="quiet" on:click={() => confirming = 'quit'}>Forfeit</button>{/if}
                 {:else}
                     <button class="quiet" on:click={() => confirming = host ? 'cancel' : 'leave'}>
                         {host ? 'Cancel lobby' : 'Leave lobby'}
@@ -378,6 +396,8 @@
     input { min-width: 0; flex: 1; }
     input[type=number] { width: 100px; }
     button { background: var(--color-primary); color: var(--color-primary-text); font-weight: 600; cursor: pointer; }
+    .practice { display: inline-flex; align-items: center; gap: 8px; margin-top: 16px; cursor: pointer; font-weight: 600; }
+    .practice input { width: 18px; height: 18px; accent-color: var(--color-primary); }
     .start-hint button { pointer-events: none; }
     .start-hint :global(.tooltip-box) {
         width: max-content;

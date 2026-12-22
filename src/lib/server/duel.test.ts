@@ -168,3 +168,37 @@ it('awards a forfeit to the opponent even when behind', () => {
     room.exit(guest, 'quit');
     expect(room.state()).toMatchObject({ winner: room.host.id, forfeited: room.guest?.id });
 });
+
+it('runs private timed practice with random picks and no opponent', () => {
+    vi.useFakeTimers();
+    const room = createDuel();
+    const host = room.host.token;
+    room.configure(host, 'practice', '', 1);
+    expect(() => room.join()).toThrow();
+    expect(() => room.configure(host, 'start')).toThrow();
+    room.addRandom(host, pick, catalog);
+    room.configure(host, 'start');
+    expect(() => room.configure(host, 'practice', '', 0)).toThrow();
+    const first = room.state().problems[0];
+    room.batch(host, first.slug, 'java', 'code', 0)(1, 1);
+    vi.advanceTimersByTime(1801000);
+    expect(room.state()).toMatchObject({ practice: true, winner: null, finished: true,
+        elapsed: 1800, players: [{ score: first.points }] });
+});
+
+it('freezes elapsed time on early solo finishes and protects occupied duels', () => {
+    vi.useFakeTimers();
+    for (const action of ['end', 'quit'] as const) {
+        const room = createDuel();
+        const host = room.host.token;
+        room.configure(host, 'practice', '', 1);
+        room.configure(host, 'add', 'a');
+        room.configure(host, 'start');
+        vi.advanceTimersByTime(42000);
+        room.exit(host, action);
+        vi.advanceTimersByTime(5000);
+        expect(room.state()).toMatchObject({ winner: null, finished: true, elapsed: 42, forfeited: undefined });
+    }
+    const { room, host } = setup();
+    expect(() => room.configure(host, 'practice', '', 1)).toThrow();
+});

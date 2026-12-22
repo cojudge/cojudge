@@ -5,7 +5,7 @@ import { getContentRoot } from '../contentPaths.js';
 import { getLangFromExt } from '../utils.js';
 
 const help = `cojudge duel — two-player contest on a running COJUDGE_DUELS=1 server
-  host [--name NAME]                  Create a duel and take the host seat
+  host [--practice] [--name NAME]                  Create a duel and take the host seat
   host add|remove SLUG                Edit the problem list
   host set SLUG POINTS                Change the default 100 points
   host set-timelimit 30m              Use seconds, m or h
@@ -26,12 +26,13 @@ function duration(input) {
 
 function display(state) {
   const player = id => state.players.find(p => p.id === id)?.name;
-  const phase = state.finished && !state.started ? 'Cancelled' : state.finished ? (state.winner ? player(state.winner) + ' wins' : 'Draw')
+  const phase = state.finished && !state.started ? 'Cancelled' : state.practice && state.finished ? 'Practice complete' : state.finished ? (state.winner ? player(state.winner) + ' wins' : 'Draw')
     : state.started ? 'Live' : 'Lobby';
-  console.log(`Duel ${state.id} · ${phase} · ${state.remaining}s left / ${state.duration}s`);
+  console.log(`${state.practice ? 'Practice' : 'Duel'} ${state.id} · ${phase} · ${state.remaining}s left / ${state.duration}s`);
   for (const p of state.players) console.log(`${p.name} (${p.id})${p.id === state.you ? ' [you]' : ''} · ${p.score} pts`);
   if (state.forfeited) console.log(player(state.forfeited) + ' forfeited.');
-  if (!state.finished && state.players.length < 2) console.log('Waiting for guest');
+  if (state.practice && state.started) console.log(`${state.problems.filter(p => p.solvedBy).length}/${state.problems.length} solved · ${state.elapsed}s elapsed`);
+  if (!state.practice && !state.finished && state.players.length < 2) console.log('Waiting for guest');
   for (const pick of state.randomPicks || []) console.log(`${pick.count} × Random · ${pick.label} · revealed at start`);
   for (const p of state.problems) console.log(`${p.slug} · ${p.points} pts · ${player(p.solvedBy) || 'Open'}`);
 }
@@ -41,7 +42,8 @@ export async function handleDuel(args, port) {
   const options = {};
   for (let i = 1; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--json') options.json = true;
+    if (arg === '--practice') options.practice = true;
+    else if (arg === '--json') options.json = true;
     else if (['--server', '--name', '--id', '--port', '-p'].includes(arg)) {
       if (!args[i + 1]) throw new Error('Missing value for ' + arg);
       options[arg.slice(2)] = args[++i];
@@ -50,6 +52,7 @@ export async function handleDuel(args, port) {
   const host = words[0] === 'host';
   if (host) words.shift();
   const [cmd = host ? 'create' : 'help', arg, file] = words;
+  if (options.practice && (!host || cmd !== 'create')) throw new Error('Use cojudge duel host --practice.');
   if (['help', '--help', '-h'].includes(cmd)) return console.log(help);
   const dir = path.join(getContentRoot(), 'duels');
   const read = file => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
@@ -82,15 +85,15 @@ export async function handleDuel(args, port) {
     if (cmd === 'join' && fs.existsSync(session())) {
       throw new Error('This profile already has a seat in this duel. Use a separate COJUDGE_CONTENT_DIR for another player.');
     }
-    const state = await api(cmd, { name: options.name });
+    const state = await api(cmd, { name: options.name, practice: options.practice });
     id = state.id;
     if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error('Invalid server response.');
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     fs.writeFileSync(session(), JSON.stringify({ server, token: state.token }), { mode: 0o600 });
     fs.writeFileSync(active, JSON.stringify({ id, server }), { mode: 0o600 });
-    state.invite = server + '/duel/' + id;
+    if (!state.practice) state.invite = server + '/duel/' + id;
     report(state);
-    if (!options.json) console.log('Invite:', state.invite);
+    if (!options.json && state.invite) console.log('Invite:', state.invite);
     return;
   }
   if (cmd === 'status' || cmd === 'watch') {
