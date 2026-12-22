@@ -1,5 +1,5 @@
 import '$lib/server/contestHistory'; // saves finished sessions to the host's history
-import { addresses, guestRoom, sharedInvite, shareRoom, stopSharing } from '$lib/server/duelShare';
+import { addresses, guestRoom, reachable, sharedInvite, shareRoom, stopSharing } from '$lib/server/duelShare';
 import { STDIO_STARTER_CODE, STDIO_PARAM, loadSamples, isStdioProblem } from '$lib/server/stdioProblem';
 import { error, json } from '@sveltejs/kit';
 import { readFile } from 'node:fs/promises';
@@ -9,7 +9,7 @@ import { loadAllCourses, loadAllProblemSummaries } from '$lib/server/courseCatal
 import { resolveProblemFile } from '$lib/server/contentPaths';
 import { duelsEnabled } from '$lib/server/duelsEnabled';
 
-export const POST: RequestHandler = async ({ request }) => {
+export const POST: RequestHandler = async ({ request, url }) => {
     if (!duelsEnabled()) error(403, 'Enable COJUDGE_DUELS=1 on the host server.');
     const { action, slug, id, token, value, name, address, pick, practice, mode, target } = await request.json();
     const remote = guestRoom.getStore();
@@ -90,8 +90,14 @@ export const POST: RequestHandler = async ({ request }) => {
         room.configure(key, action, slug, value, title);
     }
     // A web host browsing on localhost needs a network address to share; loopback links only work on this computer.
-    const lan = !remote && !desktopHost && key === room.host.token ? addresses().filter(ip => ip !== '127.0.0.1') : undefined;
-    return json({ ...room.state(key), lan, remoteGuest: remote ? true : undefined, token: ['create', 'join'].includes(action) ? key : undefined, ...(desktopHost ? {
+    let lan: string[] | undefined, lanBlocked: boolean | undefined;
+    if (!remote && !desktopHost && key === room.host.token && !room.practice) {
+        const port = Number(url.port) || (url.protocol === 'https:' ? 443 : 80);
+        const { all, open } = await reachable(port);
+        lan = open;
+        lanBlocked = all.length > 0 && open.length === 0;
+    }
+    return json({ ...room.state(key), lan, lanBlocked, remoteGuest: remote ? true : undefined, token: ['create', 'join'].includes(action) ? key : undefined, ...(desktopHost ? {
         addresses: addresses(), invite: sharedInvite(room.id)
     } : {}) }, { headers: { 'Cache-Control': 'no-store' } });
 };

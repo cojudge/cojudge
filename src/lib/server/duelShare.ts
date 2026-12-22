@@ -19,6 +19,35 @@ export function addresses() {
             .map(i => i.address))];
 }
 
+/**
+ * The server's network addresses that accept connections on `port`. A dev server
+ * started without `--host 0.0.0.0` listens on loopback only, so its LAN addresses
+ * refuse connections and must not be offered as invite links.
+ */
+const probes = new Map<number, { at: number; result: Promise<{ all: string[]; open: string[] }> }>();
+
+export function reachable(port: number) {
+    // Cached briefly: the host's lobby polls every second.
+    const cached = probes.get(port);
+    if (cached && Date.now() - cached.at < 10_000) return cached.result;
+    const result = probeAddresses(port);
+    probes.set(port, { at: Date.now(), result });
+    return result;
+}
+
+async function probeAddresses(port: number) {
+    const { connect } = await import('node:net');
+    const ips = addresses().filter(ip => ip !== '127.0.0.1');
+    const open = await Promise.all(ips.map(ip => new Promise<boolean>(resolve => {
+        const socket = connect({ host: ip, port, timeout: 400 });
+        const done = (ok: boolean) => { socket.destroy(); resolve(ok); };
+        socket.once('connect', () => done(true));
+        socket.once('error', () => done(false));
+        socket.once('timeout', () => done(false));
+    })));
+    return { all: ips, open: ips.filter((_, i) => open[i]) };
+}
+
 export function sharedInvite(id: string) {
     return shares.get(id)?.invite;
 }

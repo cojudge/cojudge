@@ -33,6 +33,8 @@
     // Web host on localhost: invite links must use one of the server's network addresses instead.
     let lan: string[] = [];
     let lanHost = '';
+    // The server has network addresses but listens on loopback only: other computers can't connect.
+    let lanBlocked = false;
     const loopback = () => /^(localhost|127\.|\[::1\]$)/.test(location.hostname);
     function lanInvite(ip: string) {
         lanHost = ip;
@@ -189,6 +191,7 @@
                 standings?.scrollTo(0, 0);
             }
             if (next.you === next.host && !next.started && !next.finished) loadCatalog();
+            lanBlocked = !!data.lanBlocked && location.hostname !== 'cojudge.localhost' && loopback();
             if (data.lan?.length && location.hostname !== 'cojudge.localhost' && loopback()) {
                 lan = data.lan;
                 if (!lan.includes(lanHost)) lanInvite(lan[0]);
@@ -419,9 +422,12 @@
                         catch { message = 'Select the invite link and copy it manually.'; }
                     }}>{copied ? 'Copied' : 'Copy link'}</button>
                 </div>
-                {#if lan.length}
-                    <p class="hint">Players on other computers open this link. The server must accept network connections:
-                        start it with <code>--host 0.0.0.0</code> (e.g. <code>npm run dev -- --host 0.0.0.0</code>) and allow port {location.port || 80} through your firewall.</p>
+                {#if lanBlocked}
+                    <p class="hint warn">Only this computer can open this link: the server isn’t accepting network connections.
+                        To let other computers join, restart it with <code>COJUDGE_DUELS=1 npm run dev -- --host 0.0.0.0</code>
+                        (the desktop app’s <code>desktop:dev</code> listens on this computer only; packaged builds use “Guest access → Create invite”).</p>
+                {:else if lan.length}
+                    <p class="hint">Players on other computers open this link. If it doesn’t load for them, allow port {location.port || 80} through this computer’s firewall.</p>
                 {/if}
                 {/if}
                 {#if contest}
@@ -598,6 +604,7 @@
     .compete span { font-weight: 400; color: var(--color-text-secondary); font-size: 14px; }
     .late { font-size: 14px; margin: 10px 0 0; }
     .hint { font-size: 13px; margin: 6px 0 0; }
+    .hint.warn { color: #c2410c; }
     .legend { font-size: 13px; margin: 8px 0 0; color: var(--color-text-secondary); }
     select.lan { margin-left: 8px; font-size: 13px; padding: 2px 6px; }
     .breakdown { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; text-align: center; }
