@@ -90,13 +90,15 @@
             if (!response.ok) throw new Error(data.message || 'Problem unavailable');
             problem = data;
             const preferred = sessionStorage.getItem(languageKey) || sessionStorage.getItem(prefix) || $settings.preferredLanguage;
-            choose(Object.hasOwn(problem.starterCode, preferred) ? preferred : Object.keys(problem.starterCode)[0], false);
+            const [first] = Object.keys(problem.starterCode);
+            if (first) choose(Object.hasOwn(problem.starterCode, preferred) ? preferred : first, false);
+            else problemVisible = true;
         }).catch(err => message = err.message);
         return () => controller.abort();
     });
 </script>
 
-{#if problem && language}
+{#if problem}
     <div class="workspace" bind:this={workspace} style:--width={statementWidth + "%"} class:expanded={!problemVisible}>
         {#if problemVisible}
             <article>
@@ -120,6 +122,12 @@
                     if (e.key === 'ArrowRight') resize(statementWidth + 2);
                 }}></button>
         {/if}
+        {#if !language}
+            <article role="status">
+                No languages are available for this problem. The host can pull a Docker image
+                or enable an eligible local runtime. Reload this page to check again.
+            </article>
+        {:else}
         <div class="solution">
             <div class="toolbar">
                 <label>Language
@@ -157,6 +165,7 @@
                 {/if}
             </div>
         </div>
+        {/if}
     </div>
 {:else}
     <p role="status">{message}</p>

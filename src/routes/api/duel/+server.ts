@@ -7,6 +7,7 @@ import type { RequestHandler } from './$types';
 import { createDuel, getDuel } from '$lib/server/duel';
 import { loadAllCourses, loadAllProblemSummaries } from '$lib/server/courseCatalog';
 import { resolveProblemFile } from '$lib/server/contentPaths';
+import { availableStarters } from '$lib/server/duelLanguages';
 import { duelsEnabled } from '$lib/server/duelsEnabled';
 
 export const POST: RequestHandler = async ({ request, url }) => {
@@ -59,7 +60,10 @@ export const POST: RequestHandler = async ({ request, url }) => {
                 : meta.testCases || [],
             statement: statement || meta.description || meta.title,
             examples: meta.examples?.length ? meta.examples : samples || [],
-            starterCode: isStdioProblem(meta) ? { ...STDIO_STARTER_CODE, ...meta.starterCode } : meta.starterCode
+            starterCode: await availableStarters(
+                samples ? { ...STDIO_STARTER_CODE, ...meta.starterCode } : meta.starterCode ?? {},
+                !remote || room.guestsUnsandboxed
+            )
         });
     }
     const desktopHost = !remote && globalThis.__cojudgeDuelHandler && key === room.host.token;
