@@ -202,3 +202,19 @@ it('freezes elapsed time on early solo finishes and protects occupied duels', ()
     const { room, host } = setup();
     expect(() => room.configure(host, 'practice', '', 1)).toThrow();
 });
+
+it('finishes practice at the last accepted solution and freezes the elapsed time', () => {
+    vi.useFakeTimers();
+    const room = createDuel();
+    const host = room.host.token;
+    room.configure(host, 'practice', '', 1);
+    room.configure(host, 'add', 'a');
+    room.configure(host, 'add', 'b');
+    room.configure(host, 'start');
+    room.batch(host, 'a', 'java', 'code', 0)(1, 1);
+    expect(room.state().finished).toBe(false);
+    vi.advanceTimersByTime(12000);
+    room.batch(host, 'b', 'java', 'code', 0)(1, 1);
+    vi.advanceTimersByTime(5000);
+    expect(room.state()).toMatchObject({ finished: true, elapsed: 12, players: [{ score: 200 }] });
+});

@@ -132,10 +132,10 @@
         {#if duelMode && desktop}
             <h2 id="game-mode-title">Duel</h2>
             <div class="rules">
-                <p>Play in a separate window. Your practice drafts and progress stay untouched.</p>
+                <p>Host a duel or practice solo in this window. Your regular progress stays unchanged.</p>
                 <p>Host on a trusted network or join with an invite from another player.</p>
             </div>
-            <button class="start-btn" disabled={busy} on:click={() => duelWindow('host')}>Host duel</button>
+            <button class="start-btn" disabled={busy} on:click={() => window.location.assign('/duel')}>Host duel</button>
             <form class="join" on:submit|preventDefault={() => duelWindow(invite.trim())}>
                 <label class="field">Invite link
                     <input type="url" placeholder="Paste a duel link" required bind:value={invite} />

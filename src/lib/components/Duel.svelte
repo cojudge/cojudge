@@ -3,12 +3,13 @@
     import DuelDuration from './DuelDuration.svelte';
     import DuelRandomPick from './DuelRandomPick.svelte';
     import type { DuelCatalog, PickRequest } from '$lib/duelPicks';
-    import { onMount } from 'svelte';
+    import { onMount, tick } from 'svelte';
     import type { Duel } from '$lib/server/duel';
 
     import DuelEditor from './DuelEditor.svelte';
     let problem = '';
     let standings: HTMLDialogElement;
+    let remoteGuest = false;
     let statementWidth = 40;
     let catalog: DuelCatalog = { problems: [], courses: [] };
     let pickMode = 'random';
@@ -111,12 +112,18 @@
                     previous.add(p.slug);
                 }
             }
-            if (next.started && next.you && !next.finished && !problem) {
+            remoteGuest = !!data.remoteGuest;
+            const showResults = next.finished && !state?.finished && next.started && next.you;
+            if (next.started && next.you && !problem) {
                 problem = next.problems[0].slug;
             }
-            if (next.finished && !state?.finished && problem) standings?.showModal();
             if (next.started !== state?.started) confirming = '';
             state = next;
+            if (showResults) {
+                await tick();
+                if (standings && !standings.open) standings.showModal();
+                standings?.scrollTo(0, 0);
+            }
             if (next.you === next.players[0].id && !next.started && !next.finished) loadCatalog();
             if (data.addresses) {
                 addresses = data.addresses;
@@ -354,7 +361,13 @@
             {#if !totalProblems}<p>No problems added yet.</p>{/if}
         </section>
         {#if !state.practice}<footer>Duel ID &nbsp; {room}</footer>{/if}
-        {#if state.you && !state.finished}
+        {#if state.finished}
+            {#if remoteGuest}
+                <p>You can close this invite window to leave the session.</p>
+            {:else}
+                <button class="home" on:click={() => location.replace('/')}>Back to home</button>
+            {/if}
+        {:else if state.you}
             <div class="line controls">
                 {#if confirming}
                     <span>{confirming === 'end' ? 'Finish now using the current scores?' :
@@ -407,6 +420,7 @@
     input { min-width: 0; flex: 1; }
     input[type=number] { width: 100px; }
     button { background: var(--color-primary); color: var(--color-primary-text); font-weight: 600; cursor: pointer; }
+    .home { width: 100%; margin-top: 16px; }
     .practice { display: inline-flex; align-items: center; gap: 8px; margin-top: 16px; cursor: pointer; font-weight: 600; }
     .practice input { width: 18px; height: 18px; accent-color: var(--color-primary); }
     .start-hint button { pointer-events: none; }

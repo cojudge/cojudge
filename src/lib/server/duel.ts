@@ -202,7 +202,13 @@ export class Duel {
         return (passed: number, total: number) => {
             if (seat.attempts.get(slug) !== attempt || problem.solvedBy || Date.now() >= this.deadline || passed <= 0) return;
             attempt.next = offset + passed;
-            if (attempt.next === total) problem.solvedBy = seat.id;
+            if (attempt.next === total) {
+                problem.solvedBy = seat.id;
+                if (this.practice && [...this.problems.values()].every(p => p.solvedBy)) {
+                    this.endedAt = Date.now();
+                    this.expires = this.endedAt + retention;
+                }
+            }
         };
     }
 }

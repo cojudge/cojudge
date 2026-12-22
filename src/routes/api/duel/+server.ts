@@ -80,7 +80,7 @@ export const POST: RequestHandler = async ({ request }) => {
         room.configure(key, action, slug, value, title);
         if (action === 'practice' && room.practice) stopSharing(room.id);
     }
-    return json({ ...room.state(key), token: ['create', 'join'].includes(action) ? key : undefined, ...(desktopHost ? {
+    return json({ ...room.state(key), remoteGuest: remote ? true : undefined, token: ['create', 'join'].includes(action) ? key : undefined, ...(desktopHost ? {
         addresses: addresses(), invite: sharedInvite(room.id)
     } : {}) }, { headers: { 'Cache-Control': 'no-store' } });
 };
