@@ -215,19 +215,16 @@
     {/if}
     {#if current}
         <nav><strong>{state?.practice ? 'Problems' : 'Standings'}</strong><button class="quiet" on:click={() => standings.close()}>Close</button></nav>
-    {:else}
-        <nav><strong>Cojudge</strong><span>{state?.practice ? 'SOLO / MOCK CONTEST' : '1V1 / DUEL'}</span></nav>
     {/if}
     <header>
         <div>
-            <small>{state?.finished ? 'FINAL SCORE' : state?.started ? '● LIVE' : 'LOBBY'}</small>
             <h1>{state?.finished ? result : state?.practice ? 'Mock contest' : state?.started ? 'Duel in progress' : room ? 'Duel lobby' : 'Opening lobby…'}</h1>
+            {#if !current && !state?.finished && !state?.started}
+                <p class="sub">{state?.practice ? 'Solve against the clock on your own. Regular progress stays unchanged.' : 'First accepted solution claims the points. Highest score when time runs out wins.'}</p>
+            {/if}
         </div>
-        {#if state && !state.finished}<div class="timer"><small>{state.started ? 'TIME LEFT' : 'TIME LIMIT'}</small><b>{clock(state.remaining)}</b></div>{/if}
+        {#if state && !state.finished && !editing}<div class="timer"><span>{state.started ? 'Time left' : 'Time limit'}</span><b>{clock(state.remaining)}</b></div>{/if}
     </header>
-    {#if state?.practice && !state.started && !state.finished}
-        <p>Solve against the clock on your own. Your regular problem progress stays unchanged.</p>
-    {:else if !current && !state?.finished}<p>First accepted solution claims the points. Highest score when time runs out wins.</p>{/if}
     {#if message}<p role="alert">{message}</p>{/if}
     {#if !room && message}
         <button on:click={() => update('create')}>Open empty lobby</button>
@@ -278,11 +275,13 @@
         {/if}
         {#if editing}
             <section>
+                {#if !state.practice}
                 <form on:submit|preventDefault={() => update('rename')}>
                     <label for="host-name">Display name</label>
                     <input id="host-name" placeholder={state.players[0].name} maxlength="32" bind:value={name} />
                     <button class="quiet" disabled={busy || !name.trim()}>Save name</button>
                 </form>
+                {/if}
                 {#if invite && !state.practice}
                 <label for="invite">Invite link</label>
                 <div class="line">
@@ -398,25 +397,28 @@
 {/snippet}
 
 <style>
-    main { max-width: 860px; margin: 0 auto; padding: 32px 24px 60px; color: var(--color-text); font-size: 15px; }
+    main { max-width: 860px; margin: 0 auto; padding: 20px 24px 32px; color: var(--color-text); font-size: 15px; }
     nav, header, .line, form, .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     nav, footer, p, span, em { color: var(--color-text-secondary); }
-    nav { margin-bottom: 40px; font-weight: 600; }
+    nav { margin-bottom: 16px; font-weight: 600; }
     small, nav span { font-size: 11px; letter-spacing: .13em; font-weight: 700; }
     small, .solved { color: color-mix(in srgb, var(--color-primary) 68%, var(--color-text)); }
     .guest small { color: #8985ee; }
     h1, h2, b, strong { overflow-wrap: anywhere; line-height: 1.2; }
-    h1 { font-size: clamp(26px, 4vw, 40px); margin: 6px 0; font-weight: 700; letter-spacing: -.04em; }
+    h1 { font-size: 22px; margin: 0; font-weight: 600; }
+    header { align-items: flex-start; margin-bottom: 4px; }
+    .sub { margin: 4px 0 0; font-size: 14px; }
     h2 { font-size: 20px; font-weight: 600; margin: 0; }
     b { font-size: 32px; font-variant-numeric: tabular-nums; white-space: nowrap; }
     em { font-size: 14px; font-style: normal; }
-    .timer { text-align: right; }
-    .timer b { display: block; }
+    .timer { display: flex; align-items: baseline; gap: 8px; }
+    .timer span { font-size: 13px; }
+    .timer b { font-size: 22px; }
     .clock, .timer b { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .clock { min-width: 5ch; text-align: right; }
     .clock.hours { min-width: 8ch; }
     p, form, .controls { margin: 14px 0; }
-    section { padding: 22px; border: 1px solid var(--color-border); border-radius: 15px; background: var(--color-surface); margin: 18px 0; }
+    section { padding: 16px 18px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); margin: 12px 0; }
     .scores { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
     .scores section { margin: 10px 0 0; }
     .line { margin-top: 6px; }
