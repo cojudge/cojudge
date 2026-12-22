@@ -62,7 +62,7 @@
         <section>
             <h2>Final standings</h2>
             <div class="table"><table>
-                <thead><tr><th>#</th><th class="name">Player</th><th>Pts</th>{#if record.mode === 'contest'}<th>Penalty</th>{/if}
+                <thead><tr><th>#</th><th class="name">Player</th><th>Pts</th>{#if record.mode === 'contest'}<th title="Minutes to each accepted solution plus {record.penaltyMinutes} per rejected submission">Penalty (min)</th>{/if}
                     {#each record.problems as p, i (p.slug)}<th title={p.title}>{String.fromCharCode(65 + i)}</th>{/each}</tr></thead>
                 <tbody>
                     {#each record.players as p}

@@ -110,6 +110,14 @@ Use **Run** for sample or custom inputs. Only **Submit** can claim points. Hints
 
 The duel editor saves a separate draft per player, room, problem and language in session storage. Custom test cases stay in that room and window. Drafts survive a refresh in the same window and disappear when the session ends. Duel submissions do not mark practice problems solved. This is a friendly contest, and the CLI allows reading statements before the start.
 
+## Playing across computers on a LAN
+
+Players on other computers need to reach the host's server:
+
+- **Web server:** start it on all interfaces, e.g. `COJUDGE_DUELS=1 npm run dev -- --host 0.0.0.0` (or `node build` with `HOST=0.0.0.0`), and allow the port through the host's firewall. If you open the lobby on `localhost`, the invite link automatically uses the host's network address; pick another one from the menu next to **Invite link** (for example a Tailscale address) if needed.
+- **Desktop app:** choose your network interface under **Guest access → Create invite**. Guest code runs in Docker on the host.
+- Players join from a browser with the invite link, or with `cojudge duel join INVITE_URL`. Their code runs on the host, so only play with people you trust.
+
 ## Past contests
 
 When a duel, contest or mock contest finishes, the host's server saves its final standings to `~/cojudge/contests/` (or `$COJUDGE_CONTENT_DIR/contests/`): problems, points, ranks, solve times, wrong attempts and penalties, but never submitted code. Lobbies cancelled before the clock started aren't saved. Open **Compete → Past contests** (or **View in Past contests** on the results screen) to browse them, or run `cojudge duel history [ID]`. History is only shown to the host; invite links can't reach it.

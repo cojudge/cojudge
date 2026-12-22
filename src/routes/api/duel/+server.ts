@@ -89,7 +89,9 @@ export const POST: RequestHandler = async ({ request }) => {
     } else if (!['create', 'join', 'state'].includes(action)) {
         room.configure(key, action, slug, value, title);
     }
-    return json({ ...room.state(key), remoteGuest: remote ? true : undefined, token: ['create', 'join'].includes(action) ? key : undefined, ...(desktopHost ? {
+    // A web host browsing on localhost needs a network address to share; loopback links only work on this computer.
+    const lan = !remote && !desktopHost && key === room.host.token ? addresses().filter(ip => ip !== '127.0.0.1') : undefined;
+    return json({ ...room.state(key), lan, remoteGuest: remote ? true : undefined, token: ['create', 'join'].includes(action) ? key : undefined, ...(desktopHost ? {
         addresses: addresses(), invite: sharedInvite(room.id)
     } : {}) }, { headers: { 'Cache-Control': 'no-store' } });
 };

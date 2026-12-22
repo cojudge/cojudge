@@ -30,6 +30,14 @@
     let message = '';
     let busy = false;
     let invite = '';
+    // Web host on localhost: invite links must use one of the server's network addresses instead.
+    let lan: string[] = [];
+    let lanHost = '';
+    const loopback = () => /^(localhost|127\.|\[::1\]$)/.test(location.hostname);
+    function lanInvite(ip: string) {
+        lanHost = ip;
+        invite = `${location.protocol}//${ip}${location.port ? ':' + location.port : ''}/duel/${room}`;
+    }
     let copied = false;
     let copyTimer: ReturnType<typeof setTimeout>;
     let claim = '';
@@ -181,6 +189,10 @@
                 standings?.scrollTo(0, 0);
             }
             if (next.you === next.host && !next.started && !next.finished) loadCatalog();
+            if (data.lan?.length && location.hostname !== 'cojudge.localhost' && loopback()) {
+                lan = data.lan;
+                if (!lan.includes(lanHost)) lanInvite(lan[0]);
+            }
             if (data.addresses) {
                 addresses = data.addresses;
                 invite = data.invite || '';
@@ -326,7 +338,7 @@
                 <div class="table">
                     <table>
                         <thead><tr>
-                            <th>#</th><th class="name">Player</th><th>Pts</th><th title="Solve time plus {state.penaltyMinutes} min per rejected submission">Penalty</th>
+                            <th>#</th><th class="name">Player</th><th>Pts</th><th title="Minutes to each accepted solution plus {state.penaltyMinutes} per rejected submission">Penalty (min)</th>
                             {#if state.started}{#each state.problems as p, i (p.slug)}<th title={p.title}>{String.fromCharCode(65 + i)}</th>{/each}{/if}
                             {#if host && !state.finished}<th></th>{/if}
                         </tr></thead>
@@ -345,7 +357,10 @@
                             {/each}
                         </tbody>
                     </table>
-                    {#if !state.players.length}<p>No players yet. Share the invite link below.</p>{/if}
+                    {#if !state.players.length}<p>No players yet.{host ? ' Share the invite link below.' : ''}</p>{/if}
+                    {#if state.started}
+                        <p class="legend">Ties on points go to the lower penalty: minutes from the start to each accepted solution, plus {state.penaltyMinutes} per rejected submission on problems you solved.</p>
+                    {/if}
                 </div>
                 {#if organizer && state.started && !state.finished && invite && !state.locked}
                     <p class="late">Late joins are open: <code>{invite}</code></p>
@@ -388,7 +403,10 @@
                 </form>
                 {/if}
                 {#if invite && !state.practice}
-                <label for="invite">Invite link</label>
+                <label for="invite">Invite link{#if lan.length > 1}
+                    <select class="lan" aria-label="Network address" value={lanHost} on:change={e => lanInvite(e.currentTarget.value)}>
+                        {#each lan as ip}<option value={ip}>{ip}</option>{/each}
+                    </select>{/if}</label>
                 <div class="line">
                     <input id="invite" readonly value={invite} on:click={e => e.currentTarget.select()} />
                     <button class="quiet copy" on:click={async () => {
@@ -401,6 +419,10 @@
                         catch { message = 'Select the invite link and copy it manually.'; }
                     }}>{copied ? 'Copied' : 'Copy link'}</button>
                 </div>
+                {#if lan.length}
+                    <p class="hint">Players on other computers open this link. The server must accept network connections:
+                        start it with <code>--host 0.0.0.0</code> (e.g. <code>npm run dev -- --host 0.0.0.0</code>) and allow port {location.port || 80} through your firewall.</p>
+                {/if}
                 {/if}
                 {#if contest}
                     <label class="compete"><input type="checkbox" checked={state.hostCompetes} disabled={busy}
@@ -575,6 +597,9 @@
     .compete input { flex: none; width: 16px; height: 16px; padding: 0; margin: 0; }
     .compete span { font-weight: 400; color: var(--color-text-secondary); font-size: 14px; }
     .late { font-size: 14px; margin: 10px 0 0; }
+    .hint { font-size: 13px; margin: 6px 0 0; }
+    .legend { font-size: 13px; margin: 8px 0 0; color: var(--color-text-secondary); }
+    select.lan { margin-left: 8px; font-size: 13px; padding: 2px 6px; }
     .breakdown { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; text-align: center; }
     .breakdown div { display: flex; flex-direction: column; gap: 2px; }
     .breakdown b { font-size: 28px; }
