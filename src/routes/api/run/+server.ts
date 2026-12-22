@@ -376,7 +376,7 @@ export const POST: RequestHandler = async ({ request }) => {
         }
     }
 
-    const id = genId();
+    const id = remote ? remote + '_' + genId() : genId();
     const job: RunJob = { id, room: remote, status: 'pending', createdAt: Date.now() };
     jobs.set(id, job);
     const run = () => executeRun(problemId, language, code, testCases, job);

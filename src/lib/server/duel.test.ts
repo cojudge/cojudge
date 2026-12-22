@@ -307,11 +307,31 @@ describe('contests', () => {
         room.activeProblem(p1, 'a');
     });
 
+    it('shows the frozen duration and host ending to both sides, excluding countdown', () => {
+        const { room, host, tokens: [guest] } = contest(1);
+        room.countdown = 10;
+        room.configure(host, 'set-timelimit', '', 1800);
+        room.configure(host, 'start');
+        vi.advanceTimersByTime(52000);
+        room.exit(host, 'end');
+        vi.advanceTimersByTime(2000000);
+        for (const token of [host, guest]) {
+            expect(room.state(token)).toMatchObject({ endedByHost: true, elapsed: 42, duration: 1800 });
+        }
+    });
+
+    it('does not attribute a timeout to the host', () => {
+        const { room, host } = contest(1);
+        room.configure(host, 'start');
+        vi.advanceTimersByTime(room.duration * 1000);
+        expect(room.state()).toMatchObject({ finished: true, endedByHost: false, elapsed: room.duration });
+    });
+
     it('ends once every active player has solved everything', () => {
         const { room, host, tokens: [p0] } = contest(1);
         room.configure(host, 'start');
         for (const slug of ['a', 'b']) room.batch(p0, slug, 'java', 'x', 0).pass(1, 1);
-        expect(room.state().finished).toBe(true);
+        expect(room.state()).toMatchObject({ finished: true, endedByHost: false });
     });
 
     it('only allows mode changes that fit the players and keeps duel kicks to the lobby', () => {

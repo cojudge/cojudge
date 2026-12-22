@@ -15,6 +15,7 @@ const help = `cojudge duel — duels, contests and timed practice on a running C
   host lock | host unlock             Contest: stop or allow new joins
   host compete on|off                 Contest: also compete (default: organize only)
   quit                                Leave lobby, forfeit a duel or leave a contest
+  host guest-local on|off             Allow trusted guests to run unsandboxed as you (default off)
   host start                          Start the clock
   join ID_OR_INVITE_URL [--name NAME] Join as a guest
   status [ID] | watch [ID]            Show scores, claims and time left
@@ -143,7 +144,14 @@ export async function handleDuel(args, port) {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     fs.writeFileSync(session(), JSON.stringify({ server, token: state.token }), { mode: 0o600 });
     fs.writeFileSync(active, JSON.stringify({ id, server }), { mode: 0o600 });
-    if (!state.practice) state.invite = server + '/duel/' + id;
+    if (!state.practice) {
+      const link = new URL('/duel/' + id, server);
+      // Local browser guests need a distinct origin from the trusted host UI.
+      if (host && ['127.0.0.1', 'localhost'].includes(link.hostname)) {
+        link.hostname = 'guest.localhost';
+      }
+      state.invite = link.href;
+    }
     report(state);
     if (!options.json && state.invite) console.log('Invite:', state.invite);
     return;
@@ -197,10 +205,11 @@ export async function handleDuel(args, port) {
     else report(state);
     return;
   }
-  if (!host || !['end', 'add', 'remove', 'set', 'set-timelimit', 'start', 'kick', 'lock', 'unlock', 'compete', 'set-countdown'].includes(cmd)) throw new Error(help);
-  if (cmd === 'compete' && !['on', 'off'].includes(arg)) throw new Error('Use duel host compete on|off.');
+  if (!host || !['end', 'add', 'remove', 'set', 'set-timelimit', 'start', 'kick', 'lock', 'unlock', 'compete', 'guest-local', 'set-countdown'].includes(cmd)) throw new Error(help);
+  const toggle = cmd === 'compete' || cmd === 'guest-local';
+  if (toggle && !['on', 'off'].includes(arg)) throw new Error(`Use duel host ${cmd} on|off.`);
   if (cmd === 'kick' && !arg) throw new Error('Use duel host kick PLAYER_ID (see duel status).');
-  const params = cmd === 'kick' ? { target: arg } : cmd === 'compete' ? { value: arg === 'on' ? 1 : 0 }
+  const params = cmd === 'kick' ? { target: arg } : toggle ? { value: arg === 'on' ? 1 : 0 }
     : { slug: arg, value: cmd === 'set-timelimit' || cmd === 'set-countdown' ? duration(arg) : Number(file) };
   report(await api(cmd, params));
 }

@@ -69,9 +69,9 @@ export function stopSharing(id: string) {
 }
 
 export function allowedRequest(method: string, path: string, id: string) {
-    if (method === 'POST') return ['/api/duel', '/api/submit', '/api/run', '/api/debug'].includes(path);
+    if (method === 'POST') return ['/api/duel', '/api/submit', '/api/run'].includes(path);
     if (method !== 'GET') return false;
-    return path === '/duel/' + id || /^\/api\/(?:submit|run|debug)\?jobId=[\w-]+$/.test(path) ||
+    return path === '/duel/' + id || /^\/api\/(?:submit|run)\?jobId=[\w-]+$/.test(path) ||
         (/^\/_app\/immutable\/[a-zA-Z0-9_./-]+$/.test(path) && !path.includes('..'));
 }
 

@@ -70,11 +70,11 @@ export const POST: RequestHandler = async ({ request, url }) => {
     const desktopHost = !remote && globalThis.__cojudgeDuelHandler && key === room.host.token;
     if (['runtimes', 'runtime', 'start'].includes(action)) {
         if (key !== room.host.token) error(403, 'Only the host can configure runtimes.');
-        const allowLocal = room.practice || !desktopHost || room.guestsUnsandboxed;
+        const allowLocal = room.practice || room.guestsUnsandboxed;
         const choices = new Map(room.runtimeChoices);
         const rows = await detectRuntimes(allowLocal, choices);
         if (room.started || room.state().finished) error(409, 'Runtime settings are locked.');
-        if (allowLocal !== (room.practice || !desktopHost || room.guestsUnsandboxed))
+        if (allowLocal !== (room.practice || room.guestsUnsandboxed))
             error(409, 'Guest access changed. Refresh the runtime list.');
         if (rows.some(row => choices.get(row.language) !== room.runtimeChoices.get(row.language)))
             error(409, 'Runtime choices changed. Refresh and try again.');

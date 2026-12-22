@@ -94,6 +94,7 @@ export class Duel {
     /** Seconds between Start and the clock starting (multi-player only). */
     countdown = 60;
     endedAt?: number;
+    private endedByHost = false;
     private forfeited?: string;
     expires = Date.now() + retention;
     private archived = false;
@@ -271,6 +272,7 @@ export class Duel {
             return;
         }
         if (this.mode === 'duel' && this.begun && action === 'quit') this.forfeited = seat.id;
+        this.endedByHost = action === 'end' && this.begun;
         this.endedAt = Date.now();
         this.expires = this.endedAt + retention;
     }
@@ -330,7 +332,7 @@ export class Duel {
             host: this.host.id, hostCompetes: this.competitors.includes(this.host), hostName: this.host.name,
             guestsUnsandboxed: this.guestsUnsandboxed,
             capacity: capacity[this.mode], penaltyMinutes,
-            elapsed, you: token ? this.seat(token).id : undefined, players, problems: hidden ? [] : problems,
+            elapsed, endedByHost: this.endedByHost, you: token ? this.seat(token).id : undefined, players, problems: hidden ? [] : problems,
             hiddenProblems: hidden ? problems.length : 0,
             randomPicks: this.pools.map(({ id, label, count, points }) => ({ id, label, count, points })),
             forfeited: this.forfeited, duration: this.duration, countdown: this.countdown, startsIn,

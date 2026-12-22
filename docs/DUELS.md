@@ -45,20 +45,24 @@ Desktop development uses the loopback-only Vite server and its configured runtim
 
 ## Start a standalone web server
 
-Use one Cojudge web server with both players' runtimes, graders and problem packs installed. Warm up the runtimes before playing. Build with `npm run build` and enable duels on the server. For a private network, replace the example address with the host's private interface address.
+Use one Cojudge web server with both players' runtimes, graders and problem packs installed. Warm up the runtimes before playing. Build with `npm run build` and enable duels on the server. Open the host UI on loopback. Share the LAN invite from the lobby.
 
 ```sh
-COJUDGE_DUELS=1 HOST=192.168.1.20 PORT=5375 node build
+COJUDGE_DUELS=1 HOST=0.0.0.0 PORT=5375 node build
 ```
 
-**Only invite a trusted player on a private network.** Restrict access with a firewall. Anyone who can reach Cojudge can access other features including plugin management and code execution. Local runtime plugins run code as the server user without a sandbox. Keep the server off the public internet. The room ID lets someone claim the guest seat or view scores. The invite does not secure the server.
+**Only invite trusted players on a private network.** Restrict access with a firewall. With duels enabled, the standalone server reserves the full app for loopback connections to a loopback address. LAN guests can open a room and use the guest judge routes. Keep Docker isolation enabled unless you trust each participant with access to the host’s files.
+
+A local browser or proxy using the host’s own loopback origin has host access. Do not forward that origin or expose the development server. Local browser invites use `guest.localhost` to keep the guest page separate from the host origin. This does not protect against someone with direct access to the host computer. The packaged desktop app uses a separate **Create invite** listener.
+
+[Watch a CLI host and browser participant test direct navigation during and after a contest](media/contest-guest-access.mp4).
 
 ## Host from the CLI
 
-Point the CLI at the running server. Without a server override, new rooms use the local server on the configured port (default 5375). Use an address both players can reach for a shareable invite.
+Point the CLI at the running server. Without a server override, new rooms use the local server on the configured port (default 5375). Run host commands locally. For LAN players, replace the loopback address in the printed invite with the host’s private address.
 
 ```sh
-export COJUDGE_SERVER=http://192.168.1.20:5375
+export COJUDGE_SERVER=http://127.0.0.1:5375
 cojudge duel host --name Alex
 cojudge duel host add two-sum
 cojudge duel host add binary-search
@@ -69,6 +73,8 @@ cojudge duel host status
 cojudge duel host start
 cojudge duel watch
 ```
+
+Guests use Docker by default. Only for trusted participants, `cojudge duel host guest-local on` allows guest code to run as your user with access to your files. Use `cojudge duel host guest-local off` to revoke it.
 
 Use `cojudge duel host remove SLUG` to drop a problem before starting. Problems default to 100 points and the timer to 30 minutes. Durations accept seconds, `s`, `m` or `h`, up to 24 hours. Settings lock on start.
 
@@ -114,7 +120,7 @@ The duel editor saves a separate draft per player, room, problem and language in
 
 Players on other computers need to reach the host's server:
 
-- **Web server:** start it on all interfaces, e.g. `COJUDGE_DUELS=1 npm run dev -- --host 0.0.0.0` (or `node build` with `HOST=0.0.0.0`), and allow the port through the host's firewall. If you open the lobby on `localhost`, the invite link automatically uses the host's network address; pick another one from the menu next to **Invite link** (for example a Tailscale address) if needed.
+- **Web server:** run the production build with `COJUDGE_DUELS=1 HOST=0.0.0.0 node build`, and allow the port through the host's firewall. If you open the lobby on `localhost`, the invite link automatically uses the host's network address; pick another one from the menu next to **Invite link** (for example a Tailscale address) if needed.
 - **Desktop app:** choose your network interface under **Guest access → Create invite**. Guest code runs in Docker on the host (Docker Desktop or OrbStack must be running). If everyone with the link is trusted, tick **Let guests run code without Docker** to use your local runtimes instead; their programs then run unsandboxed as you.
 - Players join from a browser with the invite link, or with `cojudge duel join INVITE_URL`. Their code runs on the host, so only play with people you trust.
 

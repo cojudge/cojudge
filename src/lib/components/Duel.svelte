@@ -13,7 +13,6 @@
     import DuelEditor from './DuelEditor.svelte';
     let problem = '';
     let standings: HTMLDialogElement;
-    let remoteGuest = false;
     let statementWidth = 40;
     let catalog: DuelCatalog = { problems: [], courses: [] };
     let pickMode = 'random';
@@ -189,7 +188,6 @@
                     previous.add(p.slug);
                 }
             }
-            remoteGuest = !!data.remoteGuest;
             const showResults = next.finished && !state?.finished && next.started && next.you;
             const organizing = next.mode === 'contest' && next.you === next.host && !next.hostCompetes;
             if (next.started && next.you && !problem && !organizing) {
@@ -233,7 +231,11 @@
     onMount(() => {
         removed = !!room && sessionStorage.getItem('duel-removed:' + room) === '1';
         if (!room) { void update('create', initial); return; }
-        if (location.hostname !== 'cojudge.localhost') invite = location.origin + '/duel/' + room;
+        if (location.hostname !== 'cojudge.localhost') {
+            const link = new URL('/duel/' + room, location.origin);
+            if (loopback()) link.hostname = 'guest.localhost';
+            invite = link.href;
+        }
         void update('state');
         const timer = setInterval(() => {
             if (!state?.finished && !(editing && document.activeElement?.matches('input[type=number]'))) void update('state');
@@ -296,6 +298,12 @@
     <header>
         <div>
             <h1>{state?.finished ? result : state?.startsIn ? (contest ? 'Contest' : 'Duel') + ' starting…' : state?.practice ? 'Mock contest' : state?.started ? (contest ? 'Contest' : 'Duel') + ' in progress' : room && state ? (contest ? 'Contest' : 'Duel') + ' lobby' : 'Opening lobby…'}</h1>
+            {#if state?.finished && state.started && !state.practice}
+                {#if state.endedByHost}
+                    <p class="early-end">The host ended this {noun} early.</p>
+                {/if}
+                <p class="sub">Duration <b>{clock(state.elapsed)}</b> · Time limit <b>{clock(state.duration)}</b></p>
+            {/if}
             {#if state && !current && !state.finished && !state.started && !state.startsIn}
                 <p class="sub">{state?.practice ? 'Solve against the clock on your own. Regular progress stays unchanged.'
                     : contest ? `Everyone can solve every problem. Ranked by points, then penalty time (solve time + ${state?.penaltyMinutes} min per rejected submission).`
@@ -392,13 +400,13 @@
                 {/each}
             </div>
         {/if}
-        {#if host && !state.practice && addresses.length && !state.finished}
+        {#if host && !state.practice && !state.finished}
             <section>
                 <h2>Guest access</h2>
                 <p>Share only on a trusted private network. Guest code runs in Docker on this computer unless you allow otherwise below. Your practice server stays private.</p>
-                {#if invite}
+                {#if addresses.length && invite}
                     <button class="quiet" on:click={() => update('unshare')}>Stop sharing</button>
-                {:else}
+                {:else if addresses.length}
                     <div class="line">
                         <select aria-label="Network interface" bind:value={address}>
                             {#each addresses as ip}<option value={ip}>{ip === '127.0.0.1' ? 'This computer only' : ip}</option>{/each}
@@ -444,7 +452,7 @@
                 </div>
                 {#if lanBlocked}
                     <p class="hint warn">Only this computer can open this link: the server isn’t accepting network connections.
-                        To let other computers join, restart it with <code>COJUDGE_DUELS=1 npm run dev -- --host 0.0.0.0</code>
+                        To let other computers join, restart it with <code>COJUDGE_DUELS=1 HOST=0.0.0.0 node build</code>
                         (the desktop app’s <code>desktop:dev</code> listens on this computer only; packaged builds use “Guest access → Create invite”).</p>
                 {:else if lan.length}
                     <p class="hint">Players on other computers open this link. If it doesn’t load for them, allow port {location.port || 80} through this computer’s firewall.</p>
@@ -554,7 +562,7 @@
         </section>
         {#if !state.practice}<footer>{contest ? 'Contest' : 'Duel'} ID &nbsp; {room}</footer>{/if}
         {#if state.finished}
-            {#if remoteGuest}
+            {#if !host}
                 <p>You can close this invite window to leave the session.</p>
             {:else}
                 <button class="home" on:click={() => location.replace('/')}>Back to home</button>
@@ -587,6 +595,8 @@
     h1, h2, b, strong { overflow-wrap: anywhere; line-height: 1.2; }
     h1 { font-size: 22px; margin: 0; font-weight: 600; }
     header { align-items: flex-start; margin-bottom: 4px; }
+    .early-end { margin: 8px 0 0; color: var(--color-text); font-weight: 600; border-left: 3px solid var(--color-primary); padding-left: 10px; }
+    .sub b { font-size: inherit; font-variant-numeric: tabular-nums; }
     .sub { margin: 4px 0 0; font-size: 14px; }
     h2 { font-size: 20px; font-weight: 600; margin: 0; }
     b { font-size: 32px; font-variant-numeric: tabular-nums; white-space: nowrap; }

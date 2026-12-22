@@ -356,7 +356,7 @@ export const POST: RequestHandler = async ({ request }) => {
     if (duel && !duelsEnabled()) error(403, 'Duels are disabled.');
     const selection = duel ? selectedEngine(getDuel(duel.id).engines, language) : undefined;
     const score = duel && getDuel(duel.id).batch(duel.token, problemId, language, code, offset);
-    const id = genId();
+    const id = remote ? remote + '_' + genId() : genId();
     const job: SubmitJob = { id, room: remote, status: 'pending', createdAt: Date.now() };
     jobs.set(id, job);
     const submit = () => executeSubmit(problemId, language, code, offset, job);
