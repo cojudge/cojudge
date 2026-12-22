@@ -416,7 +416,8 @@
                 {/if}
                 <label class="compete unsafe"><input type="checkbox" checked={state.guestsUnsandboxed} disabled={busy}
                     on:click|preventDefault={() => toggleUnsandboxed(!state?.guestsUnsandboxed)} />
-                    Let guests run code without Docker <span>— uses your local runtimes; their programs run as you, with access to your files</span></label>
+                    <strong>Let guests run code without Docker</strong>
+                    <span>Guest code runs as you and can access your files.</span></label>
             </section>
         {/if}
         {#if editing}
@@ -637,7 +638,13 @@
     td .kick { margin: 0; }
     .compete { display: flex; align-items: center; justify-content: flex-start; gap: 8px; margin: 12px 0 4px; font-weight: 600; }
     .compete input { flex: none; width: 16px; height: 16px; padding: 0; margin: 0; }
-    .compete.unsafe { margin-top: 14px; }
+    .compete.unsafe { margin-top: 14px; display: grid; grid-template-columns: auto 1fr; }
+    .unsafe strong { font: inherit; }
+    .unsafe span { grid-column: 2; }
+    @media (min-width: 840px) {
+        .compete.unsafe { grid-template-columns: auto max-content 1fr; }
+        .unsafe span { grid-column: 3; }
+    }
     .compete span { font-weight: 400; color: var(--color-text-secondary); font-size: 14px; }
     .late { font-size: 14px; margin: 10px 0 0; }
     .hint { font-size: 13px; margin: 6px 0 0; }

@@ -4,6 +4,7 @@
   export let text = '';
   export let pos: 'top' | 'bottom' | 'left' | 'right' = 'top';
   export let floating = false;
+  export let wrap = false;
   let show = false;
 
   // Escape scrollable toolbars and transformed ancestors.
@@ -59,7 +60,7 @@
 <div class="tooltip-container" bind:this={element}>
   <slot />
   {#if show}
-    <div class="tooltip-box" use:placeTooltip
+    <div class="tooltip-box" class:wrap use:placeTooltip
       class:showtop={pos === 'top'}
       class:showbottom={pos === 'bottom'}
       class:showleft={pos === 'left'}
@@ -101,5 +102,14 @@
     border-radius: 4px;
     white-space: nowrap;
     z-index: 10;
+  }
+  .tooltip-box.wrap {
+    width: max-content;
+    max-width: min(280px, calc(100vw - 16px));
+    box-sizing: border-box;
+    white-space: normal;
+    font-size: 14px;
+    line-height: 1.4;
+    pointer-events: none;
   }
 </style>

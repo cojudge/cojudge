@@ -1,6 +1,10 @@
 <script lang="ts">
+    import Tooltip from './Tooltip.svelte';
+    import WhiteboardIcon from './WhiteboardIcon.svelte';
     import { onMount } from 'svelte';
     import { languageNames, runtimeSelection, type Engine, type RuntimeRow } from '$lib/duelRuntimes';
+
+    const unlockHint = 'Under Guest access, check “Let guests run code without Docker” and confirm. Only do this for trusted guests.';
 
     export let room: string;
     export let busy: boolean;
@@ -62,20 +66,28 @@
                     {#each ['plugin', 'docker'] as engine}
                         {@const installed = engine === 'plugin' ? row.plugin : row.docker}
                         {@const locked = engine === 'plugin' && !allowLocal && installed}
-                        <button aria-pressed={row.selected === engine}
-                            aria-label={languageNames[row.language] + ' ' + engine}
-                            disabled={busy || checking || !installed || locked}
-                            title={locked ? 'Guest plugins are disabled' : !installed ? 'Not detected' : 'Detected'}
-                            on:click={() => refresh(row.language, engine as Engine)}>
-                            {engine === 'plugin' ? 'Plugin' : 'Docker'}{locked ? ' 🔒' : !installed ? ' –' : ''}
-                        </button>
+                        {#if locked}
+                            <Tooltip text={unlockHint} floating wrap>
+                                <button class="locked" disabled aria-label={languageNames[row.language] + ' plugin, locked'} aria-describedby="guest-plugin-hint">
+                                    Plugin <WhiteboardIcon name="lock" size={15} />
+                                </button>
+                            </Tooltip>
+                        {:else}
+                            <button aria-pressed={row.selected === engine}
+                                aria-label={languageNames[row.language] + ' ' + engine}
+                                disabled={busy || checking || !installed}
+                                title={installed ? 'Detected' : 'Not detected'}
+                                on:click={() => refresh(row.language, engine as Engine)}>
+                                {engine === 'plugin' ? 'Plugin' : 'Docker'}{!installed ? ' –' : ''}
+                            </button>
+                        {/if}
                     {/each}
                 </div>
             </div>
         {/each}
     </div>
     <p>“–” means no enabled plugin or pulled Docker image was detected.
-        {#if !allowLocal}Locked plugins require permission under Guest access.{/if}</p>
+        {#if !allowLocal}<span id="guest-plugin-hint">Locked plugins require permission under Guest access.</span>{/if}</p>
 {/if}
 <div role="status">
     <strong>{hint || count + (count === 1 ? ' language enabled' : ' languages enabled')}</strong>
@@ -99,5 +111,7 @@
     label, strong { font-size: 14px; font-weight: 600; }
     button { background: var(--color-bg); color: inherit; border: 1px solid var(--color-border); border-radius: 6px; padding: 6px 10px; font-size: 13px; cursor: pointer; }
     button[aria-pressed=true] { color: var(--color-primary); border-color: currentColor; background: color-mix(in srgb, var(--color-primary) 12%, transparent); }
+    .locked { width: 100%; display: flex; align-items: center; justify-content: center; gap: 4px; pointer-events: none; }
+    .engines :global(.tooltip-container) { cursor: help; }
     button:disabled { opacity: .5; cursor: default; }
 </style>
