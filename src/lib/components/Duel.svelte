@@ -614,7 +614,8 @@
     h2 { font-size: 20px; font-weight: 600; margin: 0; }
     b { font-size: 32px; font-variant-numeric: tabular-nums; white-space: nowrap; }
     em { font-size: 14px; font-style: normal; }
-    .timer { display: flex; align-items: baseline; gap: 8px; }
+    .timer { display: flex; align-items: baseline; gap: 8px; flex: none; white-space: nowrap; }
+    header > div:first-child { flex: 1 1 auto; min-width: 0; }
     .timer span { font-size: 13px; }
     .timer b { font-size: 22px; }
     .clock, .timer b { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; }
