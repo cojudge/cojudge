@@ -31,6 +31,13 @@ function duration(input) {
 
 const labels = { solo: 'Practice', duel: 'Duel', contest: 'Contest' };
 
+/** Solved / attempted-but-unsolved / untouched counts for one player. */
+function breakdown(problems, player) {
+  const solved = problems.filter(p => player.solved[p.slug] !== undefined).length;
+  const attempted = problems.filter(p => player.solved[p.slug] === undefined && (player.wrong[p.slug] || 0) > 0).length;
+  return `Solved ${solved} · Attempted, not solved ${attempted} · Not attempted ${problems.length - solved - attempted}`;
+}
+
 function display(state) {
   const player = id => state.players.find(p => p.id === id)?.name;
   const contest = state.mode === 'contest';
@@ -45,6 +52,7 @@ function display(state) {
   }
   if (state.forfeited) console.log(player(state.forfeited) + ' forfeited.');
   if (state.practice && state.started) console.log(`${state.problems.filter(p => p.solvedBy).length}/${state.problems.length} solved · ${state.elapsed}s elapsed`);
+  if (state.practice && state.finished && state.players[0]) console.log(breakdown(state.problems, state.players[0]));
   if (!state.practice && !state.started && state.players.filter(p => p.id !== state.host).length < 1) console.log('Waiting for players');
   for (const pick of state.randomPicks || []) console.log(`${pick.count} × Random · ${pick.label} · revealed at start`);
   for (const p of state.problems) {
@@ -74,6 +82,7 @@ async function history(id, options, port) {
     const solved = Object.keys(p.solved).length;
     console.log(`#${p.rank} ${p.name} · ${p.score} pts · ${solved} solved${data.mode === 'contest' ? ` · ${p.penalty} min penalty` : ''}${p.left ? ' · left' : ''}`);
   }
+  if (data.mode === 'solo' && data.players[0]) console.log(breakdown(data.problems, data.players[0]));
   for (const p of data.problems) console.log(`${p.slug} · ${p.points} pts · ${p.solvers} solved`);
 }
 

@@ -85,6 +85,15 @@ Explore our official plugins or <a href="docs/PLUGINS.md">create your own</a>. I
 <img src="screenshots/plugins.jpg" alt="Plugins page" width="100%" />
 </td>
 </tr>
+<tr>
+<td width="40%" valign="middle">
+<h3>Compete</h3>
+Practise under pressure with a solo <b>Mock Contest</b>: random problems from the sets you pick, a time limit and a solved / attempted / skipped breakdown. Or host a <b>Duel</b> or a multi-player <b>Contest</b> on your local network, with live standings and penalty time. Results are kept in <b>Past contests</b>. See <a href="docs/DUELS.md">docs/DUELS.md</a>.
+</td>
+<td width="60%">
+<img src="screenshots/compete.png" alt="Contest standings" width="100%" />
+</td>
+</tr>
 </table>
 
 

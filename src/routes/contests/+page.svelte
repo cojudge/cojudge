@@ -49,6 +49,16 @@
             <p class="sub">{when(record.finishedAt)} · {clock(Math.round((record.finishedAt - record.startedAt) / 1000))} of {clock(record.duration)}
                 · hosted by {record.host}{record.mode === 'contest' && !record.hostCompetes ? ' (organizer)' : ''}{record.forfeited ? ` · ${record.forfeited} forfeited` : ''}</p>
         </header>
+        {#if record.mode === 'solo' && record.players[0]}
+            {@const me = record.players[0]}
+            {@const solved = record.problems.filter(p => me.solved[p.slug] !== undefined).length}
+            {@const attempted = record.problems.filter(p => me.solved[p.slug] === undefined && (me.wrong[p.slug] ?? 0) > 0).length}
+            <section class="breakdown" aria-label="Result breakdown">
+                <div class="ok"><b>{solved}</b><span>Solved</span></div>
+                <div class="bad"><b>{attempted}</b><span>Attempted, not solved</span></div>
+                <div><b>{record.problems.length - solved - attempted}</b><span>Not attempted</span></div>
+            </section>
+        {/if}
         <section>
             <h2>Final standings</h2>
             <div class="table"><table>
@@ -66,7 +76,7 @@
         <section>
             <h2>Problems</h2>
             {#each record.problems as p, i (p.slug)}
-                <div class="row"><strong><span class="letter">{String.fromCharCode(65 + i)}</span>{p.title}</strong><span>{p.points} pts · {p.solvers} solved</span></div>
+                <div class="row"><strong><span class="letter">{String.fromCharCode(65 + i)}</span>{p.title}</strong><span>{p.points} pts{#if record.mode === 'solo'} · {record.players[0]?.solved[p.slug] !== undefined ? '✓ solved' : (record.players[0]?.wrong[p.slug] ?? 0) > 0 ? `✗ ${record.players[0].wrong[p.slug]} wrong` : 'not attempted'}{:else} · {p.solvers} solved{/if}</span></div>
             {/each}
         </section>
     {:else if list}
@@ -107,6 +117,12 @@
     .item div { display: flex; flex-direction: column; gap: 3px; }
     .item span { font-size: 13px; }
     .score { white-space: nowrap; }
+    .breakdown { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; text-align: center; }
+    .breakdown div { display: flex; flex-direction: column; gap: 2px; }
+    .breakdown b { font-size: 28px; }
+    .breakdown span { font-size: 13px; color: var(--color-text-secondary); }
+    .breakdown .ok b { color: color-mix(in srgb, var(--color-primary) 68%, var(--color-text)); }
+    .breakdown .bad b { color: #c2410c; }
     .letter { display: inline-block; min-width: 1.6em; color: var(--color-text-secondary); }
     .table { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }

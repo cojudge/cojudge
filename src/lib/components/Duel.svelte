@@ -304,6 +304,15 @@
                     <strong>{state.problems.filter(p => p.solvedBy).length} / {totalProblems} solved</strong>
                     <span>{clock(state.elapsed)} elapsed</span>
                 </section>
+                {#if state.finished && me}
+                    {@const solved = state.problems.filter(p => me.solved[p.slug] !== undefined).length}
+                    {@const attempted = state.problems.filter(p => me.solved[p.slug] === undefined && (me.wrong[p.slug] ?? 0) > 0).length}
+                    <section class="breakdown" aria-label="Result breakdown">
+                        <div class="ok"><b>{solved}</b><span>Solved</span></div>
+                        <div class="bad"><b>{attempted}</b><span>Attempted, not solved</span></div>
+                        <div><b>{state.problems.length - solved - attempted}</b><span>Not attempted</span></div>
+                    </section>
+                {/if}
             {/if}
         {:else if contest}
             <section class="standings" class:lobby={!state.started}>
@@ -484,6 +493,8 @@
                                 problem = p.slug;
                                 claim = '';
                             }}>{problem === p.slug ? 'Resume' : 'Solve →'}</button>
+                        {:else if state.finished && me && !state.exclusive}
+                            {#if (me.wrong[p.slug] ?? 0) > 0}<span class="attempted">✗ {me.wrong[p.slug]} wrong</span>{:else}<span>Not attempted</span>{/if}
                         {:else if !organizer && (state.you || !state.started)}<span>{state.started ? (state.exclusive ? 'Unclaimed' : 'Unsolved') : 'Ready'}</span>{/if}
                     {/if}
                 </div>
@@ -564,6 +575,12 @@
     .compete input { flex: none; width: 16px; height: 16px; padding: 0; margin: 0; }
     .compete span { font-weight: 400; color: var(--color-text-secondary); font-size: 14px; }
     .late { font-size: 14px; margin: 10px 0 0; }
+    .breakdown { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; text-align: center; }
+    .breakdown div { display: flex; flex-direction: column; gap: 2px; }
+    .breakdown b { font-size: 28px; }
+    .breakdown span { font-size: 13px; color: var(--color-text-secondary); }
+    .breakdown .ok b { color: color-mix(in srgb, var(--color-primary) 68%, var(--color-text)); }
+    .breakdown .bad b, .attempted { color: #c2410c; }
     .history { display: block; text-align: center; margin-top: 10px; font-size: 14px; color: var(--color-text-secondary); }
     .late code { user-select: all; }
     .scores section { margin: 10px 0 0; }
