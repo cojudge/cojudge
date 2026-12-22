@@ -68,7 +68,10 @@ export class Duel {
     readonly problems = new Map<string, Problem>();
     private pools: Pool[] = [];
     duration = 1800;
+    /** When the clock starts; in the future while the start countdown runs. */
     started = 0;
+    /** Seconds between Start and the clock starting (multi-player only). */
+    countdown = 60;
     endedAt?: number;
     private forfeited?: string;
     expires = Date.now() + retention;
@@ -79,6 +82,8 @@ export class Duel {
     }
 
     get practice() { return this.mode === 'solo'; }
+    /** The contest clock is running (or has run); false during the start countdown. */
+    get begun() { return !!this.started && Date.now() >= this.started; }
     /** Duel: the first accepted solution claims a problem for everyone. */
     get exclusive() { return this.mode === 'duel'; }
     get guests() { return this.players.slice(1); }
@@ -195,6 +200,10 @@ export class Duel {
                 if (!Number.isInteger(value) || value < 1 || value > 1000000) error(400, 'Choose 1–1,000,000 whole points.');
                 problem.points = value;
                 break;
+            case 'set-countdown':
+                if (!Number.isInteger(value) || value < 0 || value > 3600) error(400, 'Choose a countdown of 0 seconds to 60 minutes.');
+                this.countdown = value;
+                break;
             case 'set-timelimit':
                 if (!Number.isInteger(value) || value < 1 || value > 86400) error(400, 'Choose 1 second to 24 hours.');
                 this.duration = value;
@@ -209,7 +218,7 @@ export class Duel {
                 if (this.mode !== 'solo' && this.guests.length < 1) error(409, 'Wait for another player to join.');
                 for (const p of matchPools(this.pools, this.problems, true)) this.problems.set(p.slug, p);
                 this.pools = [];
-                this.started = Date.now();
+                this.started = Date.now() + (this.mode === 'solo' ? 0 : this.countdown * 1000);
                 this.expires = this.deadline + retention;
                 break;
             default: error(400, 'Unknown duel action.');
@@ -221,8 +230,9 @@ export class Duel {
         if (this.state().finished) error(409, 'Duel already closed.');
         if ((action === 'end' || action === 'cancel') && seat !== this.host) error(403, 'Only the host can end a duel.');
         if (action === 'leave' && seat === this.host) error(403, 'Use cancel to close the lobby.');
-        if (this.started && (action === 'leave' || action === 'cancel')) error(409, 'The duel has already started.');
-        if (!this.started && seat !== this.host) {
+        if (this.begun && (action === 'leave' || action === 'cancel')) error(409, 'The duel has already started.');
+        // Before the clock runs (including the start countdown) players can still leave freely.
+        if (!this.begun && seat !== this.host) {
             this.players = this.players.filter(p => p !== seat);
             return;
         }
@@ -232,7 +242,7 @@ export class Duel {
             seat.left = true;
             return;
         }
-        if (this.mode === 'duel' && this.started && action === 'quit') this.forfeited = seat.id;
+        if (this.mode === 'duel' && this.begun && action === 'quit') this.forfeited = seat.id;
         this.endedAt = Date.now();
         this.expires = this.endedAt + retention;
     }
@@ -259,30 +269,34 @@ export class Duel {
             const prev = order[i - 1];
             p.rank = prev && prev.score === p.score && prev.penalty === p.penalty ? prev.rank : i + 1;
         });
-        const remaining = this.endedAt ? 0 : this.started ? Math.max(0, Math.ceil((this.deadline - Date.now()) / 1000)) : this.duration;
+        const remaining = this.endedAt ? 0 : this.started
+            ? Math.min(this.duration, Math.max(0, Math.ceil((this.deadline - Date.now()) / 1000))) : this.duration;
+        const startsIn = this.started && !this.endedAt ? Math.max(0, Math.ceil((this.started - Date.now()) / 1000)) : 0;
         const finished = remaining === 0;
         let winner: string | null = null;
         if (this.forfeited) winner = players.find(p => p.id !== this.forfeited)?.id ?? null;
-        else if (finished && this.started && players.length > 1) {
+        else if (finished && this.begun && players.length > 1) {
             // Duels are decided on points alone; contests break ties with penalty time.
             const [first, second] = this.mode === 'duel' ? [...players].sort((a, b) => b.score - a.score) : order;
             const tied = this.mode === 'duel' ? first.score === second.score : first.rank === second.rank;
             if (!tied && (first.score > 0 || this.mode === 'duel')) winner = first.id;
         }
-        const elapsed = this.started ? Math.floor((Math.min(Date.now(), this.deadline) - this.started) / 1000) : 0;
+        const elapsed = this.begun ? Math.max(0, Math.floor((Math.min(Date.now(), this.deadline) - this.started) / 1000)) : 0;
         return { id: this.id, mode: this.mode, practice: this.practice, exclusive: this.exclusive, locked: this.locked,
             host: this.host.id, hostCompetes: this.competitors.includes(this.host), hostName: this.host.name,
             capacity: capacity[this.mode], penaltyMinutes,
             elapsed, you: token ? this.seat(token).id : undefined, players, problems,
             randomPicks: this.pools.map(({ id, label, count, points }) => ({ id, label, count, points })),
-            forfeited: this.forfeited, duration: this.duration, started: this.started, remaining, finished, winner };
+            forfeited: this.forfeited, duration: this.duration, countdown: this.countdown, startsIn,
+            // Clients treat `started` as "the clock is running", so hide it during the countdown.
+            started: this.begun ? this.started : 0, remaining, finished, winner };
     }
 
     activeProblem(token: string, slug: string) {
         const seat = this.seat(token);
         const problem = this.problems.get(slug);
         if (!problem) error(404, 'Problem is not in this duel.');
-        if (!this.started || Date.now() >= this.deadline) error(409, 'Duel is not running.');
+        if (!this.begun || Date.now() >= this.deadline) error(409, this.started && !this.begun ? 'The contest hasn’t started yet.' : 'Duel is not running.');
         if (seat.left) error(409, 'You left this contest.');
         if (!this.competitors.includes(seat)) error(403, 'Organizers don’t compete in this contest.');
         if (this.exclusive && problem.solvedBy) error(409, 'Problem already claimed.');

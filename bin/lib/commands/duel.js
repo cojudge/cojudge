@@ -9,6 +9,7 @@ const help = `cojudge duel — duels, contests and timed practice on a running C
   host add|remove SLUG                Edit the problem list
   host set SLUG POINTS                Change the default 100 points
   host set-timelimit 30m              Use seconds, m or h
+  host set-countdown 1m               Countdown between start and the clock (default 1m)
   host end                            Cancel lobby or finish at current scores
   host kick PLAYER_ID                 Remove a player (they can't rejoin)
   host lock | host unlock             Contest: stop or allow new joins
@@ -33,7 +34,7 @@ function display(state) {
   const player = id => state.players.find(p => p.id === id)?.name;
   const contest = state.mode === 'contest';
   const phase = state.finished && !state.started ? 'Cancelled' : state.practice && state.finished ? 'Practice complete' : state.finished ? (state.winner ? player(state.winner) + ' wins' : contest ? 'Final' : 'Draw')
-    : state.started ? 'Live' : 'Lobby';
+    : state.started ? 'Live' : state.startsIn ? `Starting in ${state.startsIn}s` : 'Lobby';
   console.log(`${labels[state.mode] || 'Duel'} ${state.id} · ${phase} · ${state.remaining}s left / ${state.duration}s${state.locked ? ' · locked' : ''}`);
   if (contest && !state.hostCompetes) console.log(`Organizer: ${state.hostName} (${state.host})${state.host === state.you ? ' [you]' : ''}`);
   const players = contest ? [...state.players].sort((a, b) => a.rank - b.rank) : state.players;
@@ -160,10 +161,10 @@ export async function handleDuel(args, port) {
     else report(state);
     return;
   }
-  if (!host || !['end', 'add', 'remove', 'set', 'set-timelimit', 'start', 'kick', 'lock', 'unlock', 'compete'].includes(cmd)) throw new Error(help);
+  if (!host || !['end', 'add', 'remove', 'set', 'set-timelimit', 'start', 'kick', 'lock', 'unlock', 'compete', 'set-countdown'].includes(cmd)) throw new Error(help);
   if (cmd === 'compete' && !['on', 'off'].includes(arg)) throw new Error('Use duel host compete on|off.');
   if (cmd === 'kick' && !arg) throw new Error('Use duel host kick PLAYER_ID (see duel status).');
   const params = cmd === 'kick' ? { target: arg } : cmd === 'compete' ? { value: arg === 'on' ? 1 : 0 }
-    : { slug: arg, value: cmd === 'set-timelimit' ? duration(arg) : Number(file) };
+    : { slug: arg, value: cmd === 'set-timelimit' || cmd === 'set-countdown' ? duration(arg) : Number(file) };
   report(await api(cmd, params));
 }

@@ -46,7 +46,9 @@
     $: noun = state?.practice ? 'mock contest' : contest ? 'contest' : 'duel';
     // Contest: each player solves independently. Duel: the first solve closes a problem.
     $: closed = (slug: string) => !!state && (state.exclusive ? !!state.problems.find(p => p.slug === slug)?.solvedBy : !!me?.solved[slug]);
-    $: canJoin = !!state && !state.practice && !state.finished && !state.you && !state.locked &&
+    // Set when the host removes this browser's seat; stops the join form from inviting them straight back.
+    let removed = false;
+    $: canJoin = !!state && !removed && !state.practice && !state.finished && !state.you && !state.locked &&
         state.players.length < state.capacity && !(state.mode === 'duel' && state.started);
     const confirmations: Record<string, { title: string; message: string; label: string }> = {
         end: { title: 'End duel now?', message: 'The duel finishes immediately and the winner is decided by the current scores.', label: 'End duel' },
@@ -77,7 +79,13 @@
         if (ok) void run();
         else if (reopen && state && !state.finished) standings.showModal();
     }
-    $: editing = host && !state?.started && !state?.finished;
+    $: editing = host && !state?.started && !state?.startsIn && !state?.finished;
+    $: countdownMin = Math.floor((state?.countdown ?? 60) / 60);
+    $: countdownSec = (state?.countdown ?? 60) % 60;
+    function saveCountdown(min: number, sec: number) {
+        const total = Math.max(0, Math.floor(min || 0)) * 60 + Math.max(0, Math.min(59, Math.floor(sec || 0)));
+        if (total !== state?.countdown) void update('set-countdown', '', total);
+    }
     $: totalProblems = state ? state.randomPicks.reduce((n, pick) => n + pick.count, state.problems.length) : 0;
     $: startHint = [
         !state?.practice && guestCount < 1 && 'Waiting for another player to join.',
@@ -180,6 +188,15 @@
             if (action !== 'state') message = '';
         } catch (err) {
             message = err instanceof Error ? err.message : 'Connection failed';
+            if (/removed you/.test(message)) {
+                // Drop the dead credentials and keep watching the scoreboard as a spectator.
+                sessionStorage.removeItem('duel:' + room);
+                sessionStorage.setItem('duel-removed:' + room, '1');
+                removed = true;
+                message = '';
+                problem = '';
+                standings?.open && standings.close();
+            }
         } finally {
             if (poll) polling = false;
             else busy = false;
@@ -187,6 +204,7 @@
     }
 
     onMount(() => {
+        removed = !!room && sessionStorage.getItem('duel-removed:' + room) === '1';
         if (!room) { void update('create', initial); return; }
         if (location.hostname !== 'cojudge.localhost') invite = location.origin + '/duel/' + room;
         void update('state');
@@ -229,7 +247,7 @@
         {:else if claim}<p role="status">{claim}</p>{/if}
         {#if message}<p role="alert">{message}</p>{/if}
         {#key current.slug}
-            <DuelEditor bind:statementWidth bind:judging {room} player={state.you} slug={current.slug} title={current.title} points={current.points} locked={state.finished || !!me?.left || closed(current.slug)} />
+            <DuelEditor bind:statementWidth bind:judging {room} player={state.you} slug={current.slug} title={current.title} points={current.points} solved={closed(current.slug)} locked={state.finished || !!me?.left || closed(current.slug)} />
         {/key}
         <dialog aria-label={state.practice ? 'Problems' : 'Standings'} bind:this={standings}>
             {@render board()}
@@ -250,8 +268,8 @@
     {/if}
     <header>
         <div>
-            <h1>{state?.finished ? result : state?.practice ? 'Mock contest' : state?.started ? (contest ? 'Contest' : 'Duel') + ' in progress' : room && state ? (contest ? 'Contest' : 'Duel') + ' lobby' : 'Opening lobby…'}</h1>
-            {#if !current && !state?.finished && !state?.started}
+            <h1>{state?.finished ? result : state?.startsIn ? (contest ? 'Contest' : 'Duel') + ' starting…' : state?.practice ? 'Mock contest' : state?.started ? (contest ? 'Contest' : 'Duel') + ' in progress' : room && state ? (contest ? 'Contest' : 'Duel') + ' lobby' : 'Opening lobby…'}</h1>
+            {#if !current && !state?.finished && !state?.started && !state?.startsIn}
                 <p class="sub">{state?.practice ? 'Solve against the clock on your own. Regular progress stays unchanged.'
                     : contest ? `Everyone can solve every problem. Ranked by points, then penalty time (solve time + ${state?.penaltyMinutes} min per rejected submission).`
                     : 'First accepted solution claims the points. Highest score when time runs out wins.'}</p>
@@ -259,6 +277,12 @@
         </div>
         {#if state && !state.finished && !editing}<div class="timer"><span>{state.started ? 'Time left' : 'Time limit'}</span><b>{clock(state.remaining)}</b></div>{/if}
     </header>
+    {#if state?.startsIn && !state.finished}
+        <section class="countdown" role="status">
+            <span>Starting in</span><b>{clock(state.startsIn)}</b>
+            <span>{state.you && !organizer ? 'Get ready — the first problem opens automatically.' : 'The clock starts automatically.'}</span>
+        </section>
+    {/if}
     {#if message}<p role="alert">{message}</p>{/if}
     {#if !room && message}
         <button on:click={() => update('create')}>Open empty lobby</button>
@@ -282,7 +306,7 @@
                 </section>
             {/if}
         {:else if contest}
-            <section class="standings">
+            <section class="standings" class:lobby={!state.started}>
                 <div class="line">
                     <h2>{state.started ? 'Standings' : 'Players'} <em>{state.players.length} / {state.capacity}</em></h2>
                     {#if host && !state.finished}
@@ -375,9 +399,22 @@
                         I’m also competing <span>— otherwise you run the contest from the standings dashboard</span></label>
                 {/if}
                 <div class="line controls">
-                    {#key state.duration}
-                        <DuelDuration seconds={state.duration} bind:pending={timePending} save={seconds => update('set-timelimit', '', seconds)} />
-                    {/key}
+                    <div class="limits">
+                        {#key state.duration}
+                            <DuelDuration seconds={state.duration} bind:pending={timePending} save={seconds => update('set-timelimit', '', seconds)} />
+                        {/key}
+                        {#if !state.practice}
+                            {#key state.countdown}
+                                <div class="countdown-input">
+                                    <strong>Countdown</strong>
+                                    <input type="number" min="0" max="60" aria-label="Countdown minutes" value={countdownMin}
+                                        on:change={e => saveCountdown(e.currentTarget.valueAsNumber, countdownSec)} /> min
+                                    <input type="number" min="0" max="59" aria-label="Countdown seconds" value={countdownSec}
+                                        on:change={e => saveCountdown(countdownMin, e.currentTarget.valueAsNumber)} /> sec
+                                </div>
+                            {/key}
+                        {/if}
+                    </div>
                     {#if startHint}
                         <div class="start-hint">
                             <Tooltip text={startHint}>
@@ -393,8 +430,8 @@
         {:else if state.finished}
             {#if state.forfeited}<p>{player(state, state.forfeited)} forfeited.</p>{/if}
         {:else if !state.you && !canJoin}
-            <p>{state.locked ? 'The host locked this contest.' : contest ? 'This contest is full.' : 'Both seats are taken.'} You’re watching the scoreboard.</p>
-        {:else if !state.started && state.you}
+            <p>{removed ? 'The host removed you from this contest. ' : state.locked ? 'The host locked this contest. ' : contest ? 'This contest is full. ' : 'Both seats are taken. '}You’re watching the scoreboard.</p>
+        {:else if !state.started && !state.startsIn && state.you}
             <p>Waiting for the host to start…</p>
         {/if}
         <section>
@@ -447,7 +484,7 @@
                                 problem = p.slug;
                                 claim = '';
                             }}>{problem === p.slug ? 'Resume' : 'Solve →'}</button>
-                        {:else if !organizer}<span>{state.started ? (state.exclusive ? 'Unclaimed' : 'Unsolved') : 'Ready'}</span>{/if}
+                        {:else if !organizer && (state.you || !state.started)}<span>{state.started ? (state.exclusive ? 'Unclaimed' : 'Unsolved') : 'Ready'}</span>{/if}
                     {/if}
                 </div>
             {/each}
@@ -503,7 +540,17 @@
     section { padding: 16px 18px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); margin: 12px 0; }
     .scores { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
     .kick { margin-top: 8px; padding: 4px 10px; font-size: 13px; }
-    .standings .table { overflow-x: auto; margin-top: 10px; }
+    .standings .table { overflow: auto; margin-top: 10px; }
+    /* Fixed height in the lobby so joining players don't push the rest of the page down. */
+    .standings.lobby .table { height: 15rem; }
+    .standings .table { max-height: 50vh; }
+    .standings thead th { position: sticky; top: 0; background: var(--color-surface); }
+    .countdown { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+    .countdown b { font-size: 34px; font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+    .limits { display: flex; flex-direction: column; gap: 10px; }
+    .countdown-input { display: flex; align-items: center; gap: 8px; }
+    .countdown-input strong { min-width: 5.5em; }
+    .countdown-input input[type=number] { width: 68px; flex: none; }
     table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
     th, td { padding: 7px 8px; text-align: center; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
     th { font-size: 12px; color: var(--color-text-secondary); font-weight: 600; }

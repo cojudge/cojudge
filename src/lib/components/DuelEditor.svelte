@@ -16,6 +16,8 @@
     export let slug: string;
     export let title: string;
     export let points = 0;
+    /** Solved by this player (or claimed, in a duel); distinct from `locked`, which also covers a finished contest. */
+    export let solved = false;
     export let locked: boolean;
     export let judging = false;
 
@@ -98,7 +100,7 @@
     <div class="workspace" bind:this={workspace} style:--width={statementWidth + "%"} class:expanded={!problemVisible}>
         {#if problemVisible}
             <article>
-                <h2>{title}{#if points}<span class="points" class:solved={locked} title="Points for solving this problem">{locked ? '✓ ' : ''}{points} pts</span>{/if}</h2>
+                <h2>{title}{#if points}<span class="points" class:solved={solved} title="Points for solving this problem">{solved ? '✓ ' : ''}{points} pts</span>{/if}</h2>
                 <div class="markdown-body">{@html markdown.parse(problem.statement, { async: false })}</div>
                 {#each problem.examples as example, i}
                     <h3>Example {i + 1}</h3>

@@ -6,6 +6,7 @@ afterEach(() => { vi.useRealTimers(); });
 function setup() {
     vi.useFakeTimers();
     const room = createDuel('Alex');
+    room.countdown = 0;
     const host = room.host.token;
     const guest = room.join('Riley').token;
     room.configure(host, 'add', 'a');
@@ -87,6 +88,7 @@ const pick = { ids: catalog.map(p => p.id), label: 'Arrays', count: 2, points: {
 
 it('keeps picks out of lobby state until start and scores by the actual difficulty', () => {
     const room = createDuel();
+    room.countdown = 0;
     const host = room.host.token;
     const guest = room.join().token;
     room.addRandom(host, pick, catalog);
@@ -109,6 +111,7 @@ it('keeps picks out of lobby state until start and scores by the actual difficul
 
 it('checks random pool edits, fixed exclusions and impossible overlaps before starting', () => {
     const room = createDuel();
+    room.countdown = 0;
     const host = room.host.token;
     const guest = room.join().token;
     expect(() => room.addRandom(guest, pick, catalog)).toThrow();
@@ -128,6 +131,7 @@ it('checks random pool edits, fixed exclusions and impossible overlaps before st
 
 it('shows only the configured score for a single difficulty and requires a score for every candidate', () => {
     const room = createDuel();
+    room.countdown = 0;
     const easy = { ...pick, count: 1, points: { Easy: 75 } };
     expect(() => room.addRandom(room.host.token, easy, catalog)).toThrow();
     room.addRandom(room.host.token, { ...easy, ids: ['secret-one'] }, catalog);
@@ -136,6 +140,7 @@ it('shows only the configured score for a single difficulty and requires a score
 
 it('frees the guest seat and protects a cancelled lobby', () => {
     const room = createDuel();
+    room.countdown = 0;
     const guest = room.join().token;
     room.exit(guest, 'leave');
     expect(() => room.seat(guest)).toThrow();
@@ -144,6 +149,7 @@ it('frees the guest seat and protects a cancelled lobby', () => {
     expect(room.state()).toMatchObject({ finished: true, winner: null });
     expect(() => room.configure(room.host.token, 'add', 'a')).toThrow();
     const empty = createDuel();
+    empty.countdown = 0;
     empty.exit(empty.host.token, 'cancel');
     expect(() => empty.join()).toThrow();
 });
@@ -172,6 +178,7 @@ it('awards a forfeit to the opponent even when behind', () => {
 it('runs private timed practice with random picks and no opponent', () => {
     vi.useFakeTimers();
     const room = createDuel();
+    room.countdown = 0;
     const host = room.host.token;
     room.setMode(host, 'solo');
     expect(() => room.join()).toThrow();
@@ -190,6 +197,7 @@ it('freezes elapsed time on early solo finishes and protects occupied duels', ()
     vi.useFakeTimers();
     for (const action of ['end', 'quit'] as const) {
         const room = createDuel();
+        room.countdown = 0;
         const host = room.host.token;
         room.setMode(host, 'solo');
         room.configure(host, 'add', 'a');
@@ -206,6 +214,7 @@ it('freezes elapsed time on early solo finishes and protects occupied duels', ()
 it('finishes practice at the last accepted solution and freezes the elapsed time', () => {
     vi.useFakeTimers();
     const room = createDuel();
+    room.countdown = 0;
     const host = room.host.token;
     room.setMode(host, 'solo');
     room.configure(host, 'add', 'a');
@@ -229,6 +238,7 @@ describe('contests', () => {
     function contest(players = 3) {
         vi.useFakeTimers();
         const room = createDuel('Host');
+        room.countdown = 0;
         const host = room.host.token;
         room.setMode(host, 'contest');
         room.configure(host, 'add', 'a');
@@ -309,6 +319,7 @@ describe('contests', () => {
         rejects(() => room.setMode(host, 'duel'), /Too many/);
         expect(() => room.setMode(host, 'bogus')).toThrow();
         const duel = createDuel();
+        duel.countdown = 0;
         const g = duel.join('G');
         duel.configure(duel.host.token, 'add', 'a');
         duel.configure(duel.host.token, 'start');
@@ -328,6 +339,49 @@ describe('contests', () => {
         room.activeProblem(p0, 'a');
         expect(() => room.configure(host, 'compete', '', 1)).toThrow(); // lobby only
         const duel = createDuel();
+        duel.countdown = 0;
         expect(() => duel.configure(duel.host.token, 'compete', '', 1)).toThrow();
+    });
+
+    it('runs a start countdown during which players can still join or leave', () => {
+        vi.useFakeTimers();
+        const room = createDuel();
+        const host = room.host.token;
+        room.setMode(host, 'contest');
+        room.configure(host, 'add', 'a');
+        expect(room.countdown).toBe(60);
+        expect(() => room.configure(host, 'set-countdown', '', -1)).toThrow();
+        room.configure(host, 'set-countdown', '', 30);
+        const p0 = room.join('P0').token;
+        room.configure(host, 'start');
+        expect(room.state()).toMatchObject({ started: 0, startsIn: 30, remaining: 1800, finished: false });
+        rejects(() => room.activeProblem(p0, 'a'), /hasn’t started/);
+        expect(() => room.configure(host, 'add', 'b')).toThrow(); // settings are frozen
+        const p1 = room.join('P1').token;
+        room.exit(p1, 'leave');                                   // leaving is free before the clock
+        expect(room.players.length).toBe(2);
+        vi.advanceTimersByTime(30000);
+        expect(room.state()).toMatchObject({ startsIn: 0, remaining: 1800 });
+        expect(room.state().started).toBeGreaterThan(0);
+        room.activeProblem(p0, 'a');
+        vi.advanceTimersByTime(1800000);
+        expect(room.state()).toMatchObject({ finished: true, remaining: 0 });
+    });
+
+    it('cancels cleanly during the countdown and never counts down solo practice', () => {
+        vi.useFakeTimers();
+        const room = createDuel();
+        const host = room.host.token;
+        room.configure(host, 'add', 'a');
+        room.join('G');
+        room.configure(host, 'start');
+        room.exit(host, 'cancel');
+        expect(room.state()).toMatchObject({ finished: true, started: 0, winner: null, startsIn: 0 });
+        const solo = createDuel();
+        solo.setMode(solo.host.token, 'solo');
+        solo.configure(solo.host.token, 'add', 'a');
+        solo.configure(solo.host.token, 'start');
+        expect(solo.state().startsIn).toBe(0);
+        solo.activeProblem(solo.host.token, 'a');
     });
 });
