@@ -285,7 +285,7 @@
                 <label for="invite">Invite link</label>
                 <div class="line">
                     <input id="invite" readonly value={invite} on:click={e => e.currentTarget.select()} />
-                    <button class="quiet" on:click={async () => {
+                    <button class="quiet copy" on:click={async () => {
                         try {
                             await navigator.clipboard.writeText(invite);
                             copied = true;
@@ -454,6 +454,8 @@
         overflow: hidden;
     }
     .total { margin-left: auto; }
+    /* Fixed width so the invite input doesn't shift between 'Copy link' and 'Copied'. */
+    .copy { flex: none; min-width: 7.5em; }
     dialog {
         margin: auto;
         width: min(820px, 94vw);
