@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { beforeNavigate, goto } from '$app/navigation';
     import EngineSelect from '$lib/components/EngineSelect.svelte';
     import ExampleBlocks from '$lib/components/ExampleBlocks.svelte';
     import SaveStatus from '$lib/components/SaveStatus.svelte';
@@ -73,6 +74,32 @@
     let gameExpired = false;
     let showGameResult = false;
     let gameResultStats: { runCount: number; submitCount: number; timeSpent: number } | null = null;
+    let confirmingExit = false;
+    beforeNavigate(({ type, to, cancel }) => {
+        if (!gameStartTime || gameFinished || gameResultStats) return;
+        // On refresh or tab close, SvelteKit requests the browser's native warning.
+        if (type === 'leave') {
+            if (!isDesktopMode) cancel();
+            return;
+        }
+        if (to?.url.pathname !== '/') return;
+        cancel();
+        if (confirmingExit) return;
+        confirmingExit = true;
+        void showConfirm('Leaving will cancel this game. Your code will stay in the GameHistory tab.', {
+            title: 'Leave game?',
+            cancelLabel: 'Keep playing',
+            confirmLabel: 'Cancel game',
+            tone: 'danger'
+        }).then((leave) => {
+            confirmingExit = false;
+            if (!leave) return;
+            gameFinished = true;
+            flushProgressStorageWrites();
+            return goto(to.url);
+        });
+    });
+
     let showGameHistory = false;
     let showGameStartPopup = false;
 
@@ -638,12 +665,9 @@
             if (urlParams.get('countdown') === '1' && Number.isFinite(countdownMinutes) && countdownMinutes > 0) {
                 gameCountdownSeconds = Math.round(countdownMinutes * 60);
             }
+            // Use normal tab autosave for the whole attempt, including timeouts.
+            await addNewTab(`GameHistory-${Date.now()}`);
             gameStartTime = Date.now();
-            // Force fresh starter code, ignore saved
-            suppressSave = true;
-            code = data.problem.starterCode?.[language] ?? '';
-            await tick();
-            suppressSave = false;
         }
 
         const tabsParam = urlParams.get('tabs');

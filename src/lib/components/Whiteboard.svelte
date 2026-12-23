@@ -4004,6 +4004,9 @@
 			transform: translateX(-50%);
 			scrollbar-width: none;
 		}
+		.focus-mode .top-toolbar { bottom: 17px; }
+		.focus-mode .overflow-menu,
+		.focus-mode .toast { bottom: 79px; }
 		.top-toolbar::-webkit-scrollbar { display: none; }
 		.overflow-menu {
 			top: auto;
