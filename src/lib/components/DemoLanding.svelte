@@ -54,6 +54,20 @@
         else os = 'mac';
     });
 
+    // The brand link points at this page: instead of a reload, wiggle the
+    // logo and scroll to the top. Removing and re-adding the class restarts
+    // the animation on repeated clicks.
+    let brandImg: HTMLImageElement | undefined = $state();
+    function poke(event: MouseEvent) {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+        event.preventDefault();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (!brandImg) return;
+        brandImg.classList.remove('wiggle');
+        void brandImg.offsetWidth;
+        brandImg.classList.add('wiggle');
+    }
+
     async function copy() {
         try {
             await navigator.clipboard.writeText(current.command);
@@ -71,8 +85,8 @@
 
 <div class="landing">
     <header class="nav">
-        <a class="brand" href="/?landing">
-            <img src={logo} alt="" width="32" height="32" />
+        <a class="brand" href="/?landing" onclick={poke}>
+            <img bind:this={brandImg} src={logo} alt="" width="32" height="32" onanimationend={() => brandImg?.classList.remove('wiggle')} />
             <span>Cojudge</span>
         </a>
         <nav>
@@ -171,7 +185,22 @@
         border-bottom: 1px solid var(--line);
     }
     .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.15rem; }
-    .brand img { border-radius: 8px; }
+    .brand img { border-radius: 8px; transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1); }
+    .brand:hover img { transform: rotate(-8deg) scale(1.06); }
+    .brand:active img { transform: rotate(-8deg) scale(0.92); }
+    .brand :global(img.wiggle) { animation: wiggle 0.6s ease-in-out; }
+    @keyframes wiggle {
+        0% { transform: rotate(-8deg) scale(1.06); }
+        20% { transform: rotate(14deg) scale(1.12); }
+        40% { transform: rotate(-12deg) scale(1.08); }
+        60% { transform: rotate(8deg) scale(1.04); }
+        80% { transform: rotate(-4deg); }
+        100% { transform: rotate(0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .brand img, .brand :global(img.wiggle) { transition: none; animation: none; }
+        .brand:hover img, .brand:active img { transform: none; }
+    }
     nav { display: flex; align-items: center; gap: 22px; font-size: 0.95rem; color: var(--muted); }
     nav a:hover { color: var(--ink); }
     .nav-demo { color: var(--accent) !important; font-weight: 600; }
