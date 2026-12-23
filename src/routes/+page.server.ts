@@ -24,6 +24,7 @@ const MOVED_OUT_PACKS = [
 ];
 import { isExamModeEnabled } from '$lib/server/examMode';
 import { env } from '$env/dynamic/private';
+import { getDownloadCount } from '$lib/server/downloadCount';
 
 const DEMO_COOKIE = 'cojudge_demo';
 
@@ -35,7 +36,7 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
         if (url.searchParams.has('demo')) {
             cookies.set(DEMO_COOKIE, '1', { path: '/', httpOnly: true, sameSite: 'lax' });
         } else if (url.searchParams.has('landing') || (!url.search && cookies.get(DEMO_COOKIE) !== '1')) {
-            return { showLanding: true as const };
+            return { showLanding: true as const, downloads: await getDownloadCount() };
         }
     }
     // Existing installs (content folder seeded before) that used to get

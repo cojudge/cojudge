@@ -6,6 +6,9 @@
     import cliShot from '../../../screenshots/cli.png';
     import progressShot from '../../../screenshots/progresstracker.png';
     import pluginsShot from '../../../screenshots/plugins.jpg';
+    import competeShot from '../../../screenshots/compete.png';
+
+    let { downloads = 0 }: { downloads?: number } = $props();
 
     const REPO = 'https://github.com/cojudge/cojudge';
     const RAW = 'https://raw.githubusercontent.com/cojudge/cojudge/main';
@@ -31,16 +34,8 @@
         { id: 'debugger', title: 'Debugger', src: debuggerShot, desc: 'Step through your solution line by line in any of the 8 languages, with a data-structure visualizer.' },
         { id: 'cli', title: 'CLI', src: cliShot, desc: 'Prefer your own editor? cojudge init writes the starter code; cojudge run and cojudge submit judge it from the terminal.' },
         { id: 'progress', title: 'Progress', src: progressShot, desc: 'Courses grouped by pattern, with solved counts per category, bookmarks and search across problem titles and statements.' },
-        { id: 'plugins', title: 'Plugins', src: pluginsShot, desc: 'Install runtimes, themes and problem packs to make Cojudge work the way you like. Installed plugins work fully offline.' }
-    ];
-
-    const why = [
-        { title: 'Honest practice', body: 'No AI, no hints tab, no solutions forum (until you open the reference solution yourself).' },
-        { title: 'Works anywhere', body: 'On a plane, on a train, on a locked-down network. Everything runs on your machine.' },
-        { title: '8 languages', body: 'Java, C++, Python, TypeScript, Rust, C#, Go and PHP, every problem tested in all of them.' },
-        { title: 'A real judge', body: '151 built-in problems with hidden tests and reference solutions, judged in Docker sandboxes or local runtimes.' },
-        { title: 'Free and open source', body: 'MIT-licensed. Your code and progress stay local.' },
-        { title: 'Problem packs', body: 'Basic 50, NeetCode 250, LeetCode 1000 and CSES, installable as plugins.' }
+        { id: 'plugins', title: 'Plugins', src: pluginsShot, desc: 'Install runtimes, themes and problem packs to make Cojudge work the way you like. Installed plugins work fully offline.' },
+        { id: 'compete', title: 'Compete', src: competeShot, desc: 'Practise under pressure with a solo Mock Contest: random problems from the sets you pick, a time limit and a solved / attempted / skipped breakdown. Or host a Duel or a multi-player Contest on your local network, with live standings and penalty time. Results are kept in Past contests.' }
     ];
 
     let os = $state<OsKey>('mac');
@@ -50,11 +45,28 @@
     let current = $derived(installs[os].methods[Math.min(method, installs[os].methods.length - 1)]);
 
     onMount(() => {
+        // `/` shows the app once the demo cookie is set, so Back from the demo
+        // would land in the app. Pin this history entry to `/?landing`.
+        if (!location.search) history.replaceState(history.state, '', '/?landing' + location.hash);
         const ua = `${navigator.userAgent} ${(navigator as any).userAgentData?.platform ?? navigator.platform ?? ''}`.toLowerCase();
         if (ua.includes('win')) os = 'windows';
         else if (/linux|x11|cros/.test(ua) && !ua.includes('android')) os = 'linux';
         else os = 'mac';
     });
+
+    // The brand link points at this page: instead of a reload, wiggle the
+    // logo and scroll to the top. Removing and re-adding the class restarts
+    // the animation on repeated clicks.
+    let brandImg: HTMLImageElement | undefined = $state();
+    function poke(event: MouseEvent) {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+        event.preventDefault();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (!brandImg) return;
+        brandImg.classList.remove('wiggle');
+        void brandImg.offsetWidth;
+        brandImg.classList.add('wiggle');
+    }
 
     async function copy() {
         try {
@@ -73,16 +85,15 @@
 
 <div class="landing">
     <header class="nav">
-        <a class="brand" href="/?landing">
-            <img src={logo} alt="" width="32" height="32" />
+        <a class="brand" href="/?landing" onclick={poke}>
+            <img bind:this={brandImg} src={logo} alt="" width="32" height="32" onanimationend={() => brandImg?.classList.remove('wiggle')} />
             <span>Cojudge</span>
         </a>
         <nav>
             <a href="/?demo" class="nav-demo">Demo</a>
-            <a href="#features">Why</a>
             <a class="gh" href={REPO} target="_blank" rel="noreferrer">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
-                View Source Code
+                <span>Star<span class="gh-long">&nbsp;on GitHub</span></span>
             </a>
         </nav>
     </header>
@@ -128,6 +139,13 @@
                     <span class="btn-sub">.dmg · .exe · .deb · .rpm · .AppImage</span>
                 </a>
             </div>
+
+            <p class="proof">
+                {#if downloads > 0}<span>{downloads.toLocaleString('en-US')}+ downloads</span><span aria-hidden="true">·</span>{/if}
+                <span>MIT licensed</span><span aria-hidden="true">·</span>
+                <a href={REPO} target="_blank" rel="noreferrer">Star on GitHub</a>
+            </p>
+
         </div>
 
         <div class="hero-right">
@@ -144,18 +162,6 @@
         </div>
     </section>
 
-    <section id="features" class="section">
-        <h2>Why Cojudge</h2>
-        <div class="grid">
-            {#each why as w}
-                <div class="card"><h3>{w.title}</h3><p>{w.body}</p></div>
-            {/each}
-        </div>
-    </section>
-
-    <footer>
-        <span>MIT licensed</span> · <a href={REPO} target="_blank" rel="noreferrer">GitHub</a> · <a href="/?demo">Open the demo</a>
-    </footer>
 </div>
 
 <style>
@@ -179,7 +185,22 @@
         border-bottom: 1px solid var(--line);
     }
     .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.15rem; }
-    .brand img { border-radius: 8px; }
+    .brand img { border-radius: 8px; transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1); }
+    .brand:hover img { transform: rotate(-8deg) scale(1.06); }
+    .brand:active img { transform: rotate(-8deg) scale(0.92); }
+    .brand :global(img.wiggle) { animation: wiggle 0.6s ease-in-out; }
+    @keyframes wiggle {
+        0% { transform: rotate(-8deg) scale(1.06); }
+        20% { transform: rotate(14deg) scale(1.12); }
+        40% { transform: rotate(-12deg) scale(1.08); }
+        60% { transform: rotate(8deg) scale(1.04); }
+        80% { transform: rotate(-4deg); }
+        100% { transform: rotate(0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .brand img, .brand :global(img.wiggle) { transition: none; animation: none; }
+        .brand:hover img, .brand:active img { transform: none; }
+    }
     nav { display: flex; align-items: center; gap: 22px; font-size: 0.95rem; color: var(--muted); }
     nav a:hover { color: var(--ink); }
     .nav-demo { color: var(--accent) !important; font-weight: 600; }
@@ -187,8 +208,12 @@
         display: inline-flex; align-items: center; gap: 8px; color: var(--ink);
         padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff;
     }
+    .gh { white-space: nowrap; }
+    .proof { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; color: var(--muted); font-size: 0.9rem; }
+    .proof a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
+    .proof a:hover { color: var(--ink); text-decoration-color: var(--accent); }
     .hero {
-        max-width: 1160px; margin: 0 auto; padding: 56px 24px 40px;
+        max-width: 1160px; margin: 0 auto; padding: 56px 24px 64px;
         display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 48px; align-items: start;
     }
     h1 { font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1.1; margin: 0 0 16px; letter-spacing: -0.02em; }
@@ -233,7 +258,6 @@
         border: 1px solid var(--line); border-radius: 12px; background: #fff;
         box-shadow: 0 2px 0 rgba(0,0,0,0.04);
     }
-    .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
     .btn:hover { transform: translateY(-1px); }
     .btn-title { font-weight: 600; font-size: 1.05rem; }
     .btn-sub { font-size: 0.8rem; opacity: 0.7; font-family: var(--font-mono, monospace); }
@@ -250,18 +274,14 @@
     .window img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: contain; object-position: center; }
     .shot-desc { color: var(--muted); line-height: 1.55; margin: 0; }
     .shot-desc strong { color: var(--ink); }
-    .section { max-width: 1160px; margin: 0 auto; padding: 48px 24px; }
-    h2 { font-size: 1.8rem; margin: 0 0 24px; letter-spacing: -0.01em; }
-    h3 { margin: 0 0 6px; font-size: 1.05rem; }
-    .card { display: flex; gap: 14px; padding: 20px; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
-    .card { flex-direction: column; gap: 0; }
-    .card p { margin: 0; color: var(--muted); line-height: 1.55; font-size: 0.95rem; }
-    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-    footer { text-align: center; padding: 32px 24px 48px; color: var(--muted); font-size: 0.9rem; }
-    footer a:hover { color: var(--ink); }
     @media (max-width: 900px) {
         .hero { grid-template-columns: 1fr; padding-top: 32px; }
-        .grid { grid-template-columns: 1fr; }
-        nav a:not(.gh):not(.nav-demo) { display: none; }
+            nav a:not(.gh):not(.nav-demo) { display: none; }
+    }
+    @media (max-width: 480px) {
+        .nav { padding: 14px 16px; }
+        nav { gap: 14px; }
+        .gh { padding: 7px 11px; }
+        .gh-long { display: none; }
     }
 </style>

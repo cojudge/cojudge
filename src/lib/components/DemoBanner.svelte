@@ -1,15 +1,7 @@
-<script lang="ts">
-    import InstallModal from "$lib/components/InstallModal.svelte";
-
-	let showInstall = $state(false);
-</script>
-
 <div class="demo-banner">
 	<p>
 		This is a demo site. Run the judge locally -
-		<button class="demo-banner-link" onclick={() => (showInstall = true)}>
-			[instruction]
-		</button>
+		<a class="demo-banner-link" href="/?landing">[instruction]</a>
 	</p>
 	<div class="demo-banner-actions">
 		<a
@@ -28,7 +20,6 @@
 		</a>
 	</div>
 </div>
-<InstallModal open={showInstall} onClose={() => (showInstall = false)} />
 
 <style>
 	.demo-banner {
