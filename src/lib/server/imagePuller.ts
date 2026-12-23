@@ -19,7 +19,7 @@ interface PullStatus {
 
 const pulls = new Map<string, PullStatus>();
 
-function imageForLanguage(language: string) {
+export function imageForLanguage(language: string) {
     if (language === 'java') return javaImage;
     if (language === 'python') return pythonImage;
     if (language === 'cpp') return cppImage;

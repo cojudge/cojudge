@@ -1,18 +1,6 @@
 <script lang="ts">
     import EngineSelect from '$lib/components/EngineSelect.svelte';
-    let copiedExampleKey: string | null = null;
-    let copiedExampleTimer: ReturnType<typeof setTimeout> | undefined;
-    async function copyExample(key: string, text: string) {
-        try {
-            await navigator.clipboard.writeText(text);
-            copiedExampleKey = key;
-            clearTimeout(copiedExampleTimer);
-            copiedExampleTimer = setTimeout(() => (copiedExampleKey = null), 1500);
-        } catch (err) {
-            console.error('Failed to copy example', err);
-        }
-    }
-
+    import ExampleBlocks from '$lib/components/ExampleBlocks.svelte';
     import SaveStatus from '$lib/components/SaveStatus.svelte';
     import ExecutionPanel from '$lib/components/ExecutionPanel.svelte';
     import ShareModal from '$lib/components/ShareModal.svelte';
@@ -33,8 +21,9 @@
     import codeStore from '$lib/stores/codeStore.js';
     import fileStore, { type FileEntry, fileSyncVersion } from '$lib/stores/fileStore.js';
     import { leftPaneWidthStore } from '$lib/stores/layoutStore';
-    import userSettingsStorage, { type ThemeChoice, type EditorIndentation } from '$lib/stores/userSettingsStorage';
-    import { effectiveTheme, themeChoices, themeBaseOf, themePlugins } from '$lib/themes';
+    import userSettingsStorage from '$lib/stores/userSettingsStorage';
+    import EditorSettings from '$lib/components/EditorSettings.svelte';
+    import { effectiveTheme, themePlugins } from '$lib/themes';
     import userStore from '$lib/stores/userStore';
     import bookmarkStore, { toggleBookmarkId } from '$lib/stores/bookmarkStore';
     import { externalSiteName, getDifficultyClass, type ProgrammingLanguage } from '$lib/utils/util.js';
@@ -230,14 +219,6 @@
     let viewMode: 'statement' | 'solution' = 'statement';
     // Never keep the reference solution on screen during an unfinished game.
     $: if (hideHintsAndSolution && viewMode === 'solution') viewMode = 'statement';
-
-    let showSettings = false;
-    let settingsContainer: HTMLElement | null = null;
-    const fontSizes: number[] = Array.from({ length: 13 }, (_, i) => 12 + i); // 12..24
-    let fontSize: number = $userSettingsStorage.editorFontSize ?? 14;
-    let theme: ThemeChoice = $userSettingsStorage.theme ?? 'light';
-    let vimMode: 'off' | 'on' = $userSettingsStorage.vimMode ?? 'off';
-    let indentation: EditorIndentation = $userSettingsStorage.editorIndentation ?? '4-spaces';
 
     let tabs: TabMeta[] = getInitialTabs();
     let activeTabId: number = 0;
@@ -699,9 +680,6 @@
 
     onMount(() => {
         const handleDocClick = (e: MouseEvent) => {
-            if (showSettings && settingsContainer && !settingsContainer.contains(e.target as Node)) {
-                showSettings = false;
-            }
             if (tabContextMenu && !(e.target as HTMLElement | null)?.closest('.tab-context-menu')) {
                 closeTabContextMenu();
             }
@@ -713,7 +691,6 @@
         };
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
-                showSettings = false;
                 closeTabContextMenu();
             }
             if ((e.ctrlKey || e.metaKey) && (e.key === 'b' || e.key === 'B')) {
@@ -926,34 +903,6 @@
         if (confirmed) viewMode = 'solution';
     }
 
-    $: {
-        const currentFontSize = $userSettingsStorage.editorFontSize;
-        if (typeof fontSize === 'number' && currentFontSize !== fontSize) {
-            userSettingsStorage.update((s) => ({ ...s, editorFontSize: fontSize }));
-        }
-    }
-
-    $: {
-        const currentTheme = $userSettingsStorage.theme;
-        if (theme && currentTheme !== theme) {
-            userSettingsStorage.update((s) => ({ ...s, theme, themeBase: themeBaseOf(theme, $themePlugins) }));
-        }
-    }
-
-    $: {
-        const currentVimMode = $userSettingsStorage.vimMode;
-        if (vimMode && currentVimMode !== vimMode) {
-            userSettingsStorage.update((s) => ({ ...s, vimMode }));
-        }
-    }
-
-    $: {
-        const currentIndentation = $userSettingsStorage.editorIndentation;
-        if (indentation && currentIndentation !== indentation) {
-            userSettingsStorage.update((s) => ({ ...s, editorIndentation: indentation }));
-        }
-    }
-
     function generateShortId(length: number = 4): string {
         const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
         let result = '';
@@ -1100,28 +1049,9 @@
                 <div class="markdown-body">
                     {@html renderMarkdown(description, statementMd)}
                 </div>
-                {#each data.problem.examples as example, exampleIndex}
-                    <div class="example" class:stdio-example={data.problem.mode === 'stdio'}>
-                        {#each [['input', example.input], ['output', example.output]] as [kind, text]}
-                            {@const key = `${exampleIndex}-${kind}`}
-                            <div class="example-block">
-                                <pre class="example-{kind}">{text}</pre>
-                                <button
-                                    type="button"
-                                    class="example-copy-btn"
-                                    class:copied={copiedExampleKey === key}
-                                    title={copiedExampleKey === key ? 'Copied!' : `Copy ${kind}`}
-                                    aria-label={`Copy ${kind}`}
-                                    on:click={() => copyExample(key, text)}
-                                >
-                                    {#if copiedExampleKey === key}
-                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                                    {:else}
-                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                                    {/if}
-                                </button>
-                            </div>
-                        {/each}
+                {#each data.problem.examples as example}
+                    <div class="example">
+                        <ExampleBlocks {example} stdio={data.problem.mode === 'stdio'} />
                         {#if example.explanation}
                             <div class="example-explanation">
                                 <strong>Explanation:</strong>
@@ -1303,6 +1233,9 @@
                 {/if}
             </div>
             <div style="display:flex;align-items:center;gap:var(--spacing-2);">
+                {#if data.duelsEnabled && !isDesktopMode}
+                    <a href={'/duel?problem=' + encodeURIComponent(data.problem.id)} data-sveltekit-reload>1v1 Duel</a>
+                {/if}
                 <Tooltip text={"Whiteboard"} pos={"bottom"}>
                     <button
                         class="icon-button {activeTab?.type === 'whiteboard' ? 'active' : ''}"
@@ -1354,49 +1287,7 @@
                     </button>
                 </Tooltip>
                 {/if}
-                <div class="settings-wrapper" bind:this={settingsContainer}>
-                    <Tooltip text={"Settings"} pos={"bottom"}>
-                        <button
-                            class="icon-button"
-                            title="Editor Settings"
-                            aria-label="Editor Settings"
-                            on:click={() => (showSettings = !showSettings)}
-                        >
-                            <!-- Cog icon -->
-                            <svg width="16px" height="16px" viewBox="0 0 32 32" id="Lager_100" data-name="Lager 100" xmlns="http://www.w3.org/2000/svg">
-                                <path id="Path_78" data-name="Path 78" d="M30.329,13.721l-2.65-.441a11.922,11.922,0,0,0-1.524-3.653l1.476-2.066a1.983,1.983,0,0,0-.211-2.553l-.428-.428a1.983,1.983,0,0,0-2.553-.211L22.373,5.845A11.922,11.922,0,0,0,18.72,4.321l-.441-2.65A2,2,0,0,0,16.306,0h-.612a2,2,0,0,0-1.973,1.671l-.441,2.65A11.922,11.922,0,0,0,9.627,5.845L7.561,4.369a1.983,1.983,0,0,0-2.553.211l-.428.428a1.983,1.983,0,0,0-.211,2.553L5.845,9.627A11.922,11.922,0,0,0,4.321,13.28l-2.65.441A2,2,0,0,0,0,15.694v.612a2,2,0,0,0,1.671,1.973l2.65.441a11.922,11.922,0,0,0,1.524,3.653L4.369,24.439a1.983,1.983,0,0,0,.211,2.553l.428.428a1.983,1.983,0,0,0,2.553.211l2.066-1.476a11.922,11.922,0,0,0,3.653,1.524l.441,2.65A2,2,0,0,0,15.694,32h.612a2,2,0,0,0,1.973-1.671l.441-2.65a11.922,11.922,0,0,0,3.653-1.524l2.066,1.476a1.983,1.983,0,0,0,2.553-.211l.428-.428a1.983,1.983,0,0,0,.211-2.553l-1.476-2.066a11.922,11.922,0,0,0,1.524-3.653l2.65-.441A2,2,0,0,0,32,16.306v-.612A2,2,0,0,0,30.329,13.721ZM16,22a6,6,0,1,1,6-6A6,6,0,0,1,16,22Z" 
-                                    fill="currentColor"/>
-                            </svg>
-                        </button>
-                    </Tooltip>
-                    {#if showSettings}
-                        <div class="settings-dropdown" role="dialog" aria-label="Editor settings">
-                            <label for="font-size-select">Font size</label>
-                            <select id="font-size-select" bind:value={fontSize}>
-                                {#each fontSizes as size}
-                                    <option value={size}>{size}px</option>
-                                {/each}
-                            </select>
-                            <label for="theme-select">Theme</label>
-                            <select id="theme-select" value={effectiveTheme(theme, $userSettingsStorage.themeBase, $themePlugins)} on:change={(e) => (theme = e.currentTarget.value)}>
-                                {#each themeChoices($themePlugins) as choice (choice.id)}
-                                    <option value={choice.id}>{choice.label}</option>
-                                {/each}
-                            </select>
-                            <label for="vim-mode-select">Key Bindings</label>
-                            <select id="vim-mode-select" bind:value={vimMode}>
-                                <option value="off">Standard</option>
-                                <option value="on">Vim</option>
-                            </select>
-                            <label for="indent-select">Indentation</label>
-                            <select id="indent-select" bind:value={indentation}>
-                                <option value="2-spaces">2 spaces</option>
-                                <option value="4-spaces">4 spaces</option>
-                                <option value="tab">Tab</option>
-                            </select>
-                        </div>
-                    {/if}
-                </div>
+                <EditorSettings />
                 {#if activeTab?.type === 'whiteboard'}
                     <div style="font-size:0.85rem;color:var(--color-text-secondary);">Whiteboard</div>
                 {:else}
@@ -1416,10 +1307,10 @@
                     bind:this={editorComponent}
                     bind:value={code} 
                     {language} 
-                    {fontSize} 
-                    theme={effectiveTheme(theme, $userSettingsStorage.themeBase, $themePlugins)} 
-                    {vimMode} 
-                    {indentation}
+                    fontSize={$userSettingsStorage.editorFontSize}
+                    theme={effectiveTheme($userSettingsStorage.theme, $userSettingsStorage.themeBase, $themePlugins)}
+                    vimMode={$userSettingsStorage.vimMode}
+                    indentation={$userSettingsStorage.editorIndentation}
                     viewState={currentViewState}
                     bind:breakpoints={debugBreakpoints}
                     {activeDebugLine}
@@ -1964,45 +1855,6 @@
         border-radius: var(--border-radius-md);
     }
 
-    .example pre {
-        background: var(--color-second-bg);
-        color: var(--color-text);
-        padding: var(--spacing-2);
-        border-radius: 6px;
-        overflow: auto;
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, 'Roboto Mono', 'Courier New', monospace;
-        font-size: 0.9rem;
-        margin: var(--spacing-2) 0;
-    }
-
-    .example-block { position: relative; }
-    .example-block pre { padding-right: 2.5rem; }
-    .example-copy-btn {
-        position: absolute;
-        top: 6px;
-        right: 6px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 5px;
-        border: 1px solid var(--color-border, rgba(127,127,127,0.3));
-        border-radius: 6px;
-        background: var(--color-bg, transparent);
-        color: var(--color-text);
-        cursor: pointer;
-        opacity: 0;
-        transition: opacity 0.15s;
-    }
-    .example-block:hover .example-copy-btn,
-    .example-copy-btn:focus-visible,
-    .example-copy-btn.copied { opacity: 1; }
-    @media (hover: none) { .example-copy-btn { opacity: 0.7; } }
-    .example-input::before { content: 'Input: '; font-weight: 700; }
-    .example-output::before { content: 'Output: '; font-weight: 700; }
-    /* stdio samples are multi-line: put the label on its own line. */
-    .stdio-example .example-input::before,
-    .stdio-example .example-output::before { display: block; }
-
     .example-explanation {
         margin-top: var(--spacing-2);
         color: var(--color-text-secondary);
@@ -2094,30 +1946,7 @@
         background: rgba(255,255,255,0.06);
     }
 
-    /* Settings dropdown */
-    .settings-wrapper {
-        position: relative;
-        display: inline-block;
-    }
-    .settings-dropdown {
-        position: absolute;
-        top: 36px;
-        right: 0;
-        border: 1px solid var(--color-border);
-        background-color: var(--color-bg);
-        border-radius: var(--border-radius-md);
-        padding: var(--spacing-2);
-        box-shadow: 0 8px 24px rgba(0,0,0,0.25);
-        z-index: 20;
-        min-width: 170px;
-        display: grid;
-        gap: var(--spacing-1);
-    }
-    .settings-dropdown label {
-        font-size: 0.85rem;
-        color: var(--color-text-secondary);
-    }
-    .settings-dropdown select, #language-select {
+    #language-select {
         background: var(--color-bg);
         color: var(--color-text);
         border: 1px solid var(--color-border);

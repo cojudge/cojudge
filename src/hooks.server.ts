@@ -1,3 +1,6 @@
+import { restrictDuelNetwork } from './lib/server/duelAccess';
+import { env } from '$env/dynamic/private';
+import type { Handle } from '@sveltejs/kit';
 import { startCleanupCron, stopCleanupCron } from '$lib/server/cleanup';
 import { ensureUserContentSeeded } from '$lib/server/contentPaths';
 import process from 'node:process';
@@ -23,3 +26,8 @@ if (!globalThis.__cojudge_shutdown_registered) {
     process.once('sveltekit:shutdown', () => void stopCleanupCron());
     globalThis.__cojudge_shutdown_registered = true;
 }
+
+export const handle: Handle = input =>
+    env.COJUDGE_DUELS === '1' && !globalThis.__cojudgeDuelHandler
+        ? restrictDuelNetwork(input)
+        : input.resolve(input.event);

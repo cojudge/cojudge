@@ -1,4 +1,8 @@
-import { json } from '@sveltejs/kit';
+import { duelEngine, selectedEngine } from '$lib/server/duelEngine';
+import { guestRoom, guestSafeError } from '$lib/server/duelShare';
+import { getDuel } from '$lib/server/duel';
+import { duelsEnabled } from '$lib/server/duelsEnabled';
+import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import fs from 'fs/promises';
 import { GRADER_MISSING_MESSAGE } from '$lib/server/grader';
@@ -27,6 +31,7 @@ type RunSuccess = Array<{
 }>;
 
 type RunJob = {
+    room?: string;
     id: string;
     status: JobStatus;
     createdAt: number;
@@ -333,8 +338,17 @@ async function executeStdioRun(problemId: string, problemData: any, language: st
 }
 
 export const POST: RequestHandler = async ({ request }) => {
-    const { problemId, language, code, testCases, debugLines } = await request.json();
+    const { problemId, language, code, testCases, debugLines, duel } = await request.json();
+    const remote = guestRoom.getStore();
+    if (remote && (duel?.id !== remote || !getDuel(remote).isGuest(duel.token)))
+        error(403, 'Join this duel before running code.');
+    if (duel) {
+        if (!duelsEnabled()) error(403, 'Duels are disabled.');
+        getDuel(duel.id).activeProblem(duel.token, problemId);
+    }
 
+    const selection = duel ? selectedEngine(getDuel(duel.id).engines, language) : undefined;
+    if (duel && debugLines?.length) error(403, 'Debugging is disabled during contests.');
     if (debugLines && Array.isArray(debugLines) && debugLines.length > 0) {
         try {
             // stdio problems are whole programs: debug them like the
@@ -362,17 +376,19 @@ export const POST: RequestHandler = async ({ request }) => {
         }
     }
 
-    const id = genId();
-    const job: RunJob = { id, status: 'pending', createdAt: Date.now() };
+    const id = remote ? remote + '_' + genId() : genId();
+    const job: RunJob = { id, room: remote, status: 'pending', createdAt: Date.now() };
     jobs.set(id, job);
-    executeRun(problemId, language, code, testCases, job);
+    const run = () => executeRun(problemId, language, code, testCases, job);
+    if (selection) duelEngine.run(selection, run);
+    else run();
     return json({ jobId: id });
 };
 
 export const GET: RequestHandler = async ({ url }) => {
     const jobId = url.searchParams.get('jobId') || '';
     const job = jobs.get(jobId);
-    if (!job) {
+    if (!job || job.room !== guestRoom.getStore()) {
         return json({ error: 'Job not found' }, { status: 404 });
     }
     if (job.status === 'pending' || job.status === 'running' || job.status === 'preparing' || job.status === 'judging') {
@@ -382,7 +398,8 @@ export const GET: RequestHandler = async ({ url }) => {
         return json({ ready: true, timeout: true });
     }
     if (job.status === 'error') {
-        return json({ ready: true, error: job.error || 'Execution failed' }, { status: 400 });
+        const message = job.error || 'Execution failed';
+        return json({ ready: true, error: job.room ? guestSafeError(message) : message }, { status: 400 });
     }
     return json({
         ready: true,

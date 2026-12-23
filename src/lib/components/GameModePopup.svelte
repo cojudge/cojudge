@@ -1,7 +1,60 @@
 <script lang="ts">
-    import { createEventDispatcher } from 'svelte';
+    import DuelDuration from './DuelDuration.svelte';
+    import { defaultPoints } from '$lib/duelPicks';
+    import { createEventDispatcher, onMount } from 'svelte';
     import { showAlert } from '$lib/dialogs';
     import { fade, scale } from 'svelte/transition';
+
+    export let desktop = false;
+    let invite = '';
+    async function duelWindow(duel: string) {
+        busy = true;
+        try {
+            const { invoke } = await import('@tauri-apps/api/core');
+            await invoke('new_window', { duel });
+            dispatch('close');
+        } catch (err) {
+            failure = String(err);
+        } finally {
+            busy = false;
+        }
+    }
+    export let duelMode = false;
+    /** Opened from the Compete menu item: start on the mode chooser. */
+    export let compete = false;
+    /** Duel and Mock Contest are unavailable on demo/exam sites. */
+    export let multiplayer = true;
+    let choosing = compete;
+    export let duelsEnabled = false;
+    let duration = 1800;
+    let firstProblem = '';
+    let hostName = '';
+    let busy = false;
+    let failure = '';
+
+    async function hostDuel() {
+        if (busy) return;
+        busy = true;
+        failure = '';
+        try {
+            const slug = firstProblem && firstProblem !== ':lobby' ? firstProblem : undefined;
+            const pick = !firstProblem && problems.length ? {
+                ids: problems.map(p => p.id), count: 1, label: poolLabel || 'Current course', points: defaultPoints
+            } : undefined;
+            const response = await fetch('/api/duel', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'create', name: hostName.trim() || undefined, slug, pick, value: duration })
+            });
+            const room = await response.json();
+            if (!response.ok) throw new Error(room.message || 'Could not create the duel.');
+            sessionStorage.setItem('duel:' + room.id, room.token);
+            window.location.assign('/duel/' + room.id);
+        } catch (err) {
+            failure = err instanceof Error ? err.message : 'Could not create the duel.';
+            busy = false;
+        }
+    }
 
     export let problems: { id: string; title: string; difficulty: string; link?: string; category?: string }[] = [];
     export let solvedSet: Record<string, boolean> = {};
@@ -9,6 +62,8 @@
     export let poolLabel: string | null = null;
 
     const dispatch = createEventDispatcher();
+    let dialog: HTMLDivElement;
+    onMount(() => { dialog.focus(); });
 
     const INCLUDE_SOLVED_STORAGE_KEY = 'cojudge-game-include-solved';
     let includeSolved = false;
@@ -76,9 +131,79 @@
     }
 </script>
 
-<div class="modal-backdrop" on:click={handleBackdropClick} on:keydown={(e) => { if (e.key === 'Escape') dispatch('close'); }} role="dialog" aria-modal="true" aria-labelledby="game-mode-title" tabindex="-1" transition:fade={{ duration: 200 }}>
+<div bind:this={dialog} class="modal-backdrop" on:click={handleBackdropClick} on:keydown={(e) => { if (e.key === 'Escape') dispatch('close'); }} role="dialog" aria-modal="true" aria-labelledby="game-mode-title" tabindex="-1" transition:fade={{ duration: 200 }}>
     <div class="modal" transition:scale={{ start: 0.95, duration: 200 }}>
         <button class="close-btn" on:click={() => dispatch('close')} aria-label="Close">&times;</button>
+        {#if choosing}
+            <h2 id="game-mode-title">Compete</h2>
+            <div class="choices">
+                <button class="choice" on:click={() => { choosing = false; duelMode = false; }}>
+                    <strong>Game</strong><span>One random problem against the clock, ranked by runs and submits.</span>
+                </button>
+                {#if multiplayer}
+                    <button class="choice" disabled={!desktop && !duelsEnabled} on:click={() => window.location.assign('/duel?practice=1')}>
+                        <strong>Mock Contest <em class="badge new">New</em></strong><span>Solo timed contest with several problems and scoring.</span>
+                    </button>
+                    <button class="choice" on:click={() => { choosing = false; duelMode = true; }}>
+                        <strong>Duel <em class="badge beta" title="Plays over your local network. Still being tested, so expect rough edges.">Beta</em></strong><span>1v1 timed contest against another player.</span>
+                    </button>
+                    <button class="choice" disabled={!desktop && !duelsEnabled} on:click={() => window.location.assign('/duel?mode=contest')}>
+                        <strong>Contest <em class="badge beta" title="Plays over your local network. Still being tested, so expect rough edges.">Beta</em></strong><span>Host a multi-player contest on this computer. Players join with your invite link over your local network. Ranked by points, then penalty time.</span>
+                    </button>
+                    <a class="history" href="/contests" data-sveltekit-reload>Past contests →</a>
+                    {#if !desktop && !duelsEnabled}<p class="note">Mock Contest, Duel hosting and Contest need the server started with <code>COJUDGE_DUELS=1</code>.</p>{/if}
+                {/if}
+            </div>
+        {:else if duelMode && desktop}
+            <h2 id="game-mode-title">Duel</h2>
+            <div class="rules">
+                <p>Host a duel in this window. Your regular progress stays unchanged.</p>
+                <p>Host on a trusted network or join with an invite from another player.</p>
+            </div>
+            <button class="start-btn" disabled={busy} on:click={() => window.location.assign('/duel')}>Host duel</button>
+            <form class="join" on:submit|preventDefault={() => duelWindow(invite.trim())}>
+                <label class="field">Invite link
+                    <input type="url" placeholder="Paste a duel link" required bind:value={invite} />
+                </label>
+                <button class="start-btn" disabled={busy || !invite.trim()}>Join duel</button>
+            </form>
+            {#if failure}<p role="alert">{failure}</p>{/if}
+        {:else if duelMode}
+            <h2 id="game-mode-title">Host a Duel</h2>
+            <div class="rules">
+                <p>Challenge another player to a timed coding contest.</p>
+                <ul>
+                    <li>The first accepted solution claims each problem’s points.</li>
+                    <li>The higher score wins when time runs out.</li>
+                </ul>
+                {#if duelsEnabled}
+                    <p>In the lobby, add more problems, set points and share the invite with someone you trust. You start the clock.</p>
+                {:else}
+                    <p>To host, start the Cojudge web server with <code>COJUDGE_DUELS=1</code> and reload this page. Only share the server with someone you trust.</p>
+                {/if}
+            </div>
+            {#if duelsEnabled}
+                <form on:submit|preventDefault={hostDuel}>
+                    <label class="field">Display name
+                        <input placeholder="Host" maxlength="32" bind:value={hostName} />
+                    </label>
+                    <label class="field">First problem
+                        <select bind:value={firstProblem}>
+                            <option value="">{problems.length ? 'Random at start · ' + (poolLabel || 'this course') : 'Choose in lobby'}</option>
+                            {#if problems.length}<option value=":lobby">Choose in lobby</option>{/if}
+                            {#each problems as problem}
+                                <option value={problem.id}>{problem.title}</option>
+                            {/each}
+                        </select>
+                    </label>
+                    <div class="duel-time"><DuelDuration bind:seconds={duration} /></div>
+                    {#if failure}<p role="alert">{failure}</p>{/if}
+                    <button class="start-btn" disabled={busy || !duration}>{busy ? 'Creating…' : 'Create lobby'}</button>
+                </form>
+            {:else}
+                <button class="start-btn" on:click={() => dispatch('close')}>Close</button>
+            {/if}
+        {:else}
         <h2 id="game-mode-title">Game Mode</h2>
         <div class="rules">
             <p>{currentProblemId ? 'Play this problem in game mode.' : poolLabel ? `A random problem from ${poolLabel} will be selected for you to solve under time pressure.` : 'A random problem will be selected for you to solve under time pressure.'}</p>
@@ -123,6 +248,7 @@
             </label>
         {/if}
         <button class="start-btn" on:click={startGame}>Start</button>
+        {/if}
     </div>
 </div>
 
@@ -142,10 +268,32 @@
         border-radius: var(--border-radius-md, 12px);
         padding: 2rem;
         max-width: 480px;
+        max-height: 92dvh;
+        overflow-y: auto;
         width: 90%;
         position: relative;
         box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
     }
+    .join { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--color-border); }
+    .field {
+        display: grid;
+        gap: 0.4rem;
+        margin-bottom: 1.25rem;
+        font-size: 0.9rem;
+    }
+    .field input, .field select {
+        width: 100%;
+        min-width: 0;
+        padding: 0.6rem;
+        border: 1px solid var(--color-border);
+        border-radius: 6px;
+        background: var(--color-surface);
+        color: var(--color-text);
+    }
+    .field option { background: var(--color-bg); }
+    .duel-time { margin-bottom: 1.25rem; }
+    button:disabled { opacity: 0.55; cursor: default; }
+    [role=alert] { margin-bottom: 1rem; color: var(--color-error, #d05050); }
     .close-btn {
         position: absolute;
         top: 0.75rem;
@@ -259,4 +407,14 @@
     .start-btn:active {
         transform: translateY(-1px);
     }
+    .choices { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+    .choice { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 14px 16px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-bg-secondary, transparent); color: var(--color-text); cursor: pointer; }
+    .choice:hover:not(:disabled) { border-color: var(--color-primary, currentColor); }
+    .choice:disabled { opacity: .5; cursor: not-allowed; }
+    .choice span, .note { color: var(--color-text-secondary); font-size: 13px; }
+    .history { align-self: flex-end; font-size: 14px; color: var(--color-text-secondary); }
+    .history:hover { color: var(--color-primary); }
+    .badge { margin-left: 6px; padding: 0.1rem 0.4rem; border-radius: 999px; font-size: 0.68rem; font-style: normal; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; vertical-align: 2px; }
+    .badge.new { background: color-mix(in srgb, var(--color-easy) 16%, transparent); color: var(--color-easy); }
+    .badge.beta { background: color-mix(in srgb, var(--color-medium) 18%, transparent); color: var(--color-medium); }
 </style>

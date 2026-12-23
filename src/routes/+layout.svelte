@@ -74,6 +74,7 @@
 	});
 
 	onMount(() => {
+		if (location.pathname === '/duel' || location.pathname.startsWith('/duel/')) return;
 		void startCloudSync();
 		return stopCloudSync;
 	});

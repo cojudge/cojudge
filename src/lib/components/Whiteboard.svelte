@@ -15,6 +15,9 @@
 	import { fromExcalidraw, isExcalidrawFile, toExcalidraw } from '$lib/whiteboardExcalidraw';
 
 	export let embedded = false;
+	// A session board stays in this tab and never participates in practice sync.
+	export let sessionKey = '';
+	const boardStorage = () => sessionKey ? sessionStorage : localStorage;
 	export let active = true;
 	export let saveShortcutEnabled = true;
 	export let newBoardShortcutEnabled = true;
@@ -335,7 +338,7 @@
 	}
 
 	onMount(() => {
-		hideWebOnlyActions = isDesktopRuntime();
+		hideWebOnlyActions = !!sessionKey || isDesktopRuntime();
 		isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
 		try {
 			focusMode = localStorage.getItem(focusModeKey) === 'true';
@@ -356,11 +359,11 @@
 		document.addEventListener('visibilitychange', flushHiddenDraft);
 		window.addEventListener('keydown', handleKeyDown);
 		window.addEventListener('keyup', handleKeyUp);
-		window.addEventListener('hashchange', handleHashChange);
+		if (!sessionKey) window.addEventListener('hashchange', handleHashChange);
 		window.addEventListener('pagehide', handleBoardPageHide);
-		window.addEventListener(CLOUD_FLUSH_EVENT, saveBoardNow);
-		window.addEventListener('storage', reloadBoardFromStorage);
-		window.addEventListener(WHITEBOARD_RESTORED_EVENT, reloadBoardFromStorage);
+		if (!sessionKey) window.addEventListener(CLOUD_FLUSH_EVENT, saveBoardNow);
+		if (!sessionKey) window.addEventListener('storage', reloadBoardFromStorage);
+		if (!sessionKey) window.addEventListener(WHITEBOARD_RESTORED_EVENT, reloadBoardFromStorage);
 		window.addEventListener('paste', handlePaste);
 		// Capture on the window so macOS trackpad pinch (ctrl+wheel) zooms the
 		// canvas and cannot fall through to browser page-zoom when embedded.
@@ -471,13 +474,13 @@
 	}
 
 	function loadBoardFromLocation(showFeedback = false): void {
-		const sharedPayload = window.location.hash.startsWith('#board=')
+		const sharedPayload = !sessionKey && window.location.hash.startsWith('#board=')
 			? window.location.hash.slice('#board='.length)
 			: null;
-		activeStorageKey = sharedPayload ? storageKeyForShare(sharedPayload) : STORAGE_KEY;
+		activeStorageKey = sessionKey || (sharedPayload ? storageKeyForShare(sharedPayload) : STORAGE_KEY);
 
 		try {
-			const savedCopy = localStorage.getItem(activeStorageKey);
+			const savedCopy = boardStorage().getItem(activeStorageKey);
 			if (savedCopy) {
 				applyStoredBoard(JSON.parse(savedCopy) as StoredBoard);
 				if (showFeedback && sharedPayload) showToast('Your edited copy of this shared board was restored');
@@ -491,7 +494,7 @@
 				applyStoredBoard({ version: 1, elements: [] });
 			}
 		} catch {
-			localStorage.removeItem(activeStorageKey);
+			boardStorage().removeItem(activeStorageKey);
 			applyStoredBoard({ version: 1, elements: [] });
 			if (sharedPayload) showToast('This share link could not be opened');
 		}
@@ -614,7 +617,7 @@
 
 	function saveBoardImpl(force: boolean): void {
 		if (!mounted) return;
-		if (isCloudRestoreInProgress() && !force) return;
+		if (!sessionKey && isCloudRestoreInProgress() && !force) return;
 		elements = resolveConnections(elements);
 		if (saveTimer) clearTimeout(saveTimer);
 		saveTimer = undefined;
@@ -625,13 +628,14 @@
 			preferences: { grid: showGrid }
 		};
 		try {
-			localStorage.setItem(activeStorageKey, JSON.stringify(board));
+			boardStorage().setItem(activeStorageKey, JSON.stringify(board));
 			for (const key of committedDrafts) {
 				if (!key.startsWith(draftPrefix(activeStorageKey))) continue;
-				localStorage.removeItem(key);
+				boardStorage().removeItem(key);
 				committedDrafts.delete(key);
 			}
 			saveState = 'saved';
+			if (sessionKey) return;
 			// Skip flush: this save is itself the flush handler for CLOUD_FLUSH_EVENT.
 			// Flushing again would re-enter saveBoardNow in a synchronous loop when signed in.
 			if (dirtyRefreshTimer) clearTimeout(dirtyRefreshTimer);
@@ -1391,10 +1395,10 @@
 		if (!textEditor || !draftKey) return;
 		try {
 			if (textEditor.value === textEditor.originalValue) {
-				localStorage.removeItem(draftKey);
+				boardStorage().removeItem(draftKey);
 				draftState = null;
 			} else {
-				localStorage.setItem(draftKey, JSON.stringify(textEditor));
+				boardStorage().setItem(draftKey, JSON.stringify(textEditor));
 				draftState = 'saved';
 			}
 		} catch {
@@ -1422,11 +1426,11 @@
 
 	function recoverDraft(): void {
 		const prefix = draftPrefix(activeStorageKey);
-		for (const key of Object.keys(localStorage)) {
+		for (const key of Object.keys(boardStorage())) {
 			if (!key.startsWith(prefix) || committedDrafts.has(key)) continue;
 			claimDraft(key, (release) => {
 				if (!mounted || textEditor || prefix !== draftPrefix(activeStorageKey)) return false;
-				const draft = readDraft(localStorage.getItem(key));
+				const draft = readDraft(boardStorage().getItem(key));
 				if (!draft) return false;
 				releaseDraft = release;
 				draftKey = key;
@@ -1553,7 +1557,7 @@
 		if (!shouldSave || editor.value === editor.originalValue || (!editor.value.trim() && !(existing && supportsEmbeddedText(existing)))) {
 			closeDraft(true);
 			try {
-				localStorage.removeItem(key);
+				boardStorage().removeItem(key);
 			} catch {
 				showToast('Could not remove the local draft');
 			}
@@ -1911,6 +1915,7 @@
 	}
 
 	function handleKeyDown(event: KeyboardEvent): void {
+		if (sessionKey && event.target instanceof Element && event.target.closest('dialog')) return;
 		if (!active || confirmingDiscard) return;
 		const target = event.target;
 		if (target === textArea) return;

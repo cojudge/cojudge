@@ -156,6 +156,7 @@
     let loadCodeNavigating = false;
     let checkMap: Record<string, boolean> = {};
     let showGamePopup = false;
+    let showDuelPopup = false;
     let isDesktopMode = browser && isDesktopRuntime();
     // --- App updates (Tauri signed updater, same flow as openduck) ---
     let showUpdatePrompt = false;
@@ -190,7 +191,7 @@
                     ? `Update to v${availableAppUpdate.version}`
                     : 'Check for Updates';
     $: if (browser) {
-        document.body.style.overflow = showGamePopup || pendingImport || showFirebaseSettings || showLoadCode || showClearConfirm || showManageProblems || showCliSettings || showDockerSettings || showUpdatePrompt ? 'hidden' : '';
+        document.body.style.overflow = showGamePopup || showDuelPopup || pendingImport || showFirebaseSettings || showLoadCode || showClearConfirm || showManageProblems || showCliSettings || showDockerSettings || showUpdatePrompt ? 'hidden' : '';
     }
 
     $: contentDir = (data?.contentDir ?? '~/cojudge') as string;
@@ -1879,7 +1880,7 @@
                         class="dropdown-item"
                         role="menuitem"
                         onclick={() => { showGamePopup = true; showDropdown = false; }}
-                        title="Random problem game mode"
+                        title="Game, Mock Contest or Duel"
                     >
                         <span class="dropdown-item-content">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1889,8 +1890,9 @@
                                 <line x1="18" y1="11" x2="18.01" y2="11"></line>
                                 <rect x="2" y="6" width="20" height="12" rx="2"></rect>
                             </svg>
-                            Game
+                            Compete
                         </span>
+                        <span class="firebase-menu-status configured" title="Mock contests, duels and LAN contests">New</span>
                     </button>
                     {#if !$page.data.isDemoSite}
                         <button
@@ -2628,12 +2630,17 @@
     </div>
     {/if}
 
-    {#if showGamePopup}
+    {#if showGamePopup || showDuelPopup}
         <GameModePopup
+            desktop={isDesktopMode}
+            duelMode={showDuelPopup}
+            compete={showGamePopup}
+            multiplayer={!$page.data.isDemoSite && !$page.data.isExamMode}
+            duelsEnabled={$page.data.duelsEnabled}
             problems={baseProblems}
             poolLabel={showBookmarks ? 'your bookmarks' : null}
             solvedSet={checkMap}
-            on:close={() => showGamePopup = false}
+            on:close={() => { showGamePopup = false; showDuelPopup = false; }}
         />
     {/if}
 
@@ -3057,8 +3064,9 @@
         transition: background-color 0.15s ease;
     }
     .update-row { display: flex; }
-    .update-row .dropdown-item { flex: 1; min-width: 0; padding-right: 0.25rem; flex-wrap: wrap; }
-    .update-row .dropdown-item-content { white-space: normal; overflow-wrap: anywhere; }
+    /* Keep the "New" badge beside the label; only the label may wrap. */
+    .update-row .dropdown-item { flex: 1; min-width: 0; padding-right: 0.25rem; }
+    .update-row .dropdown-item-content { flex: 1 1 auto; white-space: normal; overflow-wrap: anywhere; }
     .update-row svg { flex-shrink: 0; }
     .update-row :global(.tooltip-box.showtop) {
         left: auto;

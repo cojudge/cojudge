@@ -9,6 +9,7 @@ import { startServer, streamLogs, killServer, restartServer } from "./lib/server
 import { markProblem } from "./lib/progress.js";
 import { handleStart } from "./lib/commands/start.js";
 import { handleRun } from "./lib/commands/run.js";
+import { handleDuel } from "./lib/commands/duel.js";
 import { handleSubmit } from "./lib/commands/submit.js";
 import { handleInit } from "./lib/commands/init.js";
 import { listProblems } from "./lib/commands/list.js";
@@ -22,6 +23,12 @@ const PORT = getPort(args);
 
 async function main() {
   const action = args[0];
+
+  if (action === "duel") {
+    try { await handleDuel(args, PORT); }
+    catch (e) { console.error(e.message); process.exitCode = 1; }
+    return;
+  }
 
   if (action === "start") {
     handleStart(args, PORT);

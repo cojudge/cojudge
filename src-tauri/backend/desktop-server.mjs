@@ -42,7 +42,7 @@ const server = createServer((request, response) => {
 
 		response.writeHead(302, {
 			'cache-control': 'no-store',
-			location: '/',
+			location: requestUrl.searchParams.get('duel') === 'host' ? '/duel' : '/',
 			'set-cookie': `${cookie}; HttpOnly; SameSite=Strict; Path=/`
 		});
 		response.end();
@@ -120,12 +120,14 @@ async function main() {
 	});
 
 	process.env.ORIGIN = origin;
+	process.env.COJUDGE_DUELS = '1';
 	process.env.BODY_SIZE_LIMIT = '100M';
 	delete process.env.PROTOCOL_HEADER;
 	delete process.env.HOST_HEADER;
 	delete process.env.PORT_HEADER;
 
 	({ handler } = await import(pathToFileURL(resolve('build/handler.js')).href));
+	globalThis.__cojudgeDuelHandler = handler;
 	if (shuttingDown) return;
 
 	server.on('error', (error) => {

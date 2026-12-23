@@ -1,3 +1,4 @@
+import { duelsEnabled } from '$lib/server/duelsEnabled';
 import { env } from '$env/dynamic/private';
 import type { LayoutServerLoad } from './$types';
 import { isExamModeEnabled, isExamTampered } from '$lib/server/examMode';
@@ -8,6 +9,7 @@ export const load: LayoutServerLoad = async () => {
 	// theme paints correctly on the first frame, with no flash of the base.
 	const themes = listThemes();
 	return {
+		duelsEnabled: duelsEnabled(),
 		isDemoSite: env.IS_DEMO_SITE === 'true',
 		isExamMode: isExamModeEnabled(),
 		examTampered: isExamTampered(),
