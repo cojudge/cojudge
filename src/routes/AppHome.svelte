@@ -1892,6 +1892,7 @@
                             </svg>
                             Compete
                         </span>
+                        <span class="firebase-menu-status configured" title="Mock contests, duels and LAN contests">New</span>
                     </button>
                     {#if !$page.data.isDemoSite}
                         <button

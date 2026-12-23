@@ -142,13 +142,13 @@
                 </button>
                 {#if multiplayer}
                     <button class="choice" disabled={!desktop && !duelsEnabled} on:click={() => window.location.assign('/duel?practice=1')}>
-                        <strong>Mock Contest</strong><span>Solo timed contest with several problems and scoring.</span>
+                        <strong>Mock Contest <em class="badge new">New</em></strong><span>Solo timed contest with several problems and scoring.</span>
                     </button>
                     <button class="choice" on:click={() => { choosing = false; duelMode = true; }}>
-                        <strong>Duel</strong><span>1v1 timed contest against another player.</span>
+                        <strong>Duel <em class="badge beta" title="Plays over your local network. Still being tested, so expect rough edges.">Beta</em></strong><span>1v1 timed contest against another player.</span>
                     </button>
                     <button class="choice" disabled={!desktop && !duelsEnabled} on:click={() => window.location.assign('/duel?mode=contest')}>
-                        <strong>Contest</strong><span>Host a multi-player contest on this computer. Players join with your invite link over your local network. Ranked by points, then penalty time.</span>
+                        <strong>Contest <em class="badge beta" title="Plays over your local network. Still being tested, so expect rough edges.">Beta</em></strong><span>Host a multi-player contest on this computer. Players join with your invite link over your local network. Ranked by points, then penalty time.</span>
                     </button>
                     <a class="history" href="/contests" data-sveltekit-reload>Past contests →</a>
                     {#if !desktop && !duelsEnabled}<p class="note">Mock Contest, Duel hosting and Contest need the server started with <code>COJUDGE_DUELS=1</code>.</p>{/if}
@@ -414,4 +414,7 @@
     .choice span, .note { color: var(--color-text-secondary); font-size: 13px; }
     .history { align-self: flex-end; font-size: 14px; color: var(--color-text-secondary); }
     .history:hover { color: var(--color-primary); }
+    .badge { margin-left: 6px; padding: 0.1rem 0.4rem; border-radius: 999px; font-size: 0.68rem; font-style: normal; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; vertical-align: 2px; }
+    .badge.new { background: color-mix(in srgb, var(--color-easy) 16%, transparent); color: var(--color-easy); }
+    .badge.beta { background: color-mix(in srgb, var(--color-medium) 18%, transparent); color: var(--color-medium); }
 </style>
