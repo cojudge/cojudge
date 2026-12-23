@@ -515,16 +515,43 @@ jobs:
             ```bash
             xattr -dr com.apple.quarantine /Applications/Cojudge.app
             ```
+          VERSION: ${{ inputs.version }}
         run: |
           release_args=()
           if [[ "$TAG" == *-* ]]; then
             release_args+=(--prerelease)
           fi
+
+          # Static notes, then a download table (sizes from the built files). --generate-notes
+          # appends "What's Changed" after this, so the table lands right above it.
+          base="https://github.com/$GH_REPO/releases/download/$TAG"
+          row() {
+            local os="$1" file="$2" note="$3"
+            [[ -s "release/$file" ]] || { echo "Missing release/$file" >&2; exit 1; }
+            local size
+            size=$(awk -v b="$(stat -c %s "release/$file")" 'BEGIN { printf "%.1f MB", b / 1048576 }')
+            echo "| $os | $VERSION | [$file]($base/$file) | $size | $note |"
+          }
+          {
+            printf '%s\n\n' "$RELEASE_NOTES"
+            echo "## Downloads"
+            echo
+            echo "| OS | Version | File | Size | Notes |"
+            echo "|---|---|---|---|---|"
+            row "Windows (x64)" "Cojudge_${VERSION}_x64-setup.exe" "Recommended installer"
+            row "Windows (x64)" "Cojudge_${VERSION}_x64-setup-offline.exe" "Offline, bundles WebView2"
+            row "Windows (x64)" "Cojudge_${VERSION}_x64-portable.zip" "Portable, no install (beta)"
+            row "macOS (Intel & Apple Silicon)" "Cojudge_${VERSION}_universal.dmg" "Universal"
+            row "Linux: Ubuntu / Debian" "Cojudge_${VERSION}_amd64.deb" "x86_64"
+            row "Linux: Fedora / RHEL" "Cojudge-${VERSION}-1.x86_64.rpm" "x86_64"
+            row "Linux: any distro" "Cojudge_${VERSION}_amd64.AppImage" "x86_64, updates itself"
+          } > release-notes.md
+
           gh release create "$TAG" release/* \
             --target "$GITHUB_SHA" \
             --title "Cojudge $TAG" \
             --generate-notes \
-            --notes "$RELEASE_NOTES" \
+            --notes-file release-notes.md \
             "${release_args[@]}"
 
   winget:
