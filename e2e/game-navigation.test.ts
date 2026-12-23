@@ -1,13 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 
-test.beforeEach(async ({ page }) => {
+async function startGame(page: Page) {
   await page.goto('/problems/two-sum?gameMode=1');
   // Native unload prompts require a user interaction.
   await page.getByRole('tab', { name: /GameHistory-/ }).first().click();
-});
+}
 
 for (const action of ['reload', 'close']) {
   test(`a running game warns before ${action}`, async ({ page }) => {
+    await startGame(page);
     const prompt = page.waitForEvent('dialog', { timeout: 5000 });
     const navigation = action === 'reload'
       ? page.evaluate(() => { location.reload(); })
@@ -29,6 +30,7 @@ async function cancelInPlace(page: Page) {
 }
 
 test('cancelling keeps the attempt open until Back is clicked', async ({ page }) => {
+  await startGame(page);
   const attempt = page.getByRole('tab', { name: /GameHistory-/ }).first();
   const back = page.getByRole('link', { name: 'Back', exact: true });
   await expect(page.locator('.timer')).toBeVisible();
@@ -42,7 +44,12 @@ test('cancelling keeps the attempt open until Back is clicked', async ({ page })
   await expect(page).toHaveURL('/', { timeout: 15000 });
 });
 
+test.use({ timezoneId: 'America/New_York' });
+
 test('a game isolates saved solutions and earlier attempts across languages', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-18T02:00:00Z'));
+  await startGame(page);
+  await expect(page.getByRole('tab', { name: /GameHistory-/ })).toHaveText(/GameHistory-20261217(?![0-9-])/);
   await cancelInPlace(page);
   await page.goto('/');
   await page.evaluate(() => {
@@ -59,7 +66,7 @@ test('a game isolates saved solutions and earlier attempts across languages', as
   await page.goto('/problems/two-sum?gameMode=1');
   const tabs = page.getByRole('tablist', { name: 'Editor tabs' }).getByRole('tab');
   await expect(tabs).toHaveCount(1);
-  await expect(tabs).toHaveText(/GameHistory-\d+/);
+  await expect(tabs).toHaveText(/GameHistory-20261217-2(?![0-9-])/);
   const editor = page.locator('.view-lines').first();
   await expect(editor).toContainText('twoSum');
   await page.locator('#language-select').selectOption('cpp');

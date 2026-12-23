@@ -259,11 +259,23 @@
     // Never keep the reference solution on screen during an unfinished game.
     $: if (hideHintsAndSolution && viewMode === 'solution') viewMode = 'statement';
 
+    function nextGameTabName() {
+        const now = new Date();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+        const base = `GameHistory-${now.getFullYear()}${month}${day}`;
+        const names = new Set(getFiles().map(file => file.fileName));
+        if (!names.has(base)) return base;
+        let attempt = 2;
+        while (names.has(`${base}-${attempt}`)) attempt++;
+        return `${base}-${attempt}`;
+    }
+
     // Keep earlier solutions and attempts in storage, outside the game workspace.
     let tabOrderOffset = isGameMode ? getFiles().reduce((next, file) =>
         Math.max(next, (file.order ?? 0) + 1), 0) : 0;
     let tabs: TabMeta[] = isGameMode
-        ? (browser ? [{ fileId: uuidv4(), fileName: `GameHistory-${Date.now()}` }] : [])
+        ? (browser ? [{ fileId: uuidv4(), fileName: nextGameTabName() }] : [])
         : getInitialTabs();
     let activeTabId: number = 0;
     $: activeTab = tabs[activeTabId];
