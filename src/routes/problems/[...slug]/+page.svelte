@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { beforeNavigate, goto } from '$app/navigation';
+    import { page } from '$app/stores';
+    import { beforeNavigate, goto, replaceState } from '$app/navigation';
     import EngineSelect from '$lib/components/EngineSelect.svelte';
     import ExampleBlocks from '$lib/components/ExampleBlocks.svelte';
     import SaveStatus from '$lib/components/SaveStatus.svelte';
@@ -56,13 +57,8 @@
             constraints = text.slice(idx);
         }
     }
-    let isGameMode = false;
-    // Detect game mode synchronously on the client so the hints/reference
-    // block is hidden from the first render (onMount below re-reads the full
-    // game params — countdown, start time, starter-code reset).
-    if (browser && new URLSearchParams(window.location.search).get('gameMode') === '1') {
-        isGameMode = true;
-    }
+    // Hide saved tabs and hints even in the server-rendered loading state.
+    let isGameMode = $page.url.searchParams.get('gameMode') === '1';
     let gameStartTime = 0;
     let gameFinished = false;
     // While a game is active (timer running, not solved/finished yet), hints
@@ -74,30 +70,46 @@
     let gameExpired = false;
     let showGameResult = false;
     let gameResultStats: { runCount: number; submitCount: number; timeSpent: number } | null = null;
+    $: gameRunning = isGameMode && !gameFinished && !gameResultStats;
     let confirmingExit = false;
+
+    async function cancelGame(destination?: URL) {
+        if (!gameRunning || confirmingExit) return;
+        confirmingExit = true;
+        const confirmed = await showConfirm(destination
+            ? 'Leaving will cancel this game. Your code will stay in the GameHistory tab.'
+            : 'The timer will stop. You can keep editing your code in the GameHistory tab.', {
+            title: destination ? 'Leave game?' : 'Cancel game?',
+            cancelLabel: 'Keep playing',
+            confirmLabel: 'Cancel game',
+            tone: 'danger'
+        });
+        confirmingExit = false;
+        if (!confirmed || !gameRunning) return;
+        gameFinished = true;
+        flushProgressStorageWrites();
+        if (destination) return goto(destination);
+
+        // Return to the regular workspace without remounting the editor.
+        const currentId = tabs[activeTabId]?.fileId;
+        isGameMode = false;
+        tabOrderOffset = 0;
+        tabs = getInitialTabs();
+        activeTabId = Math.max(0, tabs.findIndex(tab => tab.fileId === currentId));
+        const url = new URL($page.url);
+        for (const key of ['gameMode', 'countdown', 'minutes']) url.searchParams.delete(key);
+        replaceState(url, $page.state);
+    }
+
     beforeNavigate(({ type, to, cancel }) => {
-        if (!gameStartTime || gameFinished || gameResultStats) return;
-        // On refresh or tab close, SvelteKit requests the browser's native warning.
+        if (!isGameMode || gameFinished || gameResultStats) return;
         if (type === 'leave') {
             if (!isDesktopMode) cancel();
             return;
         }
         if (to?.url.pathname !== '/') return;
         cancel();
-        if (confirmingExit) return;
-        confirmingExit = true;
-        void showConfirm('Leaving will cancel this game. Your code will stay in the GameHistory tab.', {
-            title: 'Leave game?',
-            cancelLabel: 'Keep playing',
-            confirmLabel: 'Cancel game',
-            tone: 'danger'
-        }).then((leave) => {
-            confirmingExit = false;
-            if (!leave) return;
-            gameFinished = true;
-            flushProgressStorageWrites();
-            return goto(to.url);
-        });
+        void cancelGame(to.url);
     });
 
     let showGameHistory = false;
@@ -189,7 +201,7 @@
                         content: initialContent,
                         viewState: null,
                         isActive: false,
-                        order: tabIndex >= 0 ? tabIndex : undefined
+                        order: tabIndex >= 0 ? tabOrderOffset + tabIndex : undefined
                     } as FileEntry
                 ];
             }
@@ -225,7 +237,7 @@
             code = entry.content;
             currentViewState = entry.viewState ?? null;
         } else {
-            const starter = $codeStore[codeKey()] ?? data.problem.starterCode?.[lang] ?? '';
+            const starter = (isGameMode ? undefined : $codeStore[codeKey()]) ?? data.problem.starterCode?.[lang] ?? '';
             code = starter;
             currentViewState = null;
             ensureEntry(currentId, lang, starter);
@@ -247,7 +259,24 @@
     // Never keep the reference solution on screen during an unfinished game.
     $: if (hideHintsAndSolution && viewMode === 'solution') viewMode = 'statement';
 
-    let tabs: TabMeta[] = getInitialTabs();
+    function nextGameTabName() {
+        const now = new Date();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+        const base = `GameHistory-${now.getFullYear()}${month}${day}`;
+        const names = new Set(getFiles().map(file => file.fileName));
+        if (!names.has(base)) return base;
+        let attempt = 2;
+        while (names.has(`${base}-${attempt}`)) attempt++;
+        return `${base}-${attempt}`;
+    }
+
+    // Keep earlier solutions and attempts in storage, outside the game workspace.
+    let tabOrderOffset = isGameMode ? getFiles().reduce((next, file) =>
+        Math.max(next, (file.order ?? 0) + 1), 0) : 0;
+    let tabs: TabMeta[] = isGameMode
+        ? (browser ? [{ fileId: uuidv4(), fileName: nextGameTabName() }] : [])
+        : getInitialTabs();
     let activeTabId: number = 0;
     $: activeTab = tabs[activeTabId];
     let tabContextMenu: { x: number; y: number; fileId: string } | null = null;
@@ -325,7 +354,7 @@
                     content: newCode,
                     viewState: customViewState,
                     isActive: false,
-                    order: tabs.length - 1
+                    order: tabOrderOffset + tabs.length - 1
                 } as FileEntry
             ];
             return { ...s, [fkey]: JSON.stringify(files) };
@@ -342,7 +371,7 @@
     function persistTabOrder() {
         const fkey = fileKey();
         const orderById = new Map<string, number>();
-        tabs.forEach((t, idx) => orderById.set(t.fileId, idx));
+        tabs.forEach((t, idx) => orderById.set(t.fileId, tabOrderOffset + idx));
         fileStore.update((s) => {
             let files = JSON.parse(s[fkey] || '[]') as FileEntry[];
             for (const f of files) {
@@ -659,15 +688,13 @@
         const urlParams = new URLSearchParams(window.location.search);
 
         // Check for game mode
-        if (urlParams.get('gameMode') === '1') {
-            isGameMode = true;
+        if (isGameMode) {
             const countdownMinutes = Number(urlParams.get('minutes'));
             if (urlParams.get('countdown') === '1' && Number.isFinite(countdownMinutes) && countdownMinutes > 0) {
                 gameCountdownSeconds = Math.round(countdownMinutes * 60);
             }
-            // Use normal tab autosave for the whole attempt, including timeouts.
-            await addNewTab(`GameHistory-${Date.now()}`);
             gameStartTime = Date.now();
+            return; // Shared tabs and forks belong to the regular editor.
         }
 
         const tabsParam = urlParams.get('tabs');
@@ -837,7 +864,7 @@
                     content: '',
                     viewState: null,
                     isActive: false,
-                    order: tabs.length - 1,
+                    order: tabOrderOffset + tabs.length - 1,
                     type: 'whiteboard'
                 } as FileEntry
             ];
@@ -992,21 +1019,31 @@
     <!-- Left Pane: Problem Statement -->
     <div class="problem-pane" class:hide={($leftPaneWidthStore === null ? 50 : $leftPaneWidthStore) < 5}>
         <div class="prose">
-            <Tooltip text={viewMode === 'solution' ? 'Back to Statement' : 'Back'} pos={viewMode === 'solution' ? 'right' : 'bottom'}>
-                {#if viewMode === 'solution'}
-                    <button class="back-button" aria-label="Back to Statement" on:click={() => viewMode = 'statement'}>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                            <path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                        </svg>
-                    </button>
-                {:else}
-                    <a class="back-button" href="/" aria-label="Back">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                            <path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                        </svg>
-                    </a>
-                {/if}
-            </Tooltip>
+            {#if gameRunning}
+                <button class="back-button cancel-game" on:click={() => cancelGame()}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10" />
+                        <rect x="8" y="8" width="8" height="8" rx="1" fill="currentColor" stroke="none" />
+                    </svg>
+                    Cancel Game
+                </button>
+            {:else}
+                <Tooltip text={viewMode === 'solution' ? 'Back to Statement' : 'Back'} pos={viewMode === 'solution' ? 'right' : 'bottom'}>
+                    {#if viewMode === 'solution'}
+                        <button class="back-button" aria-label="Back to Statement" on:click={() => viewMode = 'statement'}>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                <path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </button>
+                    {:else}
+                        <a class="back-button" href="/" aria-label="Back">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                <path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </a>
+                    {/if}
+                </Tooltip>
+            {/if}
             <div class="title-row">
                 <h1>{data.problem.title}</h1>
                 {#if !isGameMode && $userStore && $userStore[fileKey()]}
@@ -1147,6 +1184,7 @@
                         on:mousedown={() => (suppressSave = true)}
                         on:keydown={() => (suppressSave = true)}
                         on:change={() => {
+                            suppressSave = true;
                             saveCurrentViewState();
                             // Persist preference; actual loading will be triggered by reactive `$: if (language)`
                             userSettingsStorage.update((s) => ({ ...s, preferredLanguage: language }));
@@ -1490,6 +1528,18 @@
     .back-button:hover {
         background-color: rgba(255,255,255,0.03);
         color: var(--color-text);
+    }
+    .back-button.cancel-game {
+        width: auto;
+        gap: 6px;
+        padding: 0 10px;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--color-error, #dc3545);
+        background: color-mix(in srgb, currentColor 8%, transparent);
+    }
+    .back-button.cancel-game:hover {
+        background: color-mix(in srgb, currentColor 16%, transparent);
     }
     .pane-toggle { margin-left: 4px; }
     
