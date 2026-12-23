@@ -6,7 +6,7 @@
 </script>
 
 {#if data.showLanding}
-    <DemoLanding />
+    <DemoLanding downloads={data.downloads} />
 {:else}
     <AppHome {data} />
 {/if}

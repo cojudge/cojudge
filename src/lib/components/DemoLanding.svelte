@@ -6,6 +6,9 @@
     import cliShot from '../../../screenshots/cli.png';
     import progressShot from '../../../screenshots/progresstracker.png';
     import pluginsShot from '../../../screenshots/plugins.jpg';
+    import competeShot from '../../../screenshots/compete.png';
+
+    let { downloads = 0 }: { downloads?: number } = $props();
 
     const REPO = 'https://github.com/cojudge/cojudge';
     const RAW = 'https://raw.githubusercontent.com/cojudge/cojudge/main';
@@ -31,16 +34,8 @@
         { id: 'debugger', title: 'Debugger', src: debuggerShot, desc: 'Step through your solution line by line in any of the 8 languages, with a data-structure visualizer.' },
         { id: 'cli', title: 'CLI', src: cliShot, desc: 'Prefer your own editor? cojudge init writes the starter code; cojudge run and cojudge submit judge it from the terminal.' },
         { id: 'progress', title: 'Progress', src: progressShot, desc: 'Courses grouped by pattern, with solved counts per category, bookmarks and search across problem titles and statements.' },
-        { id: 'plugins', title: 'Plugins', src: pluginsShot, desc: 'Install runtimes, themes and problem packs to make Cojudge work the way you like. Installed plugins work fully offline.' }
-    ];
-
-    const why = [
-        { title: 'Honest practice', body: 'No AI, no hints tab, no solutions forum (until you open the reference solution yourself).' },
-        { title: 'Works anywhere', body: 'On a plane, on a train, on a locked-down network. Everything runs on your machine.' },
-        { title: '8 languages', body: 'Java, C++, Python, TypeScript, Rust, C#, Go and PHP, every problem tested in all of them.' },
-        { title: 'A real judge', body: '151 built-in problems with hidden tests and reference solutions, judged in Docker sandboxes or local runtimes.' },
-        { title: 'Free and open source', body: 'MIT-licensed. Your code and progress stay local.' },
-        { title: 'Problem packs', body: 'Basic 50, NeetCode 250, LeetCode 1000 and CSES, installable as plugins.' }
+        { id: 'plugins', title: 'Plugins', src: pluginsShot, desc: 'Install runtimes, themes and problem packs to make Cojudge work the way you like. Installed plugins work fully offline.' },
+        { id: 'compete', title: 'Compete', src: competeShot, desc: 'Practise under pressure with a solo Mock Contest: random problems from the sets you pick, a time limit and a solved / attempted / skipped breakdown. Or host a Duel or a multi-player Contest on your local network, with live standings and penalty time. Results are kept in Past contests.' }
     ];
 
     let os = $state<OsKey>('mac');
@@ -50,17 +45,29 @@
     let current = $derived(installs[os].methods[Math.min(method, installs[os].methods.length - 1)]);
 
     onMount(() => {
+        // `/` shows the app once the demo cookie is set, so Back from the demo
+        // would land in the app. Pin this history entry to `/?landing`.
+        if (!location.search) history.replaceState(history.state, '', '/?landing' + location.hash);
         const ua = `${navigator.userAgent} ${(navigator as any).userAgentData?.platform ?? navigator.platform ?? ''}`.toLowerCase();
         if (ua.includes('win')) os = 'windows';
         else if (/linux|x11|cros/.test(ua) && !ua.includes('android')) os = 'linux';
         else os = 'mac';
     });
 
+    let starToast = $state(false);
+    let toastTimer: ReturnType<typeof setTimeout> | undefined;
+    function showStarToast() {
+        starToast = true;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => (starToast = false), 6000);
+    }
+
     async function copy() {
         try {
             await navigator.clipboard.writeText(current.command);
             copied = true;
             setTimeout(() => (copied = false), 1500);
+            showStarToast();
         } catch {
             /* clipboard unavailable */
         }
@@ -79,10 +86,9 @@
         </a>
         <nav>
             <a href="/?demo" class="nav-demo">Demo</a>
-            <a href="#features">Why</a>
             <a class="gh" href={REPO} target="_blank" rel="noreferrer">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
-                View Source Code
+                <span class="star-label"><svg class="star" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m12 2.8 2.8 5.7 6.3.9-4.55 4.43 1.07 6.27L12 17.15 6.38 20.1l1.07-6.27L2.9 9.4l6.3-.9Z"/></svg>Star on GitHub</span>
             </a>
         </nav>
     </header>
@@ -123,11 +129,25 @@
             </div>
 
             <div class="cta">
-                <a class="btn" href={`${REPO}/releases/latest`} target="_blank" rel="noreferrer">
+                <a class="btn" href={`${REPO}/releases/latest`} target="_blank" rel="noreferrer" onclick={showStarToast}>
                     <span class="btn-title">All downloads from latest GitHub release</span>
                     <span class="btn-sub">.dmg · .exe · .deb · .rpm · .AppImage</span>
                 </a>
             </div>
+
+            <p class="proof">
+                {#if downloads > 0}<span>{downloads.toLocaleString('en-US')}+ downloads</span><span aria-hidden="true">·</span>{/if}
+                <span>MIT licensed</span><span aria-hidden="true">·</span>
+                <a href={REPO} target="_blank" rel="noreferrer">Star on GitHub</a>
+            </p>
+
+            {#if starToast}
+                <div class="toast" role="status">
+                    <span>Thanks for trying Cojudge! If it helps you, a star on GitHub helps others find it.</span>
+                    <a href={REPO} target="_blank" rel="noreferrer" onclick={() => (starToast = false)}>Star</a>
+                    <button aria-label="Dismiss" onclick={() => (starToast = false)}>×</button>
+                </div>
+            {/if}
         </div>
 
         <div class="hero-right">
@@ -144,18 +164,6 @@
         </div>
     </section>
 
-    <section id="features" class="section">
-        <h2>Why Cojudge</h2>
-        <div class="grid">
-            {#each why as w}
-                <div class="card"><h3>{w.title}</h3><p>{w.body}</p></div>
-            {/each}
-        </div>
-    </section>
-
-    <footer>
-        <span>MIT licensed</span> · <a href={REPO} target="_blank" rel="noreferrer">GitHub</a> · <a href="/?demo">Open the demo</a>
-    </footer>
 </div>
 
 <style>
@@ -187,8 +195,24 @@
         display: inline-flex; align-items: center; gap: 8px; color: var(--ink);
         padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff;
     }
+    .gh .star-label { display: inline-flex; align-items: center; gap: 6px; }
+    .gh .star { color: #c9a227; }
+    .gh:hover .star { fill: #e3b341; color: #e3b341; }
+    .proof { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; color: var(--muted); font-size: 0.9rem; }
+    .proof a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
+    .proof a:hover { color: var(--ink); text-decoration-color: var(--accent); }
+    .toast {
+        position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 50;
+        display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px);
+        padding: 12px 14px 12px 18px; background: var(--ink); color: #f3ede3; border-radius: 12px;
+        box-shadow: 0 12px 32px rgba(0,0,0,0.25); font-size: 0.92rem; animation: toast-in 0.2s ease-out;
+    }
+    .toast a { flex: none; padding: 6px 12px; border-radius: 8px; background: #f3ede3; color: var(--ink); font-weight: 600; }
+    .toast button { flex: none; border: 0; background: transparent; color: #9c9286; font-size: 1.2rem; cursor: pointer; padding: 0 4px; }
+    .toast button:hover { color: #fff; }
+    @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
     .hero {
-        max-width: 1160px; margin: 0 auto; padding: 56px 24px 40px;
+        max-width: 1160px; margin: 0 auto; padding: 56px 24px 64px;
         display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 48px; align-items: start;
     }
     h1 { font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1.1; margin: 0 0 16px; letter-spacing: -0.02em; }
@@ -233,7 +257,6 @@
         border: 1px solid var(--line); border-radius: 12px; background: #fff;
         box-shadow: 0 2px 0 rgba(0,0,0,0.04);
     }
-    .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
     .btn:hover { transform: translateY(-1px); }
     .btn-title { font-weight: 600; font-size: 1.05rem; }
     .btn-sub { font-size: 0.8rem; opacity: 0.7; font-family: var(--font-mono, monospace); }
@@ -250,18 +273,8 @@
     .window img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: contain; object-position: center; }
     .shot-desc { color: var(--muted); line-height: 1.55; margin: 0; }
     .shot-desc strong { color: var(--ink); }
-    .section { max-width: 1160px; margin: 0 auto; padding: 48px 24px; }
-    h2 { font-size: 1.8rem; margin: 0 0 24px; letter-spacing: -0.01em; }
-    h3 { margin: 0 0 6px; font-size: 1.05rem; }
-    .card { display: flex; gap: 14px; padding: 20px; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
-    .card { flex-direction: column; gap: 0; }
-    .card p { margin: 0; color: var(--muted); line-height: 1.55; font-size: 0.95rem; }
-    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-    footer { text-align: center; padding: 32px 24px 48px; color: var(--muted); font-size: 0.9rem; }
-    footer a:hover { color: var(--ink); }
     @media (max-width: 900px) {
         .hero { grid-template-columns: 1fr; padding-top: 32px; }
-        .grid { grid-template-columns: 1fr; }
-        nav a:not(.gh):not(.nav-demo) { display: none; }
+            nav a:not(.gh):not(.nav-demo) { display: none; }
     }
 </style>
