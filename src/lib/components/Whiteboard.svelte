@@ -180,6 +180,8 @@
 	];
 
 	let canvasElement: SVGSVGElement | null = null;
+	// Shortcuts can turn :focus-visible on after a pointer click. Check only on entry.
+	let canvasKeyboardFocus = false;
 	let elementsGroup: SVGGElement | null = null;
 	let imageInput: HTMLInputElement | null = null;
 	let boardInput: HTMLInputElement | null = null;
@@ -918,6 +920,7 @@
 	function handlePointerDown(event: PointerEvent): void {
 		if (event.button === 2) return;
 		canvasElement?.focus({ preventScroll: true });
+		canvasKeyboardFocus = false;
 		showMainMenu = false;
 		showOverflowMenu = false;
 		if (textEditor) finishTextEditor(true);
@@ -2425,6 +2428,7 @@
 <main class:focus-mode={focusMode} class:dark={isDark} class="whiteboard-page" class:embedded bind:this={boardRoot}>
 	<div
 		class:grid={showGrid}
+		class:keyboard-focus={canvasKeyboardFocus}
 		class="canvas-surface"
 		style={`--grid-size: ${24 * zoom}px; --grid-x: ${panX}px; --grid-y: ${panY}px;`}
 	></div>
@@ -2441,6 +2445,8 @@
 		role="application"
 		aria-label="Whiteboard drawing canvas"
 		tabindex="0"
+		onfocus={(event) => (canvasKeyboardFocus = event.currentTarget.matches(':focus-visible'))}
+		onblur={() => (canvasKeyboardFocus = false)}
 		onpointerdown={handlePointerDown}
 		onpointermove={handlePointerMove}
 		onpointerup={handlePointerUp}
@@ -3230,7 +3236,7 @@
 		--muted: var(--color-text-secondary, #475569);
 		--faint: var(--color-text-secondary, #64748b);
 		--border: var(--color-border, rgba(0, 0, 0, 0.1));
-		container-type: inline-size;
+		container-type: size;
 		position: fixed;
 		inset: var(--titlebar-height, 0px) 0 0 0;
 		z-index: 1000;
@@ -3289,9 +3295,8 @@
 		cursor: default;
 	}
 
-	.drawing-canvas:focus-visible {
-		outline: 2px solid color-mix(in srgb, var(--active-strong) 70%, transparent);
-		outline-offset: -4px;
+	.canvas-surface.keyboard-focus {
+		box-shadow: inset 0 0 0 2px var(--active-strong);
 	}
 
 	.drawing-canvas.crosshair-cursor { cursor: crosshair; }
@@ -3495,7 +3500,7 @@
 		top: 56px;
 		left: 0;
 		width: 260px;
-		max-height: calc(100dvh - var(--titlebar-height, 0px) - 88px);
+		max-height: calc(100cqh - 88px);
 		overflow-y: auto;
 	}
 
@@ -3993,7 +3998,7 @@
 		.top-toolbar { gap: 1px; }
 	}
 
-	@container (max-width: 900px) {
+	@container (max-width: 900px) or (max-height: 520px) {
 		.top-toolbar {
 			--floating-tooltip-position: top;
 			top: auto;
@@ -4012,6 +4017,8 @@
 			top: auto;
 			right: 12px;
 			bottom: 138px;
+			max-height: calc(100cqh - 150px);
+			overflow-y: auto;
 			left: auto;
 		}
 		.tool-button { min-width: 42px; }
@@ -4026,7 +4033,7 @@
 			transform: translateX(-50%);
 			width: calc(100% - 24px);
 			max-width: 560px;
-			max-height: calc(100dvh - var(--titlebar-height, 0px) - 208px);
+			max-height: calc(100cqh - 160px);
 			display: flex;
 			flex-direction: row;
 			align-items: flex-start;

@@ -13,7 +13,7 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
 
 test('arrowheads are independent and persistent, while normal lines remain unattached', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
-	await page.goto('/whiteboard');
+	await openBoard(page);
 	await page.locator('.drawing-canvas').focus();
 	await page.keyboard.press('5');
 	await page.getByLabel('Start arrowhead', { exact: true }).click();
@@ -52,7 +52,7 @@ test('arrowheads are independent and persistent, while normal lines remain unatt
 
 test('chosen edge positions survive endpoint editing, moving, resizing, reload, and duplication', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
-	await page.goto('/whiteboard');
+	await openBoard(page);
 	await page.locator('.drawing-canvas').focus();
 	await page.keyboard.press('2');
 	await drag(page, { x: 400, y: 300 }, { x: 600, y: 500 });
@@ -99,7 +99,7 @@ test('connectors follow shapes, reconnect, detach, undo, and survive reload', as
 		].map((element) => ({ ...element, width: 100, height: 100, stroke: '#1b1b1f', fill: 'transparent',
 			strokeWidth: 2, strokeStyle: 'solid', opacity: 100, fontSize: 24 })) }));
 	}, storageKey);
-	await page.goto('/whiteboard');
+	await openBoard(page);
 	await expect(page.locator('.elements-layer > g')).toHaveCount(3);
 	await page.locator('.drawing-canvas').focus();
 	await page.keyboard.press('a');
@@ -165,7 +165,7 @@ test('bend handles route an arrow and embedded labels stay with the route', asyn
 		].map((element) => ({ ...element, stroke: '#1b1b1f', fill: 'transparent',
 			strokeWidth: 2, strokeStyle: 'solid', opacity: 100, fontSize: 24 })) }));
 	}, storageKey);
-	await page.goto('/whiteboard');
+	await openBoard(page);
 	await expect(page.locator('.elements-layer > g')).toHaveCount(3);
 	await page.mouse.click(535, 450);
 	const midpoint = page.locator('[data-insert-index="0"]');
@@ -218,7 +218,7 @@ test('bend handles route an arrow and embedded labels stay with the route', asyn
 
 test('zen mode hides controls, persists and supports macOS Option+Z', async ({ page }) => {
 	await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }));
-	await page.goto('/whiteboard');
+	await openBoard(page);
 	const canvas = page.locator('.drawing-canvas');
 	const selectDraw = () => expect(async () => {
 		await canvas.focus();
@@ -258,7 +258,7 @@ test('zen mode hides controls, persists and supports macOS Option+Z', async ({ p
 	await expect(styles).toBeHidden();
 });
 
-async function openTextBoard(page: Page) {
+async function openBoard(page: Page) {
 	await page.goto('/whiteboard');
 	// Wait for Whiteboard.onMount before interacting with server-rendered buttons.
 	await page.waitForFunction(() => document.documentElement.style.overscrollBehavior === 'none');
@@ -266,7 +266,7 @@ async function openTextBoard(page: Page) {
 
 test('toolbar hints face the canvas on wide and compact whiteboards', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 800 });
-	await openTextBoard(page);
+	await openBoard(page);
 	// Leave space above the toolbar as a desktop title bar would.
 	await page.addStyleTag({ content: '.whiteboard-page { --titlebar-height: 60px; }' });
 	const toolbar = page.getByRole('toolbar', { name: 'Drawing tools' });
@@ -284,7 +284,7 @@ test('toolbar hints face the canvas on wide and compact whiteboards', async ({ p
 });
 
 test('text tool shows shortcuts and Escape protects unsaved drafts', async ({ page }) => {
-	await openTextBoard(page);
+	await openBoard(page);
 	const tool = page.getByRole('button', { name: 'Text (8 or T)', exact: true });
 	await tool.hover();
 	await expect(page.getByText('Text (8 or T)', { exact: true })).toBeInViewport();
@@ -320,7 +320,7 @@ test('text tool shows shortcuts and Escape protects unsaved drafts', async ({ pa
 });
 
 test('draft survives reload and board updates until committed or discarded', async ({ page }) => {
-	await openTextBoard(page);
+	await openBoard(page);
 	const editor = page.getByLabel('Whiteboard text');
 	const tool = page.getByRole('button', { name: 'Text (8 or T)', exact: true });
 	const canvas = page.locator('.drawing-canvas');
@@ -355,7 +355,7 @@ test('draft survives reload and board updates until committed or discarded', asy
 });
 
 test('a second tab leaves active drafts alone and conflicting edits keep both versions', async ({ page, context }) => {
-	await openTextBoard(page);
+	await openBoard(page);
 	const editor = page.getByLabel('Whiteboard text');
 	await page.getByRole('button', { name: 'Text (8 or T)', exact: true }).click();
 	await page.locator('.drawing-canvas').click({ position: { x: 400, y: 300 } });
@@ -366,7 +366,7 @@ test('a second tab leaves active drafts alone and conflicting edits keep both ve
 	await expect(page.locator('.saved-indicator')).toHaveText('Draft saved');
 
 	const other = await context.newPage();
-	await openTextBoard(other);
+	await openBoard(other);
 	await expect(other.locator('.drawing-canvas')).toBeVisible();
 	await other.evaluate(async () => { await navigator.locks.query(); });
 	await expect(other.getByLabel('Whiteboard text')).toHaveCount(0);
@@ -379,4 +379,38 @@ test('a second tab leaves active drafts alone and conflicting edits keep both ve
 	await expect(editor).toHaveValue('My revision');
 	await editor.press('Control+Enter');
 	expect((await board(page)).map((item: { text: string }) => item.text)).toEqual(['Other revision', 'My revision']);
+});
+
+test('canvas shortcuts do not paint a focus ring after pointer input', async ({ page }) => {
+	await openBoard(page);
+	const canvas = page.locator('.drawing-canvas');
+	const surface = page.locator('.canvas-surface');
+	await canvas.click();
+	await page.keyboard.press('2');
+	await expect(canvas).toBeFocused();
+	await expect(canvas).toHaveCSS('outline-style', 'none');
+	await expect(surface).toHaveCSS('box-shadow', 'none');
+	await page.getByRole('button', { name: 'Open main menu' }).click();
+	await expect(surface).toHaveCSS('box-shadow', 'none');
+	await page.keyboard.press('Shift+Tab');
+	await expect(canvas).toBeFocused();
+	await expect(surface).not.toHaveCSS('box-shadow', 'none');
+	await canvas.click();
+	await expect(surface).toHaveCSS('box-shadow', 'none');
+});
+
+test('a wide board switches to compact tools when its panel gets short', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await openBoard(page);
+	const board = page.locator('.whiteboard-page');
+	const toolbar = page.getByRole('toolbar', { name: 'Drawing tools' });
+	const lock = toolbar.getByRole('button', { name: 'Lock active tool' });
+	await expect(lock).toBeVisible();
+	await board.evaluate(el => { el.style.height = '460px'; });
+	await expect(lock).toBeHidden();
+	await expect(toolbar).toHaveCSS('bottom', '76px');
+	await page.keyboard.press('Alt+z');
+	await expect(toolbar).toHaveCSS('bottom', '17px');
+	await board.evaluate(el => { el.style.height = '650px'; });
+	await expect(lock).toBeVisible();
 });
