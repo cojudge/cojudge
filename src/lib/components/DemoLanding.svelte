@@ -54,20 +54,11 @@
         else os = 'mac';
     });
 
-    let starToast = $state(false);
-    let toastTimer: ReturnType<typeof setTimeout> | undefined;
-    function showStarToast() {
-        starToast = true;
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => (starToast = false), 6000);
-    }
-
     async function copy() {
         try {
             await navigator.clipboard.writeText(current.command);
             copied = true;
             setTimeout(() => (copied = false), 1500);
-            showStarToast();
         } catch {
             /* clipboard unavailable */
         }
@@ -129,7 +120,7 @@
             </div>
 
             <div class="cta">
-                <a class="btn" href={`${REPO}/releases/latest`} target="_blank" rel="noreferrer" onclick={showStarToast}>
+                <a class="btn" href={`${REPO}/releases/latest`} target="_blank" rel="noreferrer">
                     <span class="btn-title">All downloads from latest GitHub release</span>
                     <span class="btn-sub">.dmg · .exe · .deb · .rpm · .AppImage</span>
                 </a>
@@ -141,13 +132,6 @@
                 <a href={REPO} target="_blank" rel="noreferrer">Star on GitHub</a>
             </p>
 
-            {#if starToast}
-                <div class="toast" role="status">
-                    <span>Thanks for trying Cojudge! If it helps you, a star on GitHub helps others find it.</span>
-                    <a href={REPO} target="_blank" rel="noreferrer" onclick={() => (starToast = false)}>Star</a>
-                    <button aria-label="Dismiss" onclick={() => (starToast = false)}>×</button>
-                </div>
-            {/if}
         </div>
 
         <div class="hero-right">
@@ -199,16 +183,6 @@
     .proof { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; color: var(--muted); font-size: 0.9rem; }
     .proof a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
     .proof a:hover { color: var(--ink); text-decoration-color: var(--accent); }
-    .toast {
-        position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 50;
-        display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px);
-        padding: 12px 14px 12px 18px; background: var(--ink); color: #f3ede3; border-radius: 12px;
-        box-shadow: 0 12px 32px rgba(0,0,0,0.25); font-size: 0.92rem; animation: toast-in 0.2s ease-out;
-    }
-    .toast a { flex: none; padding: 6px 12px; border-radius: 8px; background: #f3ede3; color: var(--ink); font-weight: 600; }
-    .toast button { flex: none; border: 0; background: transparent; color: #9c9286; font-size: 1.2rem; cursor: pointer; padding: 0 4px; }
-    .toast button:hover { color: #fff; }
-    @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
     .hero {
         max-width: 1160px; margin: 0 auto; padding: 56px 24px 64px;
         display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 48px; align-items: start;
