@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { page } from '$app/stores';
     import { beforeNavigate, goto } from '$app/navigation';
     import EngineSelect from '$lib/components/EngineSelect.svelte';
     import ExampleBlocks from '$lib/components/ExampleBlocks.svelte';
@@ -56,13 +57,8 @@
             constraints = text.slice(idx);
         }
     }
-    let isGameMode = false;
-    // Detect game mode synchronously on the client so the hints/reference
-    // block is hidden from the first render (onMount below re-reads the full
-    // game params — countdown, start time, starter-code reset).
-    if (browser && new URLSearchParams(window.location.search).get('gameMode') === '1') {
-        isGameMode = true;
-    }
+    // Hide saved tabs and hints even in the server-rendered loading state.
+    const isGameMode = $page.url.searchParams.get('gameMode') === '1';
     let gameStartTime = 0;
     let gameFinished = false;
     // While a game is active (timer running, not solved/finished yet), hints
@@ -189,7 +185,7 @@
                         content: initialContent,
                         viewState: null,
                         isActive: false,
-                        order: tabIndex >= 0 ? tabIndex : undefined
+                        order: tabIndex >= 0 ? tabOrderOffset + tabIndex : undefined
                     } as FileEntry
                 ];
             }
@@ -225,7 +221,7 @@
             code = entry.content;
             currentViewState = entry.viewState ?? null;
         } else {
-            const starter = $codeStore[codeKey()] ?? data.problem.starterCode?.[lang] ?? '';
+            const starter = (isGameMode ? undefined : $codeStore[codeKey()]) ?? data.problem.starterCode?.[lang] ?? '';
             code = starter;
             currentViewState = null;
             ensureEntry(currentId, lang, starter);
@@ -247,7 +243,12 @@
     // Never keep the reference solution on screen during an unfinished game.
     $: if (hideHintsAndSolution && viewMode === 'solution') viewMode = 'statement';
 
-    let tabs: TabMeta[] = getInitialTabs();
+    // Keep earlier solutions and attempts in storage, outside the game workspace.
+    const tabOrderOffset = isGameMode ? getFiles().reduce((next, file) =>
+        Math.max(next, (file.order ?? 0) + 1), 0) : 0;
+    let tabs: TabMeta[] = isGameMode
+        ? (browser ? [{ fileId: uuidv4(), fileName: `GameHistory-${Date.now()}` }] : [])
+        : getInitialTabs();
     let activeTabId: number = 0;
     $: activeTab = tabs[activeTabId];
     let tabContextMenu: { x: number; y: number; fileId: string } | null = null;
@@ -325,7 +326,7 @@
                     content: newCode,
                     viewState: customViewState,
                     isActive: false,
-                    order: tabs.length - 1
+                    order: tabOrderOffset + tabs.length - 1
                 } as FileEntry
             ];
             return { ...s, [fkey]: JSON.stringify(files) };
@@ -342,7 +343,7 @@
     function persistTabOrder() {
         const fkey = fileKey();
         const orderById = new Map<string, number>();
-        tabs.forEach((t, idx) => orderById.set(t.fileId, idx));
+        tabs.forEach((t, idx) => orderById.set(t.fileId, tabOrderOffset + idx));
         fileStore.update((s) => {
             let files = JSON.parse(s[fkey] || '[]') as FileEntry[];
             for (const f of files) {
@@ -659,15 +660,13 @@
         const urlParams = new URLSearchParams(window.location.search);
 
         // Check for game mode
-        if (urlParams.get('gameMode') === '1') {
-            isGameMode = true;
+        if (isGameMode) {
             const countdownMinutes = Number(urlParams.get('minutes'));
             if (urlParams.get('countdown') === '1' && Number.isFinite(countdownMinutes) && countdownMinutes > 0) {
                 gameCountdownSeconds = Math.round(countdownMinutes * 60);
             }
-            // Use normal tab autosave for the whole attempt, including timeouts.
-            await addNewTab(`GameHistory-${Date.now()}`);
             gameStartTime = Date.now();
+            return; // Shared tabs and forks belong to the regular editor.
         }
 
         const tabsParam = urlParams.get('tabs');
@@ -837,7 +836,7 @@
                     content: '',
                     viewState: null,
                     isActive: false,
-                    order: tabs.length - 1,
+                    order: tabOrderOffset + tabs.length - 1,
                     type: 'whiteboard'
                 } as FileEntry
             ];
@@ -1147,6 +1146,7 @@
                         on:mousedown={() => (suppressSave = true)}
                         on:keydown={() => (suppressSave = true)}
                         on:change={() => {
+                            suppressSave = true;
                             saveCurrentViewState();
                             // Persist preference; actual loading will be triggered by reactive `$: if (language)`
                             userSettingsStorage.update((s) => ({ ...s, preferredLanguage: language }));
