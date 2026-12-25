@@ -1,0 +1,65 @@
+name: "TEMP repro #292 (macOS blank screen)"
+on:
+  push:
+    branches: [tmp/repro-292-macos-blank]
+permissions:
+  contents: read
+jobs:
+  repro:
+    name: ${{ matrix.os }} / hosts-entry=${{ matrix.hosts }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-15, macos-26]
+        hosts: [false, true]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the /etc/hosts workaround
+        if: matrix.hosts
+        run: echo "127.0.0.1 cojudge.localhost" | sudo tee -a /etc/hosts
+      - name: System and resolver
+        run: |
+          mkdir -p out
+          { sw_vers; uname -m; echo '--- /etc/hosts'; cat /etc/hosts
+            for h in localhost cojudge.localhost; do
+              echo "--- dscacheutil $h"; dscacheutil -q host -a name $h
+              echo "--- getaddrinfo $h"
+              python3 -c "import socket,sys; print(sorted({a[4][0] for a in socket.getaddrinfo(sys.argv[1],5376)}))" $h 2>&1 | tail -1
+            done; } | tee out/resolver.txt
+      - name: Install v0.16.2 with the reporter's command
+        env:
+          COJUDGE_VERSION: 0.16.2
+        run: curl -fsSL https://raw.githubusercontent.com/cojudge/cojudge/main/install-desktop.sh | sh
+      - name: Launch the app and observe
+        run: |
+          swiftc -o /tmp/probe .github/repro/probe.swift
+          APP=/Applications/Cojudge.app; [ -d "$APP" ] || APP="$HOME/Applications/Cojudge.app"
+          BIN="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP/Contents/Info.plist")"
+          START=$(date '+%Y-%m-%d %H:%M:%S')
+          open --stdout "$PWD/out/app.log" --stderr "$PWD/out/app.log" "$APP"
+          # Sample WebKit -> backend connections: they exist only if the window reached the backend.
+          ( for i in $(seq 1 300); do lsof -nP -iTCP:5376 2>/dev/null | grep -i '^com.apple\|webkit'; sleep 0.3; done > out/webkit-conns.txt ) & S=$!
+          up=no; for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:5376/ && { up=yes; break; }; sleep 1; done
+          echo "backend up: $up after ${i}s" | tee out/result.txt
+          sleep 5;  screencapture -x out/after-05s.png || true
+          sleep 20; screencapture -x out/after-25s.png || true
+          kill $S || true
+          echo "webkit connections seen: $(sort -u out/webkit-conns.txt | wc -l | tr -d ' ')" | tee -a out/result.txt
+          # 403/421 bodies still count as "loaded": this tests reaching the server.
+          for h in 127.0.0.1 localhost cojudge.localhost; do echo "$h $(/tmp/probe http://$h:5376/)"; done | tee -a out/result.txt
+          echo "curl by name: $(curl -sS -o /dev/null -w '%{http_code}' http://cojudge.localhost:5376/ 2>&1)" | tee -a out/result.txt
+          log show --start "$START" --style compact --predicate 'process == "cojudge-desktop" OR process BEGINSWITH "com.apple.WebKit"' 2>/dev/null \
+            | grep -iE 'fail|error|-1003|resolv' | head -200 > out/webkit-errors.txt || true
+          grep -E -- '-1003|didFailProvisional' out/webkit-errors.txt | head -5 || true
+          echo '--- app.log'; cat out/app.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.os }}-hosts-${{ matrix.hosts }}
+          path: out
+      - name: Verdict (red = blank screen reproduced)
+        run: |
+          grep -q 'backend up: yes' out/result.txt || { echo "INCONCLUSIVE: backend never started"; exit 2; }
+          if grep -q 'cojudge.localhost WEBVIEW=loaded' out/result.txt; then echo "OK: window URL loads"; else echo "::error::REPRODUCED: backend is up but the window URL does not load"; exit 1; fi
