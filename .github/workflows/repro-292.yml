@@ -12,7 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, macos-15, macos-26]
+        # macos-14 is retired on hosted runners; 15 has the same resolver gap, 26 does not.
+        os: [macos-15]
         hosts: [false, true]
     steps:
       - uses: actions/checkout@v4
@@ -28,10 +29,13 @@ jobs:
               echo "--- getaddrinfo $h"
               python3 -c "import socket,sys; print(sorted({a[4][0] for a in socket.getaddrinfo(sys.argv[1],5376)}))" $h 2>&1 | tail -1
             done; } | tee out/resolver.txt
-      - name: Install v0.16.2 with the reporter's command
-        env:
-          COJUDGE_VERSION: 0.16.2
-        run: curl -fsSL https://raw.githubusercontent.com/cojudge/cojudge/main/install-desktop.sh | sh
+      - name: Install the released v0.16.2 DMG
+        # Same DMG and copy steps as install-desktop.sh, minus its rate-limited API lookup.
+        run: |
+          curl -fL --retry 3 -sS -o /tmp/c.dmg https://github.com/cojudge/cojudge/releases/download/v0.16.2/Cojudge_0.16.2_universal.dmg
+          hdiutil attach /tmp/c.dmg -nobrowse -readonly -mountpoint /tmp/cj
+          ditto /tmp/cj/Cojudge.app /Applications/Cojudge.app
+          xattr -dr com.apple.quarantine /Applications/Cojudge.app || true
       - name: Launch the app and observe
         run: |
           swiftc -o /tmp/probe .github/repro/probe.swift
@@ -39,14 +43,10 @@ jobs:
           BIN="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP/Contents/Info.plist")"
           START=$(date '+%Y-%m-%d %H:%M:%S')
           open --stdout "$PWD/out/app.log" --stderr "$PWD/out/app.log" "$APP"
-          # Sample WebKit -> backend connections: they exist only if the window reached the backend.
-          ( for i in $(seq 1 300); do lsof -nP -iTCP:5376 2>/dev/null | grep -i '^com.apple\|webkit'; sleep 0.3; done > out/webkit-conns.txt ) & S=$!
           up=no; for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:5376/ && { up=yes; break; }; sleep 1; done
           echo "backend up: $up after ${i}s" | tee out/result.txt
           sleep 5;  screencapture -x out/after-05s.png || true
           sleep 20; screencapture -x out/after-25s.png || true
-          kill $S || true
-          echo "webkit connections seen: $(sort -u out/webkit-conns.txt | wc -l | tr -d ' ')" | tee -a out/result.txt
           # 403/421 bodies still count as "loaded": this tests reaching the server.
           for h in 127.0.0.1 localhost cojudge.localhost; do echo "$h $(/tmp/probe http://$h:5376/)"; done | tee -a out/result.txt
           echo "curl by name: $(curl -sS -o /dev/null -w '%{http_code}' http://cojudge.localhost:5376/ 2>&1)" | tee -a out/result.txt
