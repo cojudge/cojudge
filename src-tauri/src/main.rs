@@ -3,6 +3,9 @@
     windows_subsystem = "windows"
 )]
 
+// Development uses the Vite server, so only the constants are needed there.
+#[cfg_attr(debug_assertions, allow(dead_code))]
+mod backend_host;
 mod cli;
 mod docker_settings;
 
@@ -47,8 +50,6 @@ use tiny_http::{
     Server as HttpServer, StatusCode as HttpStatusCode,
 };
 
-const BACKEND_HOST: &str = "cojudge.localhost";
-#[cfg(not(debug_assertions))]
 const BACKEND_PORT: u16 = 5376;
 
 const NEW_WINDOW_MENU_ID: &str = "new-window";
@@ -316,7 +317,8 @@ fn duel_invite(input: &str) -> Result<tauri::Url, String> {
     let id = url.path().strip_prefix("/duel/").unwrap_or_default();
     if !matches!(url.scheme(), "http" | "https")
         || url.host_str().is_none()
-        || url.host_str() == Some(BACKEND_HOST)
+        || url.host_str() == Some(backend_host::DEFAULT_HOST)
+        || (url.host_str() == Some(backend_host::FALLBACK_HOST) && url.port() == Some(BACKEND_PORT))
         || !url.username().is_empty()
         || url.password().is_some()
         || url.query().is_some()
@@ -894,6 +896,7 @@ fn start_backend(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error
         .parent()
         .ok_or("application executable has no parent directory")?
         .join(format!("cojudge-node{}", std::env::consts::EXE_SUFFIX));
+    let host = backend_host::select(app.path().app_config_dir().ok().as_deref(), BACKEND_PORT);
     let token = random_token()?;
     let session_id = random_token()?;
 
@@ -902,7 +905,7 @@ fn start_backend(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error
         .arg("desktop-server.mjs")
         .current_dir(backend_dir)
         .env("NODE_ENV", "production")
-        .env("COJUDGE_DESKTOP_HOST", BACKEND_HOST)
+        .env("COJUDGE_DESKTOP_HOST", host)
         .env("COJUDGE_DESKTOP_PORT", BACKEND_PORT.to_string())
         .env("COJUDGE_DESKTOP_TOKEN", &token)
         .env("COJUDGE_SESSION_ID", session_id)
@@ -962,7 +965,7 @@ fn start_backend(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error
             }
 
             let url =
-                format!("http://{BACKEND_HOST}:{BACKEND_PORT}/__cojudge_bootstrap?token={token}")
+                format!("http://{host}:{BACKEND_PORT}/__cojudge_bootstrap?token={token}")
                     .parse::<tauri::Url>()
                     .expect("desktop URL must be valid");
             *stdout_app.state::<Backend>().window_url.lock().unwrap() = Some(url.clone());
@@ -1179,6 +1182,8 @@ mod tests {
         let id = "deadbeef-1234-1234-1234-123456789abc";
         assert!(duel_invite(&format!("http://192.168.1.5:1234/duel/{id}")).is_ok());
         assert!(duel_invite(&format!("http://cojudge.localhost:5376/duel/{id}")).is_err());
+        assert!(duel_invite(&format!("http://localhost:5376/duel/{id}")).is_err());
+        assert!(duel_invite(&format!("http://localhost:5375/duel/{id}")).is_ok());
         assert!(duel_invite(&format!("file:///duel/{id}")).is_err());
         assert!(duel_invite("https://example.org/plugins").is_err());
     }

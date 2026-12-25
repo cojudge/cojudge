@@ -6,7 +6,8 @@ import { pathToFileURL } from 'node:url';
 const host = process.env.COJUDGE_DESKTOP_HOST;
 const port = Number(process.env.COJUDGE_DESKTOP_PORT);
 const token = process.env.COJUDGE_DESKTOP_TOKEN;
-if (host !== 'cojudge.localhost') throw new Error('COJUDGE_DESKTOP_HOST is invalid');
+// `localhost` is for macOS versions that can't resolve `*.localhost` (backend_host.rs).
+if (!['cojudge.localhost', 'localhost'].includes(host)) throw new Error('COJUDGE_DESKTOP_HOST is invalid');
 if (!Number.isInteger(port) || port < 1024 || port > 65535) {
 	throw new Error('COJUDGE_DESKTOP_PORT is invalid');
 }

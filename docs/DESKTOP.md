@@ -6,7 +6,7 @@ Cojudge uses Tauri with the operating system's webview:
 - Windows: WebView2
 - Linux: WebKitGTK
 
-A bundled Node.js sidecar runs the existing SvelteKit server on the loopback interface. Users do not need to install Node.js, npm, or Rust to run a packaged application.
+A bundled Node.js sidecar runs the existing SvelteKit server on the loopback interface. The window opens it at `http://cojudge.localhost:5376`. macOS versions that can't resolve that name use `http://localhost:5376`; the first choice is saved as `backend-host` in the app config directory because progress is stored per origin. Users do not need to install Node.js, npm, or Rust to run a packaged application.
 
 ## Runtime Requirements
 
