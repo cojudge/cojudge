@@ -1048,26 +1048,28 @@
                 <h1>{data.problem.title}</h1>
                 {#if !isGameMode && $userStore && $userStore[fileKey()]}
                     <div class="title-badges">
-                        <span class="solved-pill" title="You've solved this problem" aria-label="Solved" role="status">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                                <path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                            </svg>
-                            Solved
-                        </span>
-                        {#if bestRank}
-                            <button
-                                class="game-rank-badge"
-                                class:rank-s={bestRank === 'S'}
-                                class:rank-a={bestRank === 'A'}
-                                class:rank-b={bestRank === 'B'}
-                                class:rank-c={bestRank === 'C'}
-                                on:click={() => (showGameHistory = true)}
-                                title="View game history"
-                                aria-label="Rank {bestRank}, view game history"
-                            >
-                                {bestRank}
-                            </button>
-                        {/if}
+                        <div class="solved-capsule" class:ranked={!!bestRank}>
+                            <span class="solved-pill" title="You've solved this problem" aria-label="Solved" role="status">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                    <path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                                Solved
+                            </span>
+                            {#if bestRank}
+                                <button
+                                    class="game-rank-badge"
+                                    class:rank-s={bestRank === 'S'}
+                                    class:rank-a={bestRank === 'A'}
+                                    class:rank-b={bestRank === 'B'}
+                                    class:rank-c={bestRank === 'C'}
+                                    on:click={() => (showGameHistory = true)}
+                                    title="View game history"
+                                    aria-label="Rank {bestRank}, view game history"
+                                >
+                                    {bestRank}
+                                </button>
+                            {/if}
+                        </div>
                     </div>
                 {/if}
             </div>
@@ -1493,6 +1495,7 @@
     /* Prose styling for the dark theme */
     .prose h1 { font-size: 1.75rem; margin-bottom: var(--spacing-3); }
     .title-row {
+        --title-line-height: 1.6;
         display: flex;
         align-items: flex-start;
         gap: var(--spacing-2);
@@ -1500,14 +1503,18 @@
     .title-row h1 {
         margin: 0 0 var(--spacing-3) 0;
         flex: 1 1 auto;
+        line-height: var(--title-line-height);
         min-width: 0;
     }
     .title-badges {
         display: flex;
         align-items: center;
-        gap: 6px;
         flex-shrink: 0;
-        margin-top: 0.4em;
+        /* As tall as one title line, so the badges center on the title's
+           first line even when a long title wraps. */
+        font-size: 1.75rem;
+        line-height: var(--title-line-height);
+        height: calc(1em * var(--title-line-height));
     }
     
     .back-button {
@@ -1774,59 +1781,82 @@
         border: 1px solid rgba(245, 158, 11, 0.5);
     }
 
+    /* One capsule for both: a soft tint for "Solved", with the best game
+       rank set into its right end at an even inset. */
+    .solved-capsule {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        height: 30px;
+        padding: 0 12px;
+        box-sizing: border-box;
+        border-radius: 999px;
+        border: 1px solid color-mix(in srgb, var(--color-easy) 40%, transparent);
+        background: color-mix(in srgb, var(--color-easy) 14%, transparent);
+    }
+    .solved-capsule.ranked {
+        padding-right: 3px;
+    }
+
     .solved-pill {
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        padding: var(--spacing-1) var(--spacing-2);
         font-size: 0.8rem;
-        font-weight: 700;
+        font-weight: 600;
         line-height: 1;
-        border-radius: 999px;
-        background-color: var(--color-easy);
-        color: var(--color-primary-text);
-        flex: 0 0 auto;
+        color: var(--color-text);
+        white-space: nowrap;
+    }
+    .solved-pill svg {
+        color: var(--color-easy);
     }
 
     .game-rank-badge {
+        position: relative;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 26px;
-        height: 26px;
-        min-width: 26px;
+        width: 22px;
+        height: 22px;
         flex-shrink: 0;
-        aspect-ratio: 1;
         border-radius: 50%;
-        font-size: 0.75rem;
+        font-size: 0.72rem;
         font-weight: 800;
         color: #fff;
-        border: 2px solid rgba(255, 255, 255, 0.18);
+        border: 0;
         cursor: pointer;
-        transition: transform 0.15s, box-shadow 0.15s;
+        transition: transform 0.15s, filter 0.15s;
         line-height: 1;
         padding: 0;
         box-sizing: border-box;
     }
+    /* Larger click target than the visible circle. */
+    .game-rank-badge::after {
+        content: '';
+        position: absolute;
+        inset: -5px;
+        border-radius: 50%;
+    }
     .game-rank-badge:hover {
-        transform: scale(1.12);
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+        transform: scale(1.08);
+        filter: brightness(1.1);
+    }
+    .game-rank-badge:focus-visible {
+        outline: 2px solid var(--color-text);
+        outline-offset: 2px;
     }
     .game-rank-badge.rank-s {
         background: linear-gradient(135deg, #ffd700, #f59e0b);
-        box-shadow: 0 1px 6px rgba(245, 158, 11, 0.35);
     }
     .game-rank-badge.rank-a {
         background: linear-gradient(135deg, #34d399, #059669);
-        box-shadow: 0 1px 6px rgba(16, 185, 129, 0.35);
     }
     .game-rank-badge.rank-b {
         background: linear-gradient(135deg, #60a5fa, #2563eb);
-        box-shadow: 0 1px 6px rgba(59, 130, 246, 0.35);
     }
     .game-rank-badge.rank-c {
         background: linear-gradient(135deg, #9ca3af, #4b5563);
-        box-shadow: 0 1px 6px rgba(107, 114, 128, 0.35);
     }
 
     .external-link {
