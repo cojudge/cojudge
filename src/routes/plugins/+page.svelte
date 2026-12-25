@@ -1059,11 +1059,12 @@
 		transition: opacity 0.12s ease 0.25s, visibility 0s linear 0.37s;
 		position: absolute;
 		left: calc(100% + 0.5rem);
-		top: 50%;
-		transform: translateY(-50%);
+		/* Grow downward: the heading is near the top of the window, so a
+		   vertically centered tip was cut off there. */
+		top: -0.6rem;
 		z-index: 20;
 		width: max-content;
-		max-width: min(440px, 70vw);
+		max-width: min(440px, 100vw - 11rem);
 		padding: 0.6rem 0.75rem;
 		border-radius: var(--border-radius-sm);
 		/* Some themes use a translucent surface: paint it over the opaque page
