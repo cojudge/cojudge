@@ -6,6 +6,7 @@
     import type { DuelCatalog, PickRequest } from '$lib/duelPicks';
     import { onMount, tick } from 'svelte';
     import type { Duel } from '$lib/server/duel';
+    import { isDesktopOrigin } from '$lib/desktopOrigin';
 
     import DuelRuntimes from './DuelRuntimes.svelte';
     let runtimeHint = 'Checking runtimes…';
@@ -38,6 +39,7 @@
     // The server has network addresses but listens on loopback only: other computers can't connect.
     let lanBlocked = false;
     const loopback = () => /^(localhost|127\.|\[::1\]$)/.test(location.hostname);
+    const desktopOrigin = () => isDesktopOrigin(location, '__TAURI_INTERNALS__' in window);
     function lanInvite(ip: string) {
         lanHost = ip;
         invite = `${location.protocol}//${ip}${location.port ? ':' + location.port : ''}/duel/${room}`;
@@ -212,8 +214,8 @@
                 standings?.scrollTo(0, 0);
             }
             if (next.you === next.host && !next.started && !next.finished) loadCatalog();
-            lanBlocked = !!data.lanBlocked && location.hostname !== 'cojudge.localhost' && loopback();
-            if (data.lan?.length && location.hostname !== 'cojudge.localhost' && loopback()) {
+            lanBlocked = !!data.lanBlocked && !desktopOrigin() && loopback();
+            if (data.lan?.length && !desktopOrigin() && loopback()) {
                 lan = data.lan;
                 if (!lan.includes(lanHost)) lanInvite(lan[0]);
             }
@@ -243,7 +245,7 @@
     onMount(() => {
         removed = !!room && sessionStorage.getItem('duel-removed:' + room) === '1';
         if (!room) { void update('create', initial); return; }
-        if (location.hostname !== 'cojudge.localhost') {
+        if (!desktopOrigin()) {
             const link = new URL('/duel/' + room, location.origin);
             if (loopback()) link.hostname = 'guest.localhost';
             invite = link.href;

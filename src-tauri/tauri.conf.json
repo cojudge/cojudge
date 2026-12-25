@@ -18,7 +18,7 @@
 					"windows": ["main-*"],
 					"permissions": ["allow-new-window", "allow-google-oauth-access-token", "allow-read-text-file", "allow-app-is-portable", "allow-cli-status", "allow-cli-install", "allow-cli-uninstall", "allow-cli-remove-shell-alias", "allow-docker-settings", "allow-save-docker-settings", "allow-test-docker-connection", "opener:default", "core:webview:allow-set-webview-zoom", "core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize", "core:window:allow-set-theme", "core:window:allow-set-fullscreen", "core:window:allow-is-fullscreen", "core:app:allow-version", "updater:default", "process:default"],
 					"remote": {
-						"urls": ["http://127.0.0.1:5173/*", "http://cojudge.localhost:5376/*"]
+						"urls": ["http://127.0.0.1:5173/*", "http://cojudge.localhost:5376/*", "http://localhost:5376/*"]
 					}
 				}
 			]
