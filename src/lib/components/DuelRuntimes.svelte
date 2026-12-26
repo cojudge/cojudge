@@ -24,6 +24,10 @@
         return runtimeSelection(rows);
     }
 
+    export function engines() {
+        return Object.fromEntries(rows.filter(row => row.selected).map(row => [row.language, row.selected]));
+    }
+
     export async function refresh(target?: string, value?: Engine | null) {
         if (checking) return;
         checking = true;
@@ -37,7 +41,7 @@
             const data = await response.json();
             if (!response.ok) throw new Error(data.message || 'Runtime check failed.');
             rows = data.rows;
-            remember(mode, { engines: { ...data.engines, ...Object.fromEntries(rows.filter(row => row.selected).map(row => [row.language, row.selected])) } });
+            remember(mode, { engines: { ...data.engines, ...engines() } });
             allowLocal = data.allowLocal;
         } catch (err) {
             failure = err instanceof Error ? err.message : 'Runtime check failed. Try refreshing.';

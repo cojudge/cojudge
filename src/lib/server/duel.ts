@@ -188,8 +188,9 @@ export class Duel {
         if (this.started) error(409, 'The duel has already started.');
     }
 
-    setup() {
+    setup(includeEngines = false) {
         return {
+            ...(includeEngines ? { engines: Object.fromEntries(this.runtimeChoices) } : {}),
             hostName: this.host.name, duration: this.duration, countdown: this.countdown,
             hostCompetes: this.hostCompetes, locked: this.locked, guestsUnsandboxed: this.guestsUnsandboxed,
             problems: Array.from(this.problems.values(), ({ slug, points }) => ({ slug, points })),

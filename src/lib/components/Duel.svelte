@@ -191,10 +191,11 @@
             if (data.token) sessionStorage.setItem('duel:' + data.id, data.token);
             if (data.setup) {
                 if (action === 'cancel') {
+                    data.setup.engines = { ...runtimePanel?.engines(), ...data.setup.engines };
                     if (timePending && draftDuration) data.setup.duration = draftDuration;
                     if (name.trim()) data.setup.hostName = name.trim();
                 }
-                saveLobby(data);
+                saveLobby(data, action === 'cancel');
             }
             if (!state && data.you === data.host && action !== 'create') {
                 const saved = readSetup(data.mode);

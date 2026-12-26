@@ -19,19 +19,32 @@ export type Setup = {
 };
 
 export function readSetup(mode: string): Partial<Setup> {
-    try {
-        const saved = JSON.parse(localStorage.getItem('cojudge:lobby:' + mode) || '{}');
-        return saved && typeof saved === 'object' ? saved : {};
-    } catch { return {}; }
+    const key = 'cojudge:lobby:' + mode;
+    for (const storage of ['sessionStorage', 'localStorage'] as const) {
+        try {
+            const raw = window[storage].getItem(key);
+            if (!raw) continue;
+            const saved = JSON.parse(raw);
+            if (saved && typeof saved === 'object' && !Array.isArray(saved)) return saved;
+        } catch { continue; }
+    }
+    return {};
 }
 
-export function remember(mode: string, changes: Partial<Setup>) {
+export function remember(mode: string, changes: Partial<Setup>, carryThroughHome = false) {
+    const key = 'cojudge:lobby:' + mode;
+    const value = JSON.stringify({ ...readSetup(mode), ...changes });
     try {
-        localStorage.setItem('cojudge:lobby:' + mode, JSON.stringify({ ...readSetup(mode), ...changes }));
-    } catch { /* Storage may be disabled or full. */ }
+        localStorage.setItem(key, value);
+        if (!carryThroughHome) {
+            sessionStorage.removeItem(key);
+            return;
+        }
+    } catch { /* Fall back to the current window when persistent storage is full. */ }
+    try { sessionStorage.setItem(key, value); } catch { return; }
 }
 
-export function saveLobby(data: { id: string; mode: string; setup?: Setup; skipped?: boolean }) {
-    if (data.setup) remember(data.mode, data.setup);
+export function saveLobby(data: { id: string; mode: string; setup?: Partial<Setup>; skipped?: boolean }, cancelled = false) {
+    if (data.setup) remember(data.mode, data.setup, cancelled);
     if (data.skipped) sessionStorage.setItem('duel-skipped:' + data.id, '1');
 }
