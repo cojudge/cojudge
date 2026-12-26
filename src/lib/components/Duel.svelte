@@ -1,6 +1,6 @@
 <script lang="ts">
     import Tooltip from './Tooltip.svelte';
-    import { hasGuestConsent, readSetup, remember, rememberGuestConsent, saveLobby } from '$lib/duelSetup';
+    import { readSetup, remember, saveLobby } from '$lib/duelSetup';
     import { showAlert, showConfirm } from '$lib/dialogs';
     import DuelDuration from './DuelDuration.svelte';
     import DuelRandomPick from './DuelRandomPick.svelte';
@@ -85,12 +85,9 @@
     }
 
     async function toggleUnsandboxed(allow: boolean) {
-        if (!hasGuestConsent() && allow) {
-            if (!await showConfirm('Guest programs will run as you, with access to your files and network. Only allow trusted guests. This browser remembers your confirmation for duels and contests. You can turn guest access off separately in each mode.', {
-                title: 'Run guest code without Docker?', confirmLabel: 'Allow', cancelLabel: 'Keep Docker only', tone: 'danger'
-            })) return;
-            rememberGuestConsent();
-        }
+        if (allow && !await showConfirm('Guest programs will run as you, with access to your files and network. Only allow trusted guests. This browser will keep this setting on for future rooms of this type until you turn it off.', {
+            title: 'Run guest code without Docker?', confirmLabel: 'Allow', cancelLabel: 'Keep Docker only', tone: 'danger'
+        })) return;
         await update('guest-local', '', allow ? 1 : 0);
     }
 
