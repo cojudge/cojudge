@@ -1,6 +1,7 @@
 <script lang="ts">
     export let seconds: number;
     export let pending = false;
+    export let draft: number | undefined = undefined;
     export let save: ((value: number) => void) | undefined = undefined;
     let hours = Math.floor(seconds / 3600);
     let minutes = Math.floor(seconds % 3600 / 60);
@@ -11,6 +12,7 @@
     $: valid = Number.isInteger(hours) && Number.isInteger(minutes) && hours >= 0 &&
         minutes >= 0 && minutes < 60 && Number.isInteger(remainder) && remainder >= 0 && remainder < 60 && total > 0 && total <= 86400;
     $: pending = !!save && total !== seconds;
+    $: draft = valid ? total : undefined;
     $: if (!save) seconds = valid ? total : 0;
 </script>
 

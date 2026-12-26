@@ -163,7 +163,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
         lan = open;
         lanBlocked = all.length > 0 && open.length === 0;
     }
-    const snapshot = key === room.host.token && !room.started && !room.endedAt && action !== 'state' ? room.setup() : undefined;
+    const snapshot = key === room.host.token && !room.started && (!room.endedAt || action === 'cancel') && action !== 'state' ? room.setup() : undefined;
     return json({ ...room.state(key), setup: snapshot, skipped, lan, lanBlocked, remoteGuest: remote ? true : undefined, token: ['create', 'join'].includes(action) ? key : undefined, ...(desktopHost ? {
         addresses: addresses(), invite: sharedInvite(room.id)
     } : {}) }, { headers: { 'Cache-Control': 'no-store' } });

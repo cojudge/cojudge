@@ -19,6 +19,7 @@
     let catalog: DuelCatalog = { problems: [], courses: [] };
     let pickMode = 'random';
     let timePending = false;
+    let draftDuration: number | undefined;
     let catalogRequested = false;
     let judging = false;
     let addresses: string[] = [];
@@ -188,7 +189,13 @@
             }
             if (!response.ok) throw new Error(data.message || 'Room unavailable');
             if (data.token) sessionStorage.setItem('duel:' + data.id, data.token);
-            if (data.setup) saveLobby(data);
+            if (data.setup) {
+                if (action === 'cancel') {
+                    if (timePending && draftDuration) data.setup.duration = draftDuration;
+                    if (name.trim()) data.setup.hostName = name.trim();
+                }
+                saveLobby(data);
+            }
             if (!state && data.you === data.host && action !== 'create') {
                 const saved = readSetup(data.mode);
                 pickMode = saved.pickMode === 'specific' ? 'specific' : 'random';
@@ -508,7 +515,7 @@
                 <div class="line controls">
                     <div class="limits">
                         {#key state.duration}
-                            <DuelDuration seconds={state.duration} bind:pending={timePending} save={seconds => update('set-timelimit', '', seconds)} />
+                            <DuelDuration seconds={state.duration} bind:pending={timePending} bind:draft={draftDuration} save={seconds => update('set-timelimit', '', seconds)} />
                         {/key}
                         {#if !state.practice}
                             {#key state.countdown}
