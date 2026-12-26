@@ -2,7 +2,9 @@ import { runtimeSelection } from '$lib/duelRuntimes';
 import '$lib/server/contestHistory'; // saves finished sessions to the host's history
 import { addresses, guestRoom, reachable, sharedInvite, shareRoom, stopSharing } from '$lib/server/duelShare';
 import { STDIO_STARTER_CODE, STDIO_PARAM, loadSamples, isStdioProblem } from '$lib/server/stdioProblem';
-import { error, json } from '@sveltejs/kit';
+import { error, isHttpError, json } from '@sveltejs/kit';
+import type { Setup } from '$lib/duelSetup';
+import { languageNames } from '$lib/duelRuntimes';
 import { readFile } from 'node:fs/promises';
 import type { RequestHandler } from './$types';
 import { createDuel, getDuel } from '$lib/server/duel';
@@ -13,7 +15,7 @@ import { duelsEnabled } from '$lib/server/duelsEnabled';
 
 export const POST: RequestHandler = async ({ request, url }) => {
     if (!duelsEnabled()) error(403, 'Enable COJUDGE_DUELS=1 on the host server.');
-    const { action, expectedRuntimes, slug, id, token, value, name, address, pick, practice, mode, target } = await request.json();
+    const { action, expectedRuntimes, slug, id, token, value, name, address, pick, practice, mode, target, setup } = await request.json();
     const remote = guestRoom.getStore();
     if (remote && (remote !== id || !['join', 'state', 'statement', 'quit', 'leave'].includes(action)))
         error(403, 'This invite only permits participating in its duel.');
@@ -44,6 +46,42 @@ export const POST: RequestHandler = async ({ request, url }) => {
     const key = action === 'create' ? room.host.token : action === 'join' ? room.join(name?.trim()).token : token;
     if (action === 'create' && (mode || practice === true)) room.setMode(key, practice === true ? 'solo' : mode);
     if (room.practice && key !== room.host.token) error(403, 'Private practice session.');
+    let skipped = false;
+    if (action === 'create' && setup && typeof setup === 'object') {
+        const saved: Partial<Setup> = setup;
+        const restore = (apply: () => void) => {
+            try { apply(); } catch (err) {
+                if (!isHttpError(err)) throw err;
+                skipped = true;
+            }
+        };
+        if (saved.duration !== undefined) restore(() => room.configure(key, 'set-timelimit', '', saved.duration));
+        if (saved.countdown !== undefined) restore(() => room.configure(key, 'set-countdown', '', saved.countdown));
+        if (room.mode === 'contest') {
+            room.configure(key, 'compete', '', saved.hostCompetes === true ? 1 : 0);
+            room.lock(key, saved.locked === true);
+        }
+        if (!room.practice && saved.guestsUnsandboxed === true) room.allowUnsandboxedGuests(key, true);
+        for (const [language, engine] of Object.entries(saved.engines ?? {})) {
+            if (Object.hasOwn(languageNames, language) && (engine === null || engine === 'plugin' || engine === 'docker'))
+                room.runtimeChoices.set(language, engine);
+        }
+        if (!slug && !pick && (saved.problems?.length || saved.picks?.length)) {
+            const catalog = await loadAllProblemSummaries();
+            const titles = new Map(catalog.map(problem => [problem.id, problem.title]));
+            for (const fixed of Array.isArray(saved.problems) ? saved.problems.slice(0, 100) : []) {
+                if (!titles.has(fixed?.slug)) { skipped = true; continue; }
+                restore(() => {
+                    room.configure(key, 'add', fixed.slug, 0, titles.get(fixed.slug));
+                    room.configure(key, 'set', fixed.slug, fixed.points);
+                });
+            }
+            for (const pool of Array.isArray(saved.picks) ? saved.picks.slice(0, 100) : []) {
+                if (!pool || !Array.isArray(pool.ids)) { skipped = true; continue; }
+                restore(() => room.addRandom(key, pool, catalog));
+            }
+        }
+    }
     if (action === 'create' && value !== undefined) room.configure(key, 'set-timelimit', '', value);
     if (action === 'create' && slug) room.configure(key, 'add', slug, 0, title);
     if (action === 'statement') {
@@ -82,7 +120,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
             selectEngine(rows, target, value, allowLocal);
             room.runtimeChoices.set(target, value);
         }
-        if (action !== 'start') return json({ rows, allowLocal });
+        if (action !== 'start') return json({ rows, allowLocal, engines: Object.fromEntries(room.runtimeChoices) });
         if (!rows.some(row => row.selected)) error(409, 'Enable at least one available runtime before starting.');
         if (rows.some(row => row.unavailable) ||
             (expectedRuntimes !== undefined && expectedRuntimes !== runtimeSelection(rows)))
@@ -125,7 +163,8 @@ export const POST: RequestHandler = async ({ request, url }) => {
         lan = open;
         lanBlocked = all.length > 0 && open.length === 0;
     }
-    return json({ ...room.state(key), lan, lanBlocked, remoteGuest: remote ? true : undefined, token: ['create', 'join'].includes(action) ? key : undefined, ...(desktopHost ? {
+    const snapshot = key === room.host.token && !room.started && !room.endedAt && action !== 'state' ? room.setup() : undefined;
+    return json({ ...room.state(key), setup: snapshot, skipped, lan, lanBlocked, remoteGuest: remote ? true : undefined, token: ['create', 'join'].includes(action) ? key : undefined, ...(desktopHost ? {
         addresses: addresses(), invite: sharedInvite(room.id)
     } : {}) }, { headers: { 'Cache-Control': 'no-store' } });
 };

@@ -1,5 +1,6 @@
 <script lang="ts">
     import DuelDuration from './DuelDuration.svelte';
+    import { readSetup, saveLobby } from '$lib/duelSetup';
     import { defaultPoints } from '$lib/duelPicks';
     import { createEventDispatcher, onMount } from 'svelte';
     import { showAlert } from '$lib/dialogs';
@@ -26,9 +27,10 @@
     export let multiplayer = true;
     let choosing = compete;
     export let duelsEnabled = false;
-    let duration = 1800;
-    let firstProblem = '';
-    let hostName = '';
+    const setup = readSetup('duel');
+    let duration = setup.duration || 1800;
+    let firstProblem = setup.duration ? ':saved' : '';
+    let hostName = setup.hostName || '';
     let busy = false;
     let failure = '';
 
@@ -37,18 +39,20 @@
         busy = true;
         failure = '';
         try {
-            const slug = firstProblem && firstProblem !== ':lobby' ? firstProblem : undefined;
+            const slug = firstProblem && !firstProblem.startsWith(':') ? firstProblem : undefined;
             const pick = !firstProblem && problems.length ? {
                 ids: problems.map(p => p.id), count: 1, label: poolLabel || 'Current course', points: defaultPoints
             } : undefined;
             const response = await fetch('/api/duel', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'create', name: hostName.trim() || undefined, slug, pick, value: duration })
+                body: JSON.stringify({ action: 'create', name: hostName.trim() || undefined, slug, pick, value: duration,
+                    setup: firstProblem === ':saved' ? setup : { ...setup, problems: [], picks: [] } })
             });
             const room = await response.json();
             if (!response.ok) throw new Error(room.message || 'Could not create the duel.');
             sessionStorage.setItem('duel:' + room.id, room.token);
+            saveLobby(room);
             window.location.assign('/duel/' + room.id);
         } catch (err) {
             failure = err instanceof Error ? err.message : 'Could not create the duel.';
@@ -189,6 +193,7 @@
                     </label>
                     <label class="field">First problem
                         <select bind:value={firstProblem}>
+                            {#if setup.duration}<option value=":saved">Reuse last duel problems</option>{/if}
                             <option value="">{problems.length ? 'Random at start · ' + (poolLabel || 'this course') : 'Choose in lobby'}</option>
                             {#if problems.length}<option value=":lobby">Choose in lobby</option>{/if}
                             {#each problems as problem}

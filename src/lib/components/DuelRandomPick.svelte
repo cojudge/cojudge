@@ -5,11 +5,21 @@
     export let excluded: string[];
     export let busy: boolean;
     export let add: (pick: PickRequest) => void;
-    let set = '';
-    let category = '';
-    let difficulty: typeof levels[number] | '' = '';
-    let count = 1;
-    let points = { ...defaultPoints };
+    import { readSetup, remember } from '$lib/duelSetup';
+    export let mode: string;
+    const saved = readSetup(mode).filters;
+    let set = saved?.set || '';
+    let category = saved?.category || '';
+    let difficulty: typeof levels[number] | '' = saved?.difficulty || '';
+    let count = saved?.count || 1;
+    let points = { ...defaultPoints, ...saved?.points };
+    function validateFilters(items: DuelCatalog) {
+        const selected = items.courses.find(item => item.id === set);
+        if (!selected) set = '';
+        if (selected ? !Object.hasOwn(selected.categories, category) : !items.problems.some(item => item.category === category)) category = '';
+    }
+    $: if (catalog.problems.length) validateFilters(catalog);
+    $: if (catalog.problems.length) remember(mode, { filters: { set, category, difficulty, count, points } });
 
     $: course = catalog.courses.find(c => c.id === set);
     $: categories = course ? Object.keys(course.categories) :

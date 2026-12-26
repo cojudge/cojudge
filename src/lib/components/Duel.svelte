@@ -1,5 +1,6 @@
 <script lang="ts">
     import Tooltip from './Tooltip.svelte';
+    import { hasGuestConsent, readSetup, remember, rememberGuestConsent, saveLobby } from '$lib/duelSetup';
     import { showAlert, showConfirm } from '$lib/dialogs';
     import DuelDuration from './DuelDuration.svelte';
     import DuelRandomPick from './DuelRandomPick.svelte';
@@ -84,9 +85,12 @@
     }
 
     async function toggleUnsandboxed(allow: boolean) {
-        if (allow && !await showConfirm('Guest programs will run directly on this computer as your user, with access to your files and network. Only do this if you trust everyone who has the invite link.', {
-            title: 'Run guest code without Docker?', confirmLabel: 'Allow', cancelLabel: 'Keep Docker only', tone: 'danger'
-        })) return;
+        if (!hasGuestConsent() && allow) {
+            if (!await showConfirm('Guest programs will run as you, with access to your files and network. Only allow trusted guests. This browser remembers your confirmation for duels and contests. You can turn guest access off separately in each mode.', {
+                title: 'Run guest code without Docker?', confirmLabel: 'Allow', cancelLabel: 'Keep Docker only', tone: 'danger'
+            })) return;
+            rememberGuestConsent();
+        }
         await update('guest-local', '', allow ? 1 : 0);
     }
 
@@ -111,6 +115,7 @@
         else if (reopen && state && !state.finished) standings.showModal();
     }
     $: editing = host && !state?.started && !state?.startsIn && !state?.finished;
+    $: if (editing && state) remember(state.mode, { pickMode, address, lanHost });
     $: countdownMin = Math.floor((state?.countdown ?? 60) / 60);
     $: countdownSec = (state?.countdown ?? 60) % 60;
     function saveCountdown(min: number, sec: number) {
@@ -171,14 +176,26 @@
         const request = ++generation;
         try {
             const token = sessionStorage.getItem('duel:' + room);
+            const setup = action === 'create' ? readSetup(mode || 'duel') : undefined;
             const response = await fetch('/api/duel', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action, address, expectedRuntimes: action === 'start' ? runtimePanel?.selection() : undefined, id: room, token, slug: target, target, value, pick, name: name.trim() || undefined, mode: action === 'create' && mode || undefined })
+                body: JSON.stringify({ action, address, setup, expectedRuntimes: action === 'start' ? runtimePanel?.selection() : undefined, id: room, token, slug: target, target, value, pick, name: name.trim() || setup?.hostName, mode: action === 'create' && mode || undefined })
             });
             const data = await response.json();
             if (request !== generation) return;
             if (!response.ok) throw new Error(data.message || 'Room unavailable');
             if (data.token) sessionStorage.setItem('duel:' + data.id, data.token);
+            if (data.setup) saveLobby(data);
+            if (!state && data.you === data.host && action !== 'create') {
+                const saved = readSetup(data.mode);
+                pickMode = saved.pickMode === 'specific' ? 'specific' : 'random';
+                if (saved.address && data.addresses?.includes(saved.address)) address = saved.address;
+                if (saved.lanHost && data.lan?.includes(saved.lanHost)) lanInvite(saved.lanHost);
+                if (sessionStorage.getItem('duel-skipped:' + room)) {
+                    message = 'Some saved settings or problems are unavailable. Review the lobby before starting.';
+                    sessionStorage.removeItem('duel-skipped:' + room);
+                }
+            }
             if (action === 'create') {
                 location.replace('/duel/' + data.id);
                 return;
@@ -436,7 +453,7 @@
         {#if editing}
             <section>
                 {#key state.guestsUnsandboxed}
-                    <DuelRuntimes {room} bind:this={runtimePanel} bind:hint={runtimeHint} {busy} />
+                    <DuelRuntimes {room} mode={state.mode} bind:this={runtimePanel} bind:hint={runtimeHint} {busy} />
                 {/key}
             </section>
             <section>
@@ -528,7 +545,7 @@
                 {/if}
             </div>
             {#if editing && pickMode === 'random'}
-                <DuelRandomPick {catalog} {busy} excluded={state.problems.map(p => p.slug)}
+                <DuelRandomPick mode={state.mode} {catalog} {busy} excluded={state.problems.map(p => p.slug)}
                     add={pick => update('add-random', undefined, undefined, pick)} />
             {:else if editing}
                 <form on:submit|preventDefault={() => update('add', slug.trim())}>
