@@ -28,7 +28,7 @@
     /** Mode for a new lobby: solo, duel or contest. */
     export let mode = '';
 
-    let state: ReturnType<Duel['state']> | undefined;
+    let state: (ReturnType<Duel['state']> & { remoteGuest?: boolean }) | undefined;
     let name = '';
     let slug = '';
     let message = '';
@@ -51,6 +51,7 @@
     const previous = new Set<string>();
     let dismiss: ReturnType<typeof setTimeout>;
     let polling = false;
+    let expired = false;
     let generation = 0;
     $: host = state && state.you === state.host;
     // A contest host organizes from the standings dashboard unless they opted in to compete.
@@ -167,7 +168,7 @@
     }
     async function update(action: string, target?: string, value?: number, pick?: PickRequest) {
         const poll = action === 'state';
-        if (busy || (poll && polling)) return;
+        if (expired || busy || (poll && polling)) return;
         if (poll) polling = true;
         else busy = true;
         const request = ++generation;
@@ -180,6 +181,11 @@
             });
             const data = await response.json();
             if (request !== generation) return;
+            if (response.status === 404 && (poll || action === 'cancel' || action === 'leave')) {
+                expired = true;
+                sessionStorage.removeItem('duel:' + room);
+                return;
+            }
             if (!response.ok) throw new Error(data.message || 'Room unavailable');
             if (data.token) sessionStorage.setItem('duel:' + data.id, data.token);
             if (data.setup) saveLobby(data);
@@ -280,7 +286,15 @@
 <svelte:window on:click={dismissStandings} />
 
 <main class:playing={!!current}>
-    {#if current && state?.you}
+    {#if expired}
+        <h1>Room unavailable or expired</h1>
+        <p role="alert">This room is no longer available. You don’t need to cancel it.</p>
+        {#if state?.remoteGuest || location.hostname === 'guest.localhost'}
+            <p>You can close this invite window.</p>
+        {:else}
+            <button class="home" on:click={() => location.replace('/')}>Back to home</button>
+        {/if}
+    {:else if current && state?.you}
         <nav>
             <button class="quiet" on:click={() => standings.showModal()}>{state.practice ? 'Problems' : 'Standings'}</button>
             <!-- Status lives in the top bar so the workspace below never shifts. -->
