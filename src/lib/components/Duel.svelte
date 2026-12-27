@@ -1,5 +1,6 @@
 <script lang="ts">
     import Tooltip from './Tooltip.svelte';
+    import { readSetup, remember, saveLobby } from '$lib/duelSetup';
     import { showAlert, showConfirm } from '$lib/dialogs';
     import DuelDuration from './DuelDuration.svelte';
     import DuelRandomPick from './DuelRandomPick.svelte';
@@ -18,6 +19,7 @@
     let catalog: DuelCatalog = { problems: [], courses: [] };
     let pickMode = 'random';
     let timePending = false;
+    let draftDuration: number | undefined;
     let catalogRequested = false;
     let judging = false;
     let addresses: string[] = [];
@@ -27,7 +29,7 @@
     /** Mode for a new lobby: solo, duel or contest. */
     export let mode = '';
 
-    let state: ReturnType<Duel['state']> | undefined;
+    let state: (ReturnType<Duel['state']> & { remoteGuest?: boolean }) | undefined;
     let name = '';
     let slug = '';
     let message = '';
@@ -50,6 +52,7 @@
     const previous = new Set<string>();
     let dismiss: ReturnType<typeof setTimeout>;
     let polling = false;
+    let expired = false;
     let generation = 0;
     $: host = state && state.you === state.host;
     // A contest host organizes from the standings dashboard unless they opted in to compete.
@@ -84,7 +87,7 @@
     }
 
     async function toggleUnsandboxed(allow: boolean) {
-        if (allow && !await showConfirm('Guest programs will run directly on this computer as your user, with access to your files and network. Only do this if you trust everyone who has the invite link.', {
+        if (allow && !await showConfirm('Guest programs will run as you, with access to your files and network. Only allow trusted guests. This browser will keep this setting on for future rooms of this type until you turn it off.', {
             title: 'Run guest code without Docker?', confirmLabel: 'Allow', cancelLabel: 'Keep Docker only', tone: 'danger'
         })) return;
         await update('guest-local', '', allow ? 1 : 0);
@@ -111,6 +114,7 @@
         else if (reopen && state && !state.finished) standings.showModal();
     }
     $: editing = host && !state?.started && !state?.startsIn && !state?.finished;
+    $: if (editing && state) remember(state.mode, { pickMode, address, lanHost });
     $: countdownMin = Math.floor((state?.countdown ?? 60) / 60);
     $: countdownSec = (state?.countdown ?? 60) % 60;
     function saveCountdown(min: number, sec: number) {
@@ -165,20 +169,44 @@
     }
     async function update(action: string, target?: string, value?: number, pick?: PickRequest) {
         const poll = action === 'state';
-        if (busy || (poll && polling)) return;
+        if (expired || busy || (poll && polling)) return;
         if (poll) polling = true;
         else busy = true;
         const request = ++generation;
         try {
             const token = sessionStorage.getItem('duel:' + room);
+            const setup = action === 'create' ? readSetup(mode || 'duel') : undefined;
             const response = await fetch('/api/duel', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action, address, expectedRuntimes: action === 'start' ? runtimePanel?.selection() : undefined, id: room, token, slug: target, target, value, pick, name: name.trim() || undefined, mode: action === 'create' && mode || undefined })
+                body: JSON.stringify({ action, address, setup, expectedRuntimes: action === 'start' ? runtimePanel?.selection() : undefined, id: room, token, slug: target, target, value, pick, name: name.trim() || setup?.hostName, mode: action === 'create' && mode || undefined })
             });
             const data = await response.json();
             if (request !== generation) return;
+            if (response.status === 404 && (poll || action === 'cancel' || action === 'leave')) {
+                expired = true;
+                sessionStorage.removeItem('duel:' + room);
+                return;
+            }
             if (!response.ok) throw new Error(data.message || 'Room unavailable');
             if (data.token) sessionStorage.setItem('duel:' + data.id, data.token);
+            if (data.setup) {
+                if (action === 'cancel') {
+                    data.setup.engines = { ...runtimePanel?.engines(), ...data.setup.engines };
+                    if (timePending && draftDuration) data.setup.duration = draftDuration;
+                    if (name.trim()) data.setup.hostName = name.trim();
+                }
+                saveLobby(data, action === 'cancel');
+            }
+            if (!state && data.you === data.host && action !== 'create') {
+                const saved = readSetup(data.mode);
+                pickMode = saved.pickMode === 'specific' ? 'specific' : 'random';
+                if (saved.address && data.addresses?.includes(saved.address)) address = saved.address;
+                if (saved.lanHost && data.lan?.includes(saved.lanHost)) lanInvite(saved.lanHost);
+                if (sessionStorage.getItem('duel-skipped:' + room)) {
+                    message = 'Some saved settings or problems are unavailable. Review the lobby before starting.';
+                    sessionStorage.removeItem('duel-skipped:' + room);
+                }
+            }
             if (action === 'create') {
                 location.replace('/duel/' + data.id);
                 return;
@@ -266,7 +294,15 @@
 <svelte:window on:click={dismissStandings} />
 
 <main class:playing={!!current}>
-    {#if current && state?.you}
+    {#if expired}
+        <h1>Room unavailable or expired</h1>
+        <p role="alert">This room is no longer available. You don’t need to cancel it.</p>
+        {#if state?.remoteGuest || location.hostname === 'guest.localhost'}
+            <p>You can close this invite window.</p>
+        {:else}
+            <button class="home" on:click={() => location.replace('/')}>Back to home</button>
+        {/if}
+    {:else if current && state?.you}
         <nav>
             <button class="quiet" on:click={() => standings.showModal()}>{state.practice ? 'Problems' : 'Standings'}</button>
             <!-- Status lives in the top bar so the workspace below never shifts. -->
@@ -436,7 +472,7 @@
         {#if editing}
             <section>
                 {#key state.guestsUnsandboxed}
-                    <DuelRuntimes {room} bind:this={runtimePanel} bind:hint={runtimeHint} {busy} />
+                    <DuelRuntimes {room} mode={state.mode} bind:this={runtimePanel} bind:hint={runtimeHint} {busy} />
                 {/key}
             </section>
             <section>
@@ -480,7 +516,7 @@
                 <div class="line controls">
                     <div class="limits">
                         {#key state.duration}
-                            <DuelDuration seconds={state.duration} bind:pending={timePending} save={seconds => update('set-timelimit', '', seconds)} />
+                            <DuelDuration seconds={state.duration} bind:pending={timePending} bind:draft={draftDuration} save={seconds => update('set-timelimit', '', seconds)} />
                         {/key}
                         {#if !state.practice}
                             {#key state.countdown}
@@ -528,7 +564,7 @@
                 {/if}
             </div>
             {#if editing && pickMode === 'random'}
-                <DuelRandomPick {catalog} {busy} excluded={state.problems.map(p => p.slug)}
+                <DuelRandomPick mode={state.mode} {catalog} {busy} excluded={state.problems.map(p => p.slug)}
                     add={pick => update('add-random', undefined, undefined, pick)} />
             {:else if editing}
                 <form on:submit|preventDefault={() => update('add', slug.trim())}>

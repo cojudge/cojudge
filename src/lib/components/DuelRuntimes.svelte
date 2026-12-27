@@ -1,5 +1,7 @@
 <script lang="ts">
     import Tooltip from './Tooltip.svelte';
+    import { remember } from '$lib/duelSetup';
+    export let mode: string;
     import WhiteboardIcon from './WhiteboardIcon.svelte';
     import { onMount } from 'svelte';
     import { languageNames, runtimeSelection, type Engine, type RuntimeRow } from '$lib/duelRuntimes';
@@ -22,6 +24,10 @@
         return runtimeSelection(rows);
     }
 
+    export function engines() {
+        return Object.fromEntries(rows.filter(row => row.selected).map(row => [row.language, row.selected]));
+    }
+
     export async function refresh(target?: string, value?: Engine | null) {
         if (checking) return;
         checking = true;
@@ -35,6 +41,7 @@
             const data = await response.json();
             if (!response.ok) throw new Error(data.message || 'Runtime check failed.');
             rows = data.rows;
+            remember(mode, { engines: { ...data.engines, ...engines() } });
             allowLocal = data.allowLocal;
         } catch (err) {
             failure = err instanceof Error ? err.message : 'Runtime check failed. Try refreshing.';

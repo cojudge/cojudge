@@ -188,6 +188,18 @@ export class Duel {
         if (this.started) error(409, 'The duel has already started.');
     }
 
+    setup(includeEngines = false) {
+        return {
+            ...(includeEngines ? { engines: Object.fromEntries(this.runtimeChoices) } : {}),
+            hostName: this.host.name, duration: this.duration, countdown: this.countdown,
+            hostCompetes: this.hostCompetes, locked: this.locked, guestsUnsandboxed: this.guestsUnsandboxed,
+            problems: Array.from(this.problems.values(), ({ slug, points }) => ({ slug, points })),
+            picks: this.pools.map(({ label, count, points, candidates }) => ({
+                label, count, points, ids: candidates.map(problem => problem.slug)
+            }))
+        };
+    }
+
     private get size() {
         return this.pools.reduce((n, pool) => n + pool.count, this.problems.size);
     }
