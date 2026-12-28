@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { getBundledContentRoot } from '../../../bin/lib/bundledContent.js';
+import { isOutOfFileHandles, readDirEntries, withFileSlot } from './fileLimit';
 import { readDerivedCached } from './textFileCache';
 import {
 	enabledPlugins,
@@ -280,13 +281,8 @@ export async function listProblemSlugs(): Promise<string[]> {
 export async function listCourseIds(): Promise<string[]> {
 	const seen = new Set<string>();
 	for (const dir of getCourseDirLayers()) {
-		try {
-			const entries = await fs.readdir(dir, { withFileTypes: true });
-			for (const entry of entries) {
-				if (entry.isDirectory()) seen.add(entry.name);
-			}
-		} catch {
-			// missing dir is fine
+		for (const entry of await readDirEntries(dir)) {
+			if (entry.isDirectory()) seen.add(entry.name);
 		}
 	}
 	const disabled = new Set(listDisabledCourses());
@@ -326,8 +322,11 @@ function hashBuffer(buf: Buffer): string {
 
 async function hashFileOrNull(filePath: string): Promise<string | null> {
 	try {
-		return hashBuffer(await fs.readFile(filePath));
-	} catch {
+		return hashBuffer(await withFileSlot(() => fs.readFile(filePath)));
+	} catch (error) {
+		// The sync removes user copies of bundled files that are gone, so an
+		// unreadable file must abort it rather than count as removed.
+		if (isOutOfFileHandles(error)) throw error;
 		return null;
 	}
 }
@@ -466,12 +465,7 @@ async function collectFilesRecursive(
 	scan: BundledScan
 ): Promise<void> {
 	const out = scan.files;
-	let entries;
-	try {
-		entries = await fs.readdir(baseDir, { withFileTypes: true });
-	} catch {
-		return;
-	}
+	const entries = await readDirEntries(baseDir);
 	await Promise.all(
 		entries.map(async (entry) => {
 			// Skip OS noise.
@@ -521,12 +515,7 @@ async function collectBundledFiles(prev: SeedManifest): Promise<BundledScan> {
 async function collectUserEntries(root: string): Promise<Set<string>> {
 	const out = new Set<string>();
 	async function walk(dir: string, prefix: string): Promise<void> {
-		let entries;
-		try {
-			entries = await fs.readdir(dir, { withFileTypes: true });
-		} catch {
-			return;
-		}
+		const entries = await readDirEntries(dir);
 		await Promise.all(
 			entries.map(async (entry) => {
 				const rel = `${prefix}/${entry.name}`;

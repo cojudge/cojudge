@@ -517,10 +517,16 @@ export function themesCss(themes = listThemes()) {
     .join("\n");
 }
 
+/** Out of file handles means "unknown", never "missing": callers must not act on it. */
+function throwIfOutOfHandles(error) {
+  if (error?.code === "EMFILE" || error?.code === "ENFILE") throw error;
+}
+
 function readJson(file) {
   try {
     return JSON.parse(fs.readFileSync(file, "utf8"));
-  } catch {
+  } catch (error) {
+    throwIfOutOfHandles(error);
     return null;
   }
 }
@@ -531,7 +537,8 @@ export function listInstalled() {
   let entries = [];
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
-  } catch {
+  } catch (error) {
+    throwIfOutOfHandles(error);
     return [];
   }
   const out = [];
@@ -541,7 +548,8 @@ export function listInstalled() {
     let manifest;
     try {
       manifest = validateManifest(readJson(path.join(root, MANIFEST)));
-    } catch {
+    } catch (error) {
+      throwIfOutOfHandles(error);
       continue;
     }
     if (manifest.id !== e.name) continue;
@@ -1794,7 +1802,8 @@ function subdirs(dir) {
       .readdirSync(dir, { withFileTypes: true })
       .filter((e) => e.isDirectory() && isValidSlug(e.name))
       .map((e) => e.name);
-  } catch {
+  } catch (error) {
+    throwIfOutOfHandles(error);
     return [];
   }
 }
