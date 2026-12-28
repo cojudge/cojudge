@@ -2,17 +2,25 @@
     import { saveStatus } from '$lib/stores/saveStatus';
     import { fade } from 'svelte/transition';
     import Tooltip from "./Tooltip.svelte";
+
+    const labels = { saving: 'Saving', saved: 'Saved', failed: 'Not saved' };
+    const hints = {
+        saving: 'Saving to local storage',
+        saved: 'Saved to local storage',
+        failed: 'Browser storage is full. Recent changes will be lost when you close or reload this page. Copy your code somewhere safe, then free up space.'
+    };
 </script>
 
 {#if $saveStatus !== 'idle'}
-    <Tooltip text={`${$saveStatus === 'saving' ? 'Saving' : 'Saved'} to local storage`}>
+    <Tooltip text={hints[$saveStatus]}>
         <span 
             class="save-status" 
             class:saving={$saveStatus === 'saving'}
             class:saved={$saveStatus === 'saved'}
+            class:failed={$saveStatus === 'failed'}
             transition:fade={{ duration: 200 }}
         >
-            {$saveStatus === 'saving' ? 'Saving' : 'Saved'}
+            {labels[$saveStatus]}
         </span>
     </Tooltip>
 {/if}
@@ -28,5 +36,9 @@
     }
     .saved {
         color: var(--color-text-secondary);
+    }
+    .failed {
+        color: var(--color-error, #dc2626);
+        font-weight: 600;
     }
 </style>

@@ -1,3 +1,5 @@
+import { saveStatus } from './stores/saveStatus';
+
 export type ProgressData = Record<string, unknown>;
 
 export type StorageReader = Pick<Storage, 'length' | 'key' | 'getItem'>;
@@ -78,6 +80,27 @@ export function isCloudRestoreInProgress(): boolean {
 	return false;
 }
 
+function isQuotaExceeded(error: unknown): boolean {
+	const name = (error as { name?: unknown } | null)?.name;
+	return name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED';
+}
+
+// Stores persist from inside Svelte updates, where a throwing setItem aborts
+// the render: opening a problem with full storage left Home on screen with no
+// data. Report a full storage through the save status instead.
+function setStorageItem(storage: Pick<Storage, 'setItem'>, key: string, value: string): boolean {
+	try {
+		storage.setItem(key, value);
+		return true;
+	} catch (error) {
+		if (!isQuotaExceeded(error)) throw error;
+		console.warn(`Browser storage is full; could not save '${key}'`);
+		saveStatus.set('failed');
+		return false;
+	}
+}
+
+/** Returns false when the value was not written (cloud restore running, or storage full). */
 export function writeProgressStorageItem(
 	storage: Pick<Storage, 'setItem'>,
 	key: string,
@@ -88,15 +111,14 @@ export function writeProgressStorageItem(
 		return false;
 	}
 	deferredStorageWrites.delete(key);
-	storage.setItem(key, value);
-	return true;
+	return setStorageItem(storage, key, value);
 }
 
 export function resumeProgressStorageWrites(): void {
 	if (typeof window === 'undefined') return;
 	sessionStorage.removeItem(CLOUD_RESTORE_SESSION_KEY);
 	if (isCloudRestoreInProgress()) return;
-	for (const [key, value] of deferredStorageWrites) localStorage.setItem(key, value);
+	for (const [key, value] of deferredStorageWrites) setStorageItem(localStorage, key, value);
 	deferredStorageWrites.clear();
 }
 
@@ -106,7 +128,7 @@ export function resumeProgressStorageWrites(): void {
 // would silently drop the freshest edits.
 export function flushProgressStorageWrites(): void {
 	if (typeof window === 'undefined') return;
-	for (const [key, value] of deferredStorageWrites) localStorage.setItem(key, value);
+	for (const [key, value] of deferredStorageWrites) setStorageItem(localStorage, key, value);
 	deferredStorageWrites.clear();
 }
 
