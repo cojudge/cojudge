@@ -11,6 +11,7 @@
     import GameModeTimer from "./GameModeTimer.svelte";
     import DockerSettingsModal from "./DockerSettingsModal.svelte";
     import HoverCopy from "./HoverCopy.svelte";
+    import SqlTable from "./SqlTable.svelte";
     import LocalRuntimeLink from "./LocalRuntimeLink.svelte";
     import { showAlert } from "$lib/dialogs";
     import userStore from "$lib/stores/userStore";
@@ -464,6 +465,11 @@
         }));
     })();
 
+    // Set by a run; never part of a saved or copied test case.
+    const RESULT_KEYS = new Set([
+        "output", "error", "logs", "correctAnswer", "isCorrect", "outputTable", "correctTable",
+    ]);
+
     // Persist changes to testCaseResults to the store (only the input fields; exclude output/error)
     $: if (testCaseResults) {
         // Build a snapshot suitable for storing
@@ -473,7 +479,7 @@
             }
             const copy: any = {};
             Object.entries(tc).forEach(([k, v]) => {
-                if (k !== "output" && k !== "error" && k !== "logs")
+                if (!RESULT_KEYS.has(k))
                     copy[k] = v;
             });
             return copy;
@@ -488,13 +494,7 @@
             testCaseResults[testCaseResults.length - 1] || { input: null };
         const newCase: any = {};
         Object.entries(template).forEach(([k, v]) => {
-            if (
-                k !== "output" &&
-                k !== "error" &&
-                k !== "logs" &&
-                k !== "correctAnswer" &&
-                k !== "isCorrect"
-            )
+            if (!RESULT_KEYS.has(k))
                 newCase[k] = v;
         });
         // push default output/error
@@ -521,13 +521,7 @@
         const newCase: any = {};
         const template = submissionFailure.testCase;
         Object.entries(template).forEach(([k, v]) => {
-            if (
-                k !== "output" &&
-                k !== "error" &&
-                k !== "logs" &&
-                k !== "correctAnswer" &&
-                k !== "isCorrect"
-            )
+            if (!RESULT_KEYS.has(k))
                 // Never copy a display-truncation note into a real input
                 // (older servers truncated stdio stdin for display).
                 newCase[k] = typeof v === "string" ? stripTruncationNote(v) : v;
@@ -638,6 +632,8 @@
             logs: "",
             error: null,
             correctAnswer: null,
+            outputTable: null,
+            correctTable: null,
         }));
         hasRunOnce = true;
         status = "running";
@@ -654,7 +650,7 @@
             const payloadTestCases = testCaseResults.map((tc: any) => {
                 const copy: any = {};
                 Object.entries(tc).forEach(([k, v]) => {
-                    if (k !== "output" && k !== "error" && k !== "logs")
+                    if (!RESULT_KEYS.has(k))
                         copy[k] = v;
                 });
                 return copy;
@@ -1188,7 +1184,7 @@
         return testCaseResults.map((tc: any) => {
             const copy: any = {};
             Object.entries(tc).forEach(([k, v]) => {
-                if (k !== "output" && k !== "error" && k !== "logs")
+                if (!RESULT_KEYS.has(k))
                     copy[k] = v;
             });
             return copy;
@@ -1649,13 +1645,21 @@
                         {:else}
                             <span class="result-status"></span>
                             <HoverCopy text={activeTestCase.output}>
-                                <pre class="result-output">{activeTestCase.output}</pre>
+                                {#if activeTestCase.outputTable}
+                                    <SqlTable table={activeTestCase.outputTable} />
+                                {:else}
+                                    <pre class="result-output">{activeTestCase.output}</pre>
+                                {/if}
                             </HoverCopy>
                         {/if}
                         {#if activeTestCase.correctAnswer}
                             <span class="result-title">Correct Answer</span>
                             <HoverCopy text={activeTestCase.correctAnswer}>
-                                <pre class="result-output">{activeTestCase.correctAnswer}</pre>
+                                {#if activeTestCase.correctTable}
+                                    <SqlTable table={activeTestCase.correctTable} />
+                                {:else}
+                                    <pre class="result-output">{activeTestCase.correctAnswer}</pre>
+                                {/if}
                             </HoverCopy>
                         {/if}
                     </div>
@@ -1753,14 +1757,22 @@
                             {:else}
                                 <span class="result-status"></span>
                                 <HoverCopy text={submissionFailure.yourAnswer}>
-                                    <pre class="result-output">{submissionFailure.yourAnswer}</pre>
+                                    {#if submissionFailure.testCase?.outputTable}
+                                        <SqlTable table={submissionFailure.testCase?.outputTable} />
+                                    {:else}
+                                        <pre class="result-output">{submissionFailure.yourAnswer}</pre>
+                                    {/if}
                                 </HoverCopy>
                             {/if}
                         </div>
                         <div class="result-item">
                             <span class="result-title">Correct Answer</span>
                             <HoverCopy text={submissionFailure.expectedAnswer}>
-                                <pre class="result-output">{submissionFailure.expectedAnswer}</pre>
+                                {#if submissionFailure.testCase?.correctTable}
+                                    <SqlTable table={submissionFailure.testCase?.correctTable} />
+                                {:else}
+                                    <pre class="result-output">{submissionFailure.expectedAnswer}</pre>
+                                {/if}
                             </HoverCopy>
                         </div>
                     {/if}

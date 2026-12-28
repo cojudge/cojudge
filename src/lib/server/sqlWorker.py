@@ -64,10 +64,16 @@ def display(result):
     return '\n'.join(' | '.join('NULL' if cell is None else str(cell) for cell in row) for row in [columns, *rows])
 
 
+def table(result):
+    # Text cells: JavaScript would round integers above 2**53.
+    columns, rows = result
+    return dict(columns=columns, rows=[[None if cell is None else str(cell) for cell in row] for row in rows])
+
+
 def grade(spec, case):
     raw = case['tables']
     result = dict(tables=raw if isinstance(raw, str) else json.dumps(raw), logs='', error=None,
-                  isCorrect=False, correctAnswer='', output=None)
+                  isCorrect=False, correctAnswer='', output=None, outputTable=None, correctTable=None)
     try:
         tables = json.loads(raw) if isinstance(raw, str) else raw
         if spec['custom']:
@@ -75,8 +81,10 @@ def grade(spec, case):
         else:
             expected = spec['columns'], list(map(tuple, case['expected']))
         result['correctAnswer'] = display(expected)
+        result['correctTable'] = table(expected)
         actual = execute(spec, tables, spec['code'])
         result['output'] = display(actual)
+        result['outputTable'] = table(actual)
         normalize = list if spec.get('ordered') else Counter
         result['isCorrect'] = ([key.lower() for key in actual[0]] == [key.lower() for key in expected[0]]
                                and normalize(actual[1]) == normalize(expected[1]))

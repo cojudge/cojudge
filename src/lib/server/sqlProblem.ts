@@ -23,10 +23,14 @@ export async function sqliteAvailable() {
     }
 }
 
+export type SqlTable = { columns: string[]; rows: (string | null)[][] };
+
 type SqlResult = {
     tables: string;
     output: string | null;
     correctAnswer: string;
+    outputTable: SqlTable | null;
+    correctTable: SqlTable | null;
     error: string | null;
     logs: string;
     isCorrect: boolean;

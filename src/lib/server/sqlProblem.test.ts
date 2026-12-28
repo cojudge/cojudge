@@ -41,4 +41,17 @@ describe('SQLite judging', () => {
         expect((await run("UPDATE Salary SET sex=CASE sex WHEN 'm' THEN 'f' ELSE 'm' END")).every(row => row.isCorrect)).toBe(true);
         expect((await run('DELETE FROM Salary'))[0].error).toBeTruthy();
     });
+
+    it('returns result tables that keep NULLs, separators and large integers intact', async () => {
+        const [result] = await judgeSql('combine-two-tables', 'sql',
+            "SELECT NULL AS a, 'NULL' AS b, 'x | y' AS c, 9007199254740993 AS d");
+        expect(result.outputTable).toEqual({ columns: ['a', 'b', 'c', 'd'], rows: [[null, 'NULL', 'x | y', '9007199254740993']] });
+        expect(result.correctTable?.columns).toEqual(['firstName', 'lastName', 'city', 'state']);
+
+        const [empty] = await judgeSql('combine-two-tables', 'sql', 'SELECT 1 AS a WHERE 0');
+        expect(empty.outputTable).toEqual({ columns: ['a'], rows: [] });
+
+        const [failed] = await judgeSql('combine-two-tables', 'sql', 'SELEC 1');
+        expect(failed.outputTable).toBeNull();
+    });
 });
