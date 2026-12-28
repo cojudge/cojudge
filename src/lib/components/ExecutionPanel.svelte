@@ -12,6 +12,7 @@
     import DockerSettingsModal from "./DockerSettingsModal.svelte";
     import HoverCopy from "./HoverCopy.svelte";
     import SqlTable from "./SqlTable.svelte";
+    import SqlTablesDialog from "./SqlTablesDialog.svelte";
     import LocalRuntimeLink from "./LocalRuntimeLink.svelte";
     import { showAlert } from "$lib/dialogs";
     import userStore from "$lib/stores/userStore";
@@ -464,6 +465,8 @@
             error: null,
         }));
     })();
+
+    let tablesDialog: SqlTablesDialog;
 
     // Set by a run; never part of a saved or copied test case.
     const RESULT_KEYS = new Set([
@@ -1551,7 +1554,13 @@
                         {#each Object.entries(activeTestCase) as [key, value]}
                             {#if problem.params.find((x: any) => x.name === key)}
                                 <label for={key}>{key} =</label>
-                                <HoverCopy text={stringifyForTextarea(value)} label="Copy {key}">
+                                <HoverCopy
+                                    text={stringifyForTextarea(value)}
+                                    label="Copy {key}"
+                                    onView={key === "tables" && problem.tableColumns
+                                        ? () => tablesDialog.show(value, `Case ${activeTestCaseIndex + 1} input`)
+                                        : null}
+                                >
                                     <textarea
                                         id={key}
                                         rows={isStdio ? 6 : 1}
@@ -2364,6 +2373,10 @@
         </div>
     </div>
 </div>
+
+{#if problem.tableColumns}
+    <SqlTablesDialog bind:this={tablesDialog} columns={problem.tableColumns} />
+{/if}
 
 <DockerSettingsModal
     open={showDockerSettings}

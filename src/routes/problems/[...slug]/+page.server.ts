@@ -1,7 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { error } from '@sveltejs/kit';
-import { ensureUserContentSeeded, getProblemSource, resolveProblemDir } from '$lib/server/contentPaths';
+import { ensureUserContentSeeded, getProblemSource, resolveProblemDir, resolveProblemFile } from '$lib/server/contentPaths';
 import { isExamModeEnabled } from '$lib/server/examMode';
 import type { PageServerLoad } from './$types';
 import { STDIO_PARAM, STDIO_STARTER_CODE, isStdioProblem, loadSamples } from '$lib/server/stdioProblem';
@@ -29,6 +29,19 @@ export const load: PageServerLoad = async ({ params }) => {
                 problem.examples = samples.map((s) => ({ input: s.input, output: s.output }));
             }
             problem.starterCode = { ...STDIO_STARTER_CODE, ...(problem.starterCode || {}) };
+        }
+
+        // Column names let the test case editor show its JSON rows as tables.
+        // Send only those: the same file holds the reference query.
+        if (problem.mode === 'sql') {
+            try {
+                const { schema } = JSON.parse(await fs.readFile(await resolveProblemFile(params.slug, 'official-tests.json'), 'utf-8'));
+                problem.tableColumns = Object.fromEntries(
+                    Object.entries(schema as Record<string, object>).map(([name, columns]) => [name, Object.keys(columns)])
+                );
+            } catch {
+                // The editor still works without the table view.
+            }
         }
 
         // Load statement.md if present and attach as problem.statement
