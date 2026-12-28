@@ -467,7 +467,7 @@
 
     // Set by a run; never part of a saved or copied test case.
     const RESULT_KEYS = new Set([
-        "output", "error", "logs", "correctAnswer", "isCorrect", "outputTable", "correctTable",
+        "output", "error", "logs", "correctAnswer", "isCorrect", "outputTable", "correctTable", "inputTables",
     ]);
 
     // Persist changes to testCaseResults to the store (only the input fields; exclude output/error)
@@ -559,7 +559,7 @@
 
         testCaseResults = testCaseResults.map((tc: any, idx: number) => {
             if (idx !== activeTestCaseIndex) return tc;
-            return { ...tc, [key]: parsed };
+            return { ...tc, [key]: parsed, inputTables: null };
         });
     }
 
@@ -1611,7 +1611,14 @@
                     <div class="result-item">
                         <div class="case-inputs">
                             {#each Object.entries(activeTestCase) as [key, value]}
-                                {#if problem.params.find((x: any) => x.name === key)}
+                                {#if key === "tables" && activeTestCase.inputTables}
+                                    <span class="result-title">Input</span>
+                                    <HoverCopy text={stringifyForDisplay(value)}>
+                                        {#each activeTestCase.inputTables as table (table.name)}
+                                            <SqlTable {table} name={table.name} />
+                                        {/each}
+                                    </HoverCopy>
+                                {:else if problem.params.find((x: any) => x.name === key)}
                                     <label for={key}>{key} =</label>
                                     <HoverCopy text={stringifyForDisplay( value, )}>
                                         <pre class="result-output">{stringifyForDisplay(
@@ -1710,7 +1717,13 @@
                 <div class="inputs">
                     <div class="result-title">Inputs</div>
                     <div class="kv-list">
-                        {#if submissionFailure.testCase}
+                        {#if submissionFailure.testCase?.inputTables}
+                            <HoverCopy text={stringifyForDisplay(submissionFailure.testCase.tables)}>
+                                {#each submissionFailure.testCase.inputTables as table (table.name)}
+                                    <SqlTable {table} name={table.name} />
+                                {/each}
+                            </HoverCopy>
+                        {:else if submissionFailure.testCase}
                             {#each problem.params as p}
                                 {#if submissionFailure.testCase[p.name] !== undefined}
                                     <div class="kv-row">

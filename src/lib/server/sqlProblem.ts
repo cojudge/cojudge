@@ -31,6 +31,8 @@ type SqlResult = {
     correctAnswer: string;
     outputTable: SqlTable | null;
     correctTable: SqlTable | null;
+    /** Null when custom input does not fit the schema. */
+    inputTables: (SqlTable & { name: string })[] | null;
     error: string | null;
     logs: string;
     isCorrect: boolean;

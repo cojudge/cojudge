@@ -1,9 +1,12 @@
 <script lang="ts">
     export let table: { columns: string[]; rows: (string | null)[][] };
+    export let name = '';
 </script>
 
+{#if name}<span class="table-name">{name}</span>{/if}
+
 <!-- svelte-ignore a11y-no-noninteractive-tabindex (keyboard scrolling for wide results) -->
-<div class="sql-table" role="region" aria-label="Query result" tabindex="0">
+<div class="sql-table" role="region" aria-label={name || 'Query result'} tabindex="0">
     <table>
         <thead>
             <tr>{#each table.columns as column}<th scope="col">{column}</th>{/each}</tr>
@@ -24,6 +27,15 @@
 <span class="row-count">{table.rows.length} {table.rows.length === 1 ? 'row' : 'rows'}</span>
 
 <style>
+    .table-name {
+        display: block;
+        /* Padding, not margin: it must not collapse out from under the copy button. */
+        padding: 0.6rem 0 0.5rem;
+        font-family: var(--font-mono);
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--color-text);
+    }
     .sql-table {
         max-width: 100%;
         max-height: 20rem;

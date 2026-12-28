@@ -73,13 +73,16 @@ def table(result):
 def grade(spec, case):
     raw = case['tables']
     result = dict(tables=raw if isinstance(raw, str) else json.dumps(raw), logs='', error=None,
-                  isCorrect=False, correctAnswer='', output=None, outputTable=None, correctTable=None)
+                  isCorrect=False, correctAnswer='', output=None, outputTable=None, correctTable=None, inputTables=None)
     try:
         tables = json.loads(raw) if isinstance(raw, str) else raw
         if spec['custom']:
             expected = execute(spec, tables, spec['reference'])
         else:
             expected = spec['columns'], list(map(tuple, case['expected']))
+        # Custom rows were checked against the schema by the reference query above.
+        result['inputTables'] = [dict(name=name, **table((list(columns), tables[name])))
+                                 for name, columns in spec['schema'].items()]
         result['correctAnswer'] = display(expected)
         result['correctTable'] = table(expected)
         actual = execute(spec, tables, spec['code'])

@@ -54,4 +54,18 @@ describe('SQLite judging', () => {
         const [failed] = await judgeSql('combine-two-tables', 'sql', 'SELEC 1');
         expect(failed.outputTable).toBeNull();
     });
+
+    it('names input tables and columns, and leaves out input that does not fit the schema', async () => {
+        const run = async (tables: unknown) => (await judgeSql('combine-two-tables', 'sql', 'SELEC 1', [{ tables }]))[0];
+        const valid = await run('{"Person": [[1, "Fox", null]], "Address": []}');
+        expect(valid.inputTables).toEqual([
+            { name: 'Person', columns: ['personId', 'lastName', 'firstName'], rows: [['1', 'Fox', null]] },
+            { name: 'Address', columns: ['addressId', 'personId', 'city', 'state'], rows: [] }
+        ]);
+        for (const bad of ['not json', '{"Person": []}', '{"Person": [[1]], "Address": []}']) {
+            const result = await run(bad);
+            expect(result.error).toBeTruthy();
+            expect(result.inputTables).toBeNull();
+        }
+    });
 });
