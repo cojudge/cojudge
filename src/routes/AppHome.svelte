@@ -440,10 +440,17 @@
 
     // Track which groups are open
     const OPEN_GROUPS_KEY = 'open-groups';
+    function saveGroupPreference(key: string, value: string) {
+        try {
+            writeProgressStorageItem(localStorage, key, value);
+        } catch (error) {
+            if (!(error instanceof DOMException && error.name === 'QuotaExceededError')) throw error;
+        }
+    }
     let openGroups = new Set<string>(
         browser ? JSON.parse(localStorage.getItem(OPEN_GROUPS_KEY) || '[]') : []
     );
-    $: if (browser) writeProgressStorageItem(localStorage, OPEN_GROUPS_KEY, JSON.stringify([...openGroups]));
+    $: if (browser) saveGroupPreference(OPEN_GROUPS_KEY, JSON.stringify([...openGroups]));
 
     // Per-group sort state (persisted to localStorage only, not cloud-synced)
     type SortKey = "title" | "difficulty" | "status";
@@ -470,7 +477,7 @@
         }
     }
     let groupSort: Record<string, { key: SortKey; dir: SortDir }> = loadGroupSort();
-    $: if (browser) writeProgressStorageItem(localStorage, GROUP_SORT_KEY, JSON.stringify(groupSort));
+    $: if (browser) saveGroupPreference(GROUP_SORT_KEY, JSON.stringify(groupSort));
 
     // Nicely format category labels (e.g., "two-pointers" -> "Two Pointers").
     // Keep digit-digit ranges intact (e.g., "1-100" stays "1-100").
