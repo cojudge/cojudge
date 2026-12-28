@@ -4,7 +4,7 @@
   "version": "3.11.18",
   "description": "Local SQLite grading via portable CPython. No system Python or Java grader required.",
   "homepage": "https://github.com/astral-sh/python-build-standalone",
-  "minCojudge": "0.16.5",
+  "minCojudge": "0.17.0",
   "kind": "runtime",
   "language": "sql",
   "downloads": {
