@@ -1,0 +1,28 @@
+{
+  "id": "market-analysis-i",
+  "title": "1158. Market Analysis I",
+  "difficulty": "Medium",
+  "category": "database",
+  "link": "https://leetcode.com/problems/market-analysis-i/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Users\": [\n    [\n      1,\n      \"2018-01-01\",\n      \"A\"\n    ],\n    [\n      2,\n      \"2019-05-01\",\n      \"B\"\n    ]\n  ],\n  \"Orders\": [\n    [\n      1,\n      \"2019-07-01\",\n      1,\n      1,\n      2\n    ],\n    [\n      2,\n      \"2020-01-01\",\n      1,\n      2,\n      1\n    ]\n  ],\n  \"Items\": [\n    [\n      1,\n      \"B\"\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Users: [[1, \"2018-01-01\", \"A\"], [2, \"2019-05-01\", \"B\"]]\nOrders: [[1, \"2019-07-01\", 1, 1, 2], [2, \"2020-01-01\", 1, 2, 1]]\nItems: [[1, \"B\"]]",
+      "output": "buyer_id | join_date | orders_in_2019\n1 | 2018-01-01 | 1\n2 | 2019-05-01 | 0"
+    }
+  ]
+}

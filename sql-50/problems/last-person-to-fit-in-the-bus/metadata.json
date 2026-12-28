@@ -1,0 +1,28 @@
+{
+  "id": "last-person-to-fit-in-the-bus",
+  "title": "1204. Last Person to Fit in the Bus",
+  "difficulty": "Medium",
+  "category": "database",
+  "link": "https://leetcode.com/problems/last-person-to-fit-in-the-bus/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Queue\": [\n    [\n      1,\n      \"Jo\",\n      500,\n      2\n    ],\n    [\n      2,\n      \"May\",\n      500,\n      1\n    ],\n    [\n      3,\n      \"Lee\",\n      5,\n      3\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Queue: [[1, \"Jo\", 500, 2], [2, \"May\", 500, 1], [3, \"Lee\", 5, 3]]",
+      "output": "person_name\nJo"
+    }
+  ]
+}

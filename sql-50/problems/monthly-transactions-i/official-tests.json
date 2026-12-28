@@ -1,0 +1,106 @@
+{
+  "schema": {
+    "Transactions": {
+      "id": "i",
+      "country": "s",
+      "state": "s",
+      "amount": "i",
+      "trans_date": "s"
+    }
+  },
+  "reference": "SELECT substr(trans_date,1,7) AS month,country,count(*) AS trans_count,sum(state='approved') AS approved_count,sum(amount) AS trans_total_amount,sum(CASE WHEN state='approved' THEN amount ELSE 0 END) AS approved_total_amount FROM Transactions GROUP BY month,country",
+  "ordered": false,
+  "tests": [
+    {
+      "tables": {
+        "Transactions": [
+          [
+            1,
+            "US",
+            "approved",
+            8,
+            "2020-01-01"
+          ],
+          [
+            2,
+            "US",
+            "declined",
+            4,
+            "2020-01-02"
+          ],
+          [
+            3,
+            null,
+            "declined",
+            7,
+            "2020-02-01"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          "2020-01",
+          "US",
+          2,
+          1,
+          12,
+          8
+        ],
+        [
+          "2020-02",
+          null,
+          1,
+          0,
+          7,
+          0
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Transactions": [
+          [
+            1,
+            "UK",
+            "approved",
+            2,
+            "2021-03-01"
+          ],
+          [
+            2,
+            "UK",
+            "approved",
+            4,
+            "2022-03-01"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          "2021-03",
+          "UK",
+          1,
+          1,
+          2,
+          2
+        ],
+        [
+          "2022-03",
+          "UK",
+          1,
+          1,
+          4,
+          4
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "month",
+    "country",
+    "trans_count",
+    "approved_count",
+    "trans_total_amount",
+    "approved_total_amount"
+  ]
+}

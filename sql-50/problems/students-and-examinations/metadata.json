@@ -1,0 +1,28 @@
+{
+  "id": "students-and-examinations",
+  "title": "1280. Students and Examinations",
+  "difficulty": "Easy",
+  "category": "database",
+  "link": "https://leetcode.com/problems/students-and-examinations/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Students\": [\n    [\n      2,\n      \"Lin\"\n    ],\n    [\n      1,\n      \"Ava\"\n    ]\n  ],\n  \"Subjects\": [\n    [\n      \"Math\"\n    ],\n    [\n      \"Art\"\n    ]\n  ],\n  \"Examinations\": [\n    [\n      1,\n      \"Math\"\n    ],\n    [\n      1,\n      \"Math\"\n    ],\n    [\n      2,\n      \"Art\"\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Students: [[2, \"Lin\"], [1, \"Ava\"]]\nSubjects: [[\"Math\"], [\"Art\"]]\nExaminations: [[1, \"Math\"], [1, \"Math\"], [2, \"Art\"]]",
+      "output": "student_id | student_name | subject_name | attended_exams\n1 | Ava | Art | 0\n1 | Ava | Math | 2\n2 | Lin | Art | 1\n2 | Lin | Math | 0"
+    }
+  ]
+}

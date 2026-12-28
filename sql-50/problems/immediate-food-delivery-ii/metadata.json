@@ -1,0 +1,28 @@
+{
+  "id": "immediate-food-delivery-ii",
+  "title": "1174. Immediate Food Delivery II",
+  "difficulty": "Medium",
+  "category": "database",
+  "link": "https://leetcode.com/problems/immediate-food-delivery-ii/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Delivery\": [\n    [\n      1,\n      1,\n      \"2020-01-01\",\n      \"2020-01-02\"\n    ],\n    [\n      2,\n      1,\n      \"2020-01-02\",\n      \"2020-01-02\"\n    ],\n    [\n      3,\n      2,\n      \"2020-01-03\",\n      \"2020-01-03\"\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Delivery: [[1, 1, \"2020-01-01\", \"2020-01-02\"], [2, 1, \"2020-01-02\", \"2020-01-02\"], [3, 2, \"2020-01-03\", \"2020-01-03\"]]",
+      "output": "immediate_percentage\n50.0"
+    }
+  ]
+}

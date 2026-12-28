@@ -8,6 +8,7 @@ import { pythonImage } from '$lib/utils/pythonUtil';
 import { tsImage } from '$lib/utils/tsUtil';
 import { getPullStatus } from '$lib/server/imagePuller';
 import { runtimePlugin } from '$lib/server/plugins';
+import { sqliteAvailable } from '$lib/server/sqlProblem';
 import { GRADER_PLUGIN, graderStatus } from '$lib/server/grader';
 import { json } from '@sveltejs/kit';
 import Dockerode from 'dockerode';
@@ -29,6 +30,12 @@ function imageForLanguage(language: string) {
 
 export const GET: RequestHandler = async ({ url }) => {
     const language = url.searchParams.get('language') || '';
+    if (language === 'sql') {
+        const present = await sqliteAvailable();
+        const runtime = runtimePlugin('sql');
+        return json({ present, local: true, image: 'SQLite', language, pulling: false,
+            runtime: runtime && !runtime.enabled ? { id: runtime.id, enabled: false } : undefined });
+    }
     const mapping = imageForLanguage(language);
     if (!mapping) {
         return json({ error: `Unsupported language: ${language}` }, { status: 400 });

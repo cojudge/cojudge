@@ -47,8 +47,22 @@ export function getPIDs(port) {
   }
 }
 
+export function formatTestInput(result, lang) {
+  if (lang === "sql") {
+    const tables = result.tables;
+    return `tables = ${typeof tables === "string" ? tables : JSON.stringify(tables)}`;
+  }
+  const metadata = ["output", "logs", "isCorrect", "correctAnswer", "error", "verdict", "timeMs"];
+  return Object.entries(result)
+    .filter(([key]) => !metadata.includes(key))
+    .map(([key, value]) => `${key} = ${value}`)
+    .join(", ");
+}
+
 export function getLangFromExt(ext) {
   switch (ext.toLowerCase()) {
+    case ".sql":
+      return "sql";
     case ".java":
       return "java";
     case ".py":
@@ -110,6 +124,7 @@ export function isDockerRunning() {
 
 /** Exit unless `lang` can run: locally via an enabled runtime plugin, or in Docker. */
 export function ensureExecutor(lang) {
+  if (lang === "sql") return "local";
   if (runtimeBinDir(lang)) return "local";
   if (isDockerRunning()) return "docker";
   console.error("\x1b[31mError: Docker engine not detected. Please ensure Docker is running.\x1b[0m");

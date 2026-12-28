@@ -1,0 +1,28 @@
+{
+  "id": "game-play-analysis-i",
+  "title": "511. Game Play Analysis I",
+  "difficulty": "Easy",
+  "category": "database",
+  "link": "https://leetcode.com/problems/game-play-analysis-i/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Activity\": [\n    [\n      1,\n      3,\n      \"2020-01-02\",\n      2\n    ],\n    [\n      1,\n      4,\n      \"2020-01-01\",\n      0\n    ],\n    [\n      2,\n      5,\n      \"2020-01-03\",\n      1\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Activity: [[1, 3, \"2020-01-02\", 2], [1, 4, \"2020-01-01\", 0], [2, 5, \"2020-01-03\", 1]]",
+      "output": "player_id | first_login\n1 | 2020-01-01\n2 | 2020-01-03"
+    }
+  ]
+}

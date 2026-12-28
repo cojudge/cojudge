@@ -1,0 +1,120 @@
+{
+  "schema": {
+    "Sales": {
+      "sale_id": "i",
+      "product_id": "i",
+      "year": "i",
+      "quantity": "i",
+      "price": "i"
+    },
+    "Product": {
+      "product_id": "i",
+      "product_name": "s"
+    }
+  },
+  "reference": "SELECT product_name,year,price FROM Sales JOIN Product USING(product_id)",
+  "ordered": false,
+  "tests": [
+    {
+      "tables": {
+        "Sales": [
+          [
+            1,
+            2,
+            2020,
+            3,
+            4
+          ],
+          [
+            2,
+            2,
+            2019,
+            5,
+            8
+          ],
+          [
+            3,
+            3,
+            2022,
+            1,
+            9
+          ]
+        ],
+        "Product": [
+          [
+            2,
+            "Pen"
+          ],
+          [
+            3,
+            "Box"
+          ],
+          [
+            4,
+            "Mat"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          "Pen",
+          2020,
+          4
+        ],
+        [
+          "Pen",
+          2019,
+          8
+        ],
+        [
+          "Box",
+          2022,
+          9
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Sales": [
+          [
+            1,
+            1,
+            2021,
+            2,
+            7
+          ],
+          [
+            2,
+            1,
+            2021,
+            5,
+            8
+          ]
+        ],
+        "Product": [
+          [
+            1,
+            "Lamp"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          "Lamp",
+          2021,
+          7
+        ],
+        [
+          "Lamp",
+          2021,
+          8
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "product_name",
+    "year",
+    "price"
+  ]
+}

@@ -1,0 +1,129 @@
+{
+  "schema": {
+    "Users": {
+      "user_id": "i",
+      "join_date": "s",
+      "favorite_brand": "s"
+    },
+    "Orders": {
+      "order_id": "i",
+      "order_date": "s",
+      "item_id": "i",
+      "buyer_id": "i",
+      "seller_id": "i"
+    },
+    "Items": {
+      "item_id": "i",
+      "item_brand": "s"
+    }
+  },
+  "reference": "SELECT user_id AS buyer_id,join_date,count(order_id) AS orders_in_2019 FROM Users LEFT JOIN Orders ON user_id=buyer_id AND order_date LIKE '2019-%' GROUP BY user_id",
+  "ordered": false,
+  "tests": [
+    {
+      "tables": {
+        "Users": [
+          [
+            1,
+            "2018-01-01",
+            "A"
+          ],
+          [
+            2,
+            "2019-05-01",
+            "B"
+          ]
+        ],
+        "Orders": [
+          [
+            1,
+            "2019-07-01",
+            1,
+            1,
+            2
+          ],
+          [
+            2,
+            "2020-01-01",
+            1,
+            2,
+            1
+          ]
+        ],
+        "Items": [
+          [
+            1,
+            "B"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          1,
+          "2018-01-01",
+          1
+        ],
+        [
+          2,
+          "2019-05-01",
+          0
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Users": [
+          [
+            3,
+            "2018-01-01",
+            "X"
+          ],
+          [
+            4,
+            "2018-01-01",
+            "Y"
+          ]
+        ],
+        "Orders": [
+          [
+            1,
+            "2019-02-01",
+            1,
+            4,
+            3
+          ],
+          [
+            2,
+            "2019-03-23",
+            1,
+            4,
+            3
+          ]
+        ],
+        "Items": [
+          [
+            1,
+            "X"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          3,
+          "2018-01-01",
+          0
+        ],
+        [
+          4,
+          "2018-01-01",
+          2
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "buyer_id",
+    "join_date",
+    "orders_in_2019"
+  ]
+}

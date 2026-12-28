@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { isOutOfFileHandles, withFileSlot } from './fileLimit';
 
 /**
  * In-memory cache of small content files (problem metadata, statements,
@@ -56,8 +57,10 @@ async function load(filePath: string, immutable = false): Promise<Entry | null> 
 	}
 	let text: string;
 	try {
-		text = await fs.readFile(filePath, 'utf-8');
-	} catch {
+		text = await withFileSlot(() => fs.readFile(filePath, 'utf-8'));
+	} catch (error) {
+		// Out of file handles is not "file missing": fail loudly instead.
+		if (isOutOfFileHandles(error)) throw error;
 		cache.delete(filePath);
 		return null;
 	}

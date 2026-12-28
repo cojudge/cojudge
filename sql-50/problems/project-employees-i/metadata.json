@@ -1,0 +1,28 @@
+{
+  "id": "project-employees-i",
+  "title": "1075. Project Employees I",
+  "difficulty": "Easy",
+  "category": "database",
+  "link": "https://leetcode.com/problems/project-employees-i/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Project\": [\n    [\n      1,\n      2\n    ],\n    [\n      1,\n      3\n    ],\n    [\n      2,\n      3\n    ]\n  ],\n  \"Employee\": [\n    [\n      2,\n      \"Amy\",\n      2\n    ],\n    [\n      3,\n      \"Leo\",\n      5\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Project: [[1, 2], [1, 3], [2, 3]]\nEmployee: [[2, \"Amy\", 2], [3, \"Leo\", 5]]",
+      "output": "project_id | average_years\n1 | 3.5\n2 | 5.0"
+    }
+  ]
+}

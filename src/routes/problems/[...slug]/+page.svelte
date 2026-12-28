@@ -127,7 +127,9 @@
         return best;
     })();
     let CodeEditor: any = null;
-    let language: ProgrammingLanguage = $userSettingsStorage.preferredLanguage ?? 'java';
+    let language: ProgrammingLanguage = data.problem.mode === 'sql' ? 'sql' : $userSettingsStorage.preferredLanguage ?? 'java';
+    $: if (data.problem.mode === 'sql') language = 'sql';
+    else if (language === 'sql') language = $userSettingsStorage.preferredLanguage ?? 'java';
     const fileKey = () => `${problemId}`;
     const codeKey = () => `${problemId}:${language}`;
 
@@ -1193,6 +1195,9 @@
                         }}
                         on:blur={() => (suppressSave = false)}
                     >
+                        {#if data.problem.mode === 'sql'}
+                        <option value="sql">SQL (SQLite)</option>
+                        {:else}
                         <option value="java">Java</option>
                         <option value="cpp">C++</option>
                         <option value="python">Python</option>
@@ -1201,6 +1206,7 @@
                         <option value="csharp">C#</option>
                         <option value="rust">Rust</option>
                         <option value="go">Go</option>
+                        {/if}
                     </select>
                 </div>
                 {/if}

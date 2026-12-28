@@ -1,0 +1,82 @@
+{
+  "schema": {
+    "Insurance": {
+      "pid": "i",
+      "tiv_2015": "r",
+      "tiv_2016": "r",
+      "lat": "r",
+      "lon": "r"
+    }
+  },
+  "reference": "SELECT round(sum(tiv_2016),2) AS tiv_2016 FROM (SELECT *,count(*) OVER (PARTITION BY tiv_2015) a,count(*) OVER (PARTITION BY lat,lon) b FROM Insurance) WHERE a>1 AND b=1",
+  "ordered": false,
+  "tests": [
+    {
+      "tables": {
+        "Insurance": [
+          [
+            1,
+            5.0,
+            7.23,
+            1.0,
+            1.0
+          ],
+          [
+            2,
+            5.0,
+            8.0,
+            2.0,
+            2.0
+          ],
+          [
+            3,
+            9.0,
+            3.0,
+            2.0,
+            2.0
+          ],
+          [
+            4,
+            10.0,
+            5.0,
+            4.0,
+            4.0
+          ]
+        ]
+      },
+      "expected": [
+        [
+          7.23
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Insurance": [
+          [
+            1,
+            4.0,
+            4.1,
+            1.0,
+            2.0
+          ],
+          [
+            2,
+            4.0,
+            5.2,
+            1.0,
+            3.0
+          ]
+        ]
+      },
+      "expected": [
+        [
+          9.3
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "tiv_2016"
+  ]
+}

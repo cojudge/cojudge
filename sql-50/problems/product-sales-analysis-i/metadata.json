@@ -1,0 +1,28 @@
+{
+  "id": "product-sales-analysis-i",
+  "title": "1068. Product Sales Analysis I",
+  "difficulty": "Easy",
+  "category": "database",
+  "link": "https://leetcode.com/problems/product-sales-analysis-i/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Sales\": [\n    [\n      1,\n      2,\n      2020,\n      3,\n      4\n    ],\n    [\n      2,\n      2,\n      2019,\n      5,\n      8\n    ],\n    [\n      3,\n      3,\n      2022,\n      1,\n      9\n    ]\n  ],\n  \"Product\": [\n    [\n      2,\n      \"Pen\"\n    ],\n    [\n      3,\n      \"Box\"\n    ],\n    [\n      4,\n      \"Mat\"\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Sales: [[1, 2, 2020, 3, 4], [2, 2, 2019, 5, 8], [3, 3, 2022, 1, 9]]\nProduct: [[2, \"Pen\"], [3, \"Box\"], [4, \"Mat\"]]",
+      "output": "product_name | year | price\nPen | 2020 | 4\nPen | 2019 | 8\nBox | 2022 | 9"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "id": "sales-person",
+  "title": "607. Sales Person",
+  "difficulty": "Easy",
+  "category": "database",
+  "link": "https://leetcode.com/problems/sales-person/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"SalesPerson\": [\n    [\n      1,\n      \"Ana\",\n      7,\n      4,\n      \"2010-01-01\"\n    ],\n    [\n      2,\n      \"May\",\n      9,\n      1,\n      \"2012-01-01\"\n    ],\n    [\n      3,\n      \"Jon\",\n      5,\n      2,\n      \"2015-01-01\"\n    ]\n  ],\n  \"Company\": [\n    [\n      4,\n      \"RED\",\n      \"LA\"\n    ],\n    [\n      5,\n      \"BLUE\",\n      \"NY\"\n    ]\n  ],\n  \"Orders\": [\n    [\n      1,\n      \"2021-01-01\",\n      4,\n      1,\n      9\n    ],\n    [\n      2,\n      \"2021-01-01\",\n      5,\n      2,\n      6\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "SalesPerson: [[1, \"Ana\", 7, 4, \"2010-01-01\"], [2, \"May\", 9, 1, \"2012-01-01\"], [3, \"Jon\", 5, 2, \"2015-01-01\"]]\nCompany: [[4, \"RED\", \"LA\"], [5, \"BLUE\", \"NY\"]]\nOrders: [[1, \"2021-01-01\", 4, 1, 9], [2, \"2021-01-01\", 5, 2, 6]]",
+      "output": "name\nMay\nJon"
+    }
+  ]
+}

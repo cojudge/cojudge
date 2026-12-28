@@ -29,6 +29,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { fileURLToPath } from "url";
+import sqliteRuntime from "./runtime-sqlite/cojudge-plugin.json" with { type: "json" };
 
 export const MANIFEST = "cojudge-plugin.json";
 export const STATE = "install.json";
@@ -89,6 +90,14 @@ export function validateManifest(m) {
     out.language = m.language;
     out.downloads = validateDownloads(m.downloads);
     out.requires = validateRequires(m.requires);
+  } else if (kind === "problems" && m.requires !== undefined) {
+    out.requires = validateRequires(m.requires);
+    for (const req of out.requires) {
+      const official = RUNTIME_LANGUAGES.some(lang => req.id === `runtime-${lang === 'sql' ? 'sqlite' : lang}`);
+      if (!official || req.source !== `cojudge/${req.id}` || req.id === m.id) {
+        throw new Error(`${MANIFEST}: problem packs may require only official Cojudge runtimes`);
+      }
+    }
   }
   return out;
 }
@@ -105,7 +114,7 @@ export function validateManifest(m) {
 // `bin` is the archive-relative directory holding the executables.
 // ---------------------------------------------------------------------------
 
-export const RUNTIME_LANGUAGES = ["java", "cpp", "python", "php", "typescript", "go", "csharp", "rust"];
+export const RUNTIME_LANGUAGES = ["java", "cpp", "python", "php", "typescript", "go", "csharp", "rust", "sql"];
 const MAX_RUNTIME_ARCHIVE = 1024 * 1024 * 1024;
 export const RUNTIME_DIR = "runtime";
 
@@ -508,10 +517,16 @@ export function themesCss(themes = listThemes()) {
     .join("\n");
 }
 
+/** Out of file handles means "unknown", never "missing": callers must not act on it. */
+function throwIfOutOfHandles(error) {
+  if (error?.code === "EMFILE" || error?.code === "ENFILE") throw error;
+}
+
 function readJson(file) {
   try {
     return JSON.parse(fs.readFileSync(file, "utf8"));
-  } catch {
+  } catch (error) {
+    throwIfOutOfHandles(error);
     return null;
   }
 }
@@ -522,7 +537,8 @@ export function listInstalled() {
   let entries = [];
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
-  } catch {
+  } catch (error) {
+    throwIfOutOfHandles(error);
     return [];
   }
   const out = [];
@@ -532,7 +548,8 @@ export function listInstalled() {
     let manifest;
     try {
       manifest = validateManifest(readJson(path.join(root, MANIFEST)));
-    } catch {
+    } catch (error) {
+      throwIfOutOfHandles(error);
       continue;
     }
     if (manifest.id !== e.name) continue;
@@ -974,6 +991,12 @@ async function stagePlugin(srcRoot, destRoot, { signal, onProgress } = {}) {
  */
 async function resolveSourceRoot(parsed, tmp, { log = () => {}, signal, onProgress } = {}) {
   throwIfAborted(signal);
+  if (parsed.kind === "github" && parsed.owner === "cojudge" && parsed.repo === sqliteRuntime.id && !parsed.ref) {
+    const root = path.join(tmp, "sqlite-manifest");
+    fs.mkdirSync(root);
+    fs.writeFileSync(path.join(root, MANIFEST), JSON.stringify(sqliteRuntime));
+    return root;
+  }
   if (parsed.kind === "local") {
     if (!fs.existsSync(path.join(parsed.path, MANIFEST))) {
       throw new Error(`No ${MANIFEST} in ${parsed.path}`);
@@ -1089,6 +1112,11 @@ export async function install(src, { log = () => {}, signal, onProgress, recordS
         await warm.catch(() => {});
       }
       await warm;
+    } else if (manifest.requires?.length) {
+      await installRequirements(manifest, {
+        log, signal, onProgress,
+        bundleDir: parsed.kind === "archive" ? path.dirname(parsed.path) : undefined,
+      });
     }
     const installed = getInstalled(manifest.id);
     onProgress?.({ phase: "done", fraction: 1 });
@@ -1355,7 +1383,13 @@ export async function pack(src, { outDir = ".", targets, withRequires = true, sk
       fs.writeFileSync(info, JSON.stringify({ id: manifest.id, version: manifest.version, ...(source ? { source } : {}) }, null, 2));
       await writeZip(file, [...base, { name: `${OFFLINE_DIR}/${BUNDLE_INFO}`, file: info }], { signal });
       log(`Wrote ${file}`);
-      return [file];
+      const bundles = [file];
+      if (withRequires) {
+        for (const req of manifest.requires || []) {
+          bundles.push(...await pack(req.source, { outDir, targets, withRequires, skipMissing: true, log, signal, onProgress }));
+        }
+      }
+      return bundles;
     }
 
     const all = Object.keys(manifest.downloads);
@@ -1689,6 +1723,9 @@ export async function fetchCatalog() {
   // read (they would install them as empty packs and keep using Docker/built-in
   // themes).
   if (data && Array.isArray(data.runtimes)) list.push(...data.runtimes.map((e) => ({ ...e, kind: "runtime" })));
+  if (url === DEFAULT_INDEX_URL && !list.some(entry => entry?.id === sqliteRuntime.id)) {
+    list.push({ ...sqliteRuntime, source: "cojudge/runtime-sqlite" });
+  }
   if (data && Array.isArray(data.themes)) list.push(...data.themes.map((e) => ({ ...e, kind: "theme" })));
   const out = [];
   for (const e of list) {
@@ -1765,7 +1802,8 @@ function subdirs(dir) {
       .readdirSync(dir, { withFileTypes: true })
       .filter((e) => e.isDirectory() && isValidSlug(e.name))
       .map((e) => e.name);
-  } catch {
+  } catch (error) {
+    throwIfOutOfHandles(error);
     return [];
   }
 }

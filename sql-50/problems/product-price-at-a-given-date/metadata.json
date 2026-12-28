@@ -1,0 +1,28 @@
+{
+  "id": "product-price-at-a-given-date",
+  "title": "1164. Product Price at a Given Date",
+  "difficulty": "Medium",
+  "category": "database",
+  "link": "https://leetcode.com/problems/product-price-at-a-given-date/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Products\": [\n    [\n      1,\n      9,\n      \"2019-08-01\"\n    ],\n    [\n      1,\n      12,\n      \"2019-08-16\"\n    ],\n    [\n      1,\n      15,\n      \"2019-08-17\"\n    ],\n    [\n      2,\n      5,\n      \"2019-08-18\"\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Products: [[1, 9, \"2019-08-01\"], [1, 12, \"2019-08-16\"], [1, 15, \"2019-08-17\"], [2, 5, \"2019-08-18\"]]",
+      "output": "product_id | price\n1 | 12\n2 | 10"
+    }
+  ]
+}

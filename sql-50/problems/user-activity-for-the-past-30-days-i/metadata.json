@@ -1,0 +1,28 @@
+{
+  "id": "user-activity-for-the-past-30-days-i",
+  "title": "1141. User Activity for the Past 30 Days I",
+  "difficulty": "Easy",
+  "category": "database",
+  "link": "https://leetcode.com/problems/user-activity-for-the-past-30-days-i/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Activity\": [\n    [\n      1,\n      1,\n      \"2019-06-27\",\n      \"open_session\"\n    ],\n    [\n      1,\n      2,\n      \"2019-06-28\",\n      \"open_session\"\n    ],\n    [\n      1,\n      2,\n      \"2019-06-28\",\n      \"end_session\"\n    ],\n    [\n      2,\n      3,\n      \"2019-06-28\",\n      \"open_session\"\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Activity: [[1, 1, \"2019-06-27\", \"open_session\"], [1, 2, \"2019-06-28\", \"open_session\"], [1, 2, \"2019-06-28\", \"end_session\"], [2, 3, \"2019-06-28\", \"open_session\"]]",
+      "output": "day | active_users\n2019-06-28 | 2"
+    }
+  ]
+}

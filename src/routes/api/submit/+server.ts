@@ -10,6 +10,7 @@ import { ensureUserContentSeeded, resolveProblemFile } from '$lib/server/content
 import { GRADER_MISSING_MESSAGE } from '$lib/server/grader';
 import { getMarkerResponses, prepareMarker, type PreparedMarker } from '../../../lib/markerRunner';
 import { ProgramRunner } from '$lib/runners/ProgramRunner';
+import { judgeSql } from '$lib/server/sqlProblem';
 import { JavaRunner } from '$lib/runners/JavaRunner';
 import { PythonRunner } from '$lib/runners/PythonRunner';
 import { CppRunner } from '$lib/runners/CppRunner';
@@ -68,6 +69,15 @@ async function executeSubmit(problemId: string, language: string, code: string, 
         const problemPath = await resolveProblemFile(problemId, 'metadata.json');
         const problemContent = await fs.readFile(problemPath, 'utf-8');
         const problemData = JSON.parse(problemContent);
+        if (problemData.mode === 'sql') {
+            const results = await judgeSql(problemId, language, code);
+            const failed = results.findIndex(result => !result.isCorrect);
+            const accepted = failed === -1;
+            job.result = { accepted, allAccepted: accepted, totalTc: results.length,
+                passedTc: accepted ? results.length : failed, results: accepted ? [] : results.slice(0, failed + 1) };
+            job.status = 'completed';
+            return;
+        }
 
         if (isStdioProblem(problemData)) {
             await executeStdioSubmit(problemId, problemData, language, code, job);

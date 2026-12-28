@@ -45,6 +45,7 @@ func main() {
 // your code goes here
 echo "hello\\n";`,
 	plaintext: ``,
+	sql: ``,
 	markdown: ``
 };
 
@@ -58,6 +59,7 @@ export const LANGUAGE_FILE_EXTENSIONS: Record<ProgrammingLanguage, string> = {
 	typescript: '.ts',
 	php: '.php',
 	plaintext: '.txt',
+	sql: '.sql',
 	markdown: '.md'
 };
 

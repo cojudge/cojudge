@@ -1,0 +1,28 @@
+{
+  "id": "combine-two-tables",
+  "title": "175. Combine Two Tables",
+  "difficulty": "Easy",
+  "category": "database",
+  "link": "https://leetcode.com/problems/combine-two-tables/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Person\": [\n    [\n      1,\n      \"Fox\",\n      \"Ana\"\n    ],\n    [\n      2,\n      \"Green\",\n      \"Omar\"\n    ]\n  ],\n  \"Address\": [\n    [\n      4,\n      1,\n      \"Salem\",\n      \"OR\"\n    ],\n    [\n      5,\n      3,\n      \"York\",\n      \"NY\"\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Person: [[1, \"Fox\", \"Ana\"], [2, \"Green\", \"Omar\"]]\nAddress: [[4, 1, \"Salem\", \"OR\"], [5, 3, \"York\", \"NY\"]]",
+      "output": "firstName | lastName | city | state\nAna | Fox | Salem | OR\nOmar | Green | NULL | NULL"
+    }
+  ]
+}

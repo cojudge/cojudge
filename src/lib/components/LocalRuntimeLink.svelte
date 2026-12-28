@@ -34,7 +34,9 @@
     <button class="link-btn" on:click={useLocal} style="margin-left: 0.5rem;" title="Run {language} with the installed local runtime instead of Docker">Use local runtime</button>
 {:else if !runtime && pluginId}
     <!-- A button, not a link: same look as "Check again" / "Configure" next to it. -->
-    <button class="link-btn" on:click={() => goto(exploreRuntimeUrl(pluginId))} style="margin-left: 0.5rem;" title="Optionally install a local runtime to run {language} without Docker">Run without Docker</button>
+    <button class="link-btn" on:click={() => goto(exploreRuntimeUrl(pluginId))} style="margin-left: 0.5rem;" title="Open the runtime in Plugins → Explore">
+        {language === 'sql' ? 'Install SQLite' : 'Run without Docker'}
+    </button>
 {/if}
 
 <style>

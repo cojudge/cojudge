@@ -1,0 +1,28 @@
+{
+  "id": "reformat-department-table",
+  "title": "1179. Reformat Department Table",
+  "difficulty": "Easy",
+  "category": "database",
+  "link": "https://leetcode.com/problems/reformat-department-table/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Department\": [\n    [\n      1,\n      9,\n      \"Feb\"\n    ],\n    [\n      1,\n      5,\n      \"Jan\"\n    ],\n    [\n      2,\n      7,\n      \"Dec\"\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Department: [[1, 9, \"Feb\"], [1, 5, \"Jan\"], [2, 7, \"Dec\"]]",
+      "output": "id | Jan_Revenue | Feb_Revenue | Mar_Revenue | Apr_Revenue | May_Revenue | Jun_Revenue | Jul_Revenue | Aug_Revenue | Sep_Revenue | Oct_Revenue | Nov_Revenue | Dec_Revenue\n1 | 5 | 9 | NULL | NULL | NULL | NULL | NULL | NULL | NULL | NULL | NULL | NULL\n2 | NULL | NULL | NULL | NULL | NULL | NULL | NULL | NULL | NULL | NULL | NULL | 7"
+    }
+  ]
+}

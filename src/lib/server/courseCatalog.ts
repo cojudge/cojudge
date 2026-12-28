@@ -1,5 +1,5 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
+import { readDirEntries } from './fileLimit';
 import { readDerivedCached, readTextCached } from './textFileCache';
 import { anyPluginForCourse, listDisabledCourses, pluginForCourse, setCourseEnabled } from './plugins';
 
@@ -102,12 +102,7 @@ export function parseCourseInfo(value: unknown): CourseInfo | null {
 }
 
 export async function discoverCourses(coursesDir: string): Promise<Course[]> {
-    let entries;
-    try {
-        entries = await fs.readdir(coursesDir, { withFileTypes: true });
-    } catch {
-        return [];
-    }
+    const entries = await readDirEntries(coursesDir);
 
     const loaded = await Promise.all(
         entries
@@ -203,12 +198,7 @@ export async function loadProblemSummaries(
     opts: { includeStatement?: boolean } = {}
 ): Promise<ProblemSummary[]> {
     const includeStatement = opts.includeStatement ?? true;
-    let entries;
-    try {
-        entries = await fs.readdir(problemsDir, { withFileTypes: true });
-    } catch {
-        return [];
-    }
+    const entries = await readDirEntries(problemsDir);
 
     const loaded = await Promise.all(
         entries
@@ -239,8 +229,8 @@ export async function loadMergedProblemSummaries(
     }
 
     const [userEntries, bundledEntries] = await Promise.all([
-        fs.readdir(userProblemsDir, { withFileTypes: true }).catch(() => []),
-        fs.readdir(bundledProblemsDir, { withFileTypes: true }).catch(() => [])
+        readDirEntries(userProblemsDir),
+        readDirEntries(bundledProblemsDir)
     ]);
     const userSlugs = new Set(
         userEntries.filter((entry) => entry.isDirectory()).map((entry) => entry.name)

@@ -1,0 +1,133 @@
+{
+  "schema": {
+    "Person": {
+      "personId": "i",
+      "lastName": "s",
+      "firstName": "s"
+    },
+    "Address": {
+      "addressId": "i",
+      "personId": "i",
+      "city": "s",
+      "state": "s"
+    }
+  },
+  "reference": "SELECT firstName,lastName,city,state FROM Person LEFT JOIN Address USING(personId)",
+  "ordered": false,
+  "tests": [
+    {
+      "tables": {
+        "Person": [
+          [
+            1,
+            "Fox",
+            "Ana"
+          ],
+          [
+            2,
+            "Green",
+            "Omar"
+          ]
+        ],
+        "Address": [
+          [
+            4,
+            1,
+            "Salem",
+            "OR"
+          ],
+          [
+            5,
+            3,
+            "York",
+            "NY"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          "Ana",
+          "Fox",
+          "Salem",
+          "OR"
+        ],
+        [
+          "Omar",
+          "Green",
+          null,
+          null
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Person": [
+          [
+            8,
+            "Li",
+            "May"
+          ],
+          [
+            3,
+            "Ray",
+            "Sun"
+          ]
+        ],
+        "Address": [
+          [
+            1,
+            3,
+            "Miami",
+            "FL"
+          ],
+          [
+            2,
+            8,
+            "Tulsa",
+            "OK"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          "May",
+          "Li",
+          "Tulsa",
+          "OK"
+        ],
+        [
+          "Sun",
+          "Ray",
+          "Miami",
+          "FL"
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Person": [
+          [
+            5,
+            "Wu",
+            "Mia"
+          ]
+        ],
+        "Address": []
+      },
+      "expected": [
+        [
+          "Mia",
+          "Wu",
+          null,
+          null
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "firstName",
+    "lastName",
+    "city",
+    "state"
+  ]
+}

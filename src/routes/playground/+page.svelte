@@ -88,6 +88,7 @@ func main() {
 // your code goes here
 echo "hello\\n";`,
         plaintext: ``,
+        sql: ``,
         markdown: ``
     };
     const programmingLanguages: ProgrammingLanguage[] = ['java', 'cpp', 'python', 'typescript', 'php', 'csharp', 'rust', 'go', 'plaintext', 'markdown'];
@@ -1087,6 +1088,7 @@ echo "hello\\n";`,
         typescript: '.ts',
         php: '.php',
         plaintext: '.txt',
+        sql: '.sql',
         markdown: '.md'
     };
 

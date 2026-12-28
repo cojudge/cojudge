@@ -1,0 +1,28 @@
+{
+  "id": "actors-and-directors-who-cooperated-at-least-three-times",
+  "title": "1050. Actors and Directors Who Cooperated At Least Three Times",
+  "difficulty": "Easy",
+  "category": "database",
+  "link": "https://leetcode.com/problems/actors-and-directors-who-cooperated-at-least-three-times/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"ActorDirector\": [\n    [\n      1,\n      2,\n      1\n    ],\n    [\n      1,\n      2,\n      2\n    ],\n    [\n      1,\n      2,\n      3\n    ],\n    [\n      1,\n      3,\n      4\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "ActorDirector: [[1, 2, 1], [1, 2, 2], [1, 2, 3], [1, 3, 4]]",
+      "output": "actor_id | director_id\n1 | 2"
+    }
+  ]
+}

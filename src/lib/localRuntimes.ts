@@ -1,6 +1,7 @@
 /** Languages with an official runtime plugin (runs without Docker), by plugin id. */
 export const LOCAL_RUNTIME_PLUGINS: Record<string, string> = {
     java: 'runtime-java',
+    sql: 'runtime-sqlite',
     cpp: 'runtime-cpp',
     python: 'runtime-python',
     php: 'runtime-php',

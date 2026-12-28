@@ -1,0 +1,28 @@
+{
+  "id": "second-highest-salary",
+  "title": "176. Second Highest Salary",
+  "difficulty": "Medium",
+  "category": "database",
+  "link": "https://leetcode.com/problems/second-highest-salary/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Employee\": [\n    [\n      1,\n      9\n    ],\n    [\n      2,\n      9\n    ],\n    [\n      3,\n      6\n    ],\n    [\n      4,\n      1\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Employee: [[1, 9], [2, 9], [3, 6], [4, 1]]",
+      "output": "SecondHighestSalary\n6"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 import path from "path";
 import fs from "fs";
-import { getPIDs, getLangFromExt, ensureExecutor } from "../utils.js";
+import { getPIDs, getLangFromExt, ensureExecutor, formatTestInput } from "../utils.js";
 import { startServer } from "../server.js";
 import {
   ensureUserContentSeededSync,
@@ -182,6 +182,10 @@ export async function handleRun(argsToUse, PORT) {
     if (statusResponse.ok) {
       const statusData = await statusResponse.json();
       if (!statusData.present) {
+        if (lang === 'sql') {
+          console.error('SQLite unavailable. Install it with cojudge plugin install runtime-sqlite');
+          process.exit(1);
+        }
         console.error(
           `\x1b[33mWarning: Docker image for ${lang} (${statusData.image}) is not found.\x1b[0m`,
         );
@@ -294,21 +298,7 @@ export async function handleRun(argsToUse, PORT) {
       if (!isPlayground) {
         console.log(`\nTEST CASE ${String(index + 1).padStart(2, "0")}`);
 
-        const inputStr = Object.entries(res)
-          .filter(
-            ([key]) =>
-              ![
-                "output",
-                "logs",
-                "isCorrect",
-                "correctAnswer",
-                "error",
-                "verdict",
-                "timeMs",
-              ].includes(key),
-          )
-          .map(([key, value]) => `${key} = ${value}`)
-          .join(", ");
+        const inputStr = formatTestInput(res, lang);
 
         if (isStdio) {
           console.log(`INPUT:\n${res.stdin ?? ""}`);

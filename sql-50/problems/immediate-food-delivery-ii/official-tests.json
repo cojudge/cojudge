@@ -1,0 +1,69 @@
+{
+  "schema": {
+    "Delivery": {
+      "delivery_id": "i",
+      "customer_id": "i",
+      "order_date": "s",
+      "customer_pref_delivery_date": "s"
+    }
+  },
+  "reference": "SELECT round(100*avg(order_date=customer_pref_delivery_date),2) AS immediate_percentage FROM Delivery WHERE (customer_id,order_date) IN (SELECT customer_id,min(order_date) FROM Delivery GROUP BY customer_id)",
+  "ordered": false,
+  "tests": [
+    {
+      "tables": {
+        "Delivery": [
+          [
+            1,
+            1,
+            "2020-01-01",
+            "2020-01-02"
+          ],
+          [
+            2,
+            1,
+            "2020-01-02",
+            "2020-01-02"
+          ],
+          [
+            3,
+            2,
+            "2020-01-03",
+            "2020-01-03"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          50.0
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Delivery": [
+          [
+            1,
+            3,
+            "2021-03-01",
+            "2021-03-02"
+          ],
+          [
+            2,
+            4,
+            "2021-04-01",
+            "2021-04-02"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          0.0
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "immediate_percentage"
+  ]
+}

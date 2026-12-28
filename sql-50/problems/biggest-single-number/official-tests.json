@@ -1,0 +1,86 @@
+{
+  "schema": {
+    "MyNumbers": {
+      "num": "i"
+    }
+  },
+  "reference": "SELECT max(num) AS num FROM (SELECT num FROM MyNumbers GROUP BY num HAVING count(*)=1)",
+  "ordered": false,
+  "tests": [
+    {
+      "tables": {
+        "MyNumbers": [
+          [
+            3
+          ],
+          [
+            4
+          ],
+          [
+            4
+          ],
+          [
+            2
+          ],
+          [
+            2
+          ],
+          [
+            8
+          ],
+          [
+            8
+          ]
+        ]
+      },
+      "expected": [
+        [
+          3
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "MyNumbers": [
+          [
+            1
+          ],
+          [
+            1
+          ],
+          [
+            2
+          ],
+          [
+            2
+          ]
+        ]
+      },
+      "expected": [
+        [
+          null
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "MyNumbers": [
+          [
+            -2
+          ],
+          [
+            -3
+          ]
+        ]
+      },
+      "expected": [
+        [
+          -2
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "num"
+  ]
+}

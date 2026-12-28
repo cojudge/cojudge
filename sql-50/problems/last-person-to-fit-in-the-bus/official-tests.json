@@ -1,0 +1,75 @@
+{
+  "schema": {
+    "Queue": {
+      "person_id": "i",
+      "person_name": "s",
+      "weight": "i",
+      "turn": "i"
+    }
+  },
+  "reference": "SELECT person_name FROM (SELECT *,sum(weight) OVER (ORDER BY turn) total FROM Queue) WHERE total<=1000 ORDER BY turn DESC LIMIT 1",
+  "ordered": false,
+  "tests": [
+    {
+      "tables": {
+        "Queue": [
+          [
+            1,
+            "Jo",
+            500,
+            2
+          ],
+          [
+            2,
+            "May",
+            500,
+            1
+          ],
+          [
+            3,
+            "Lee",
+            5,
+            3
+          ]
+        ]
+      },
+      "expected": [
+        [
+          "Jo"
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Queue": [
+          [
+            2,
+            "Bea",
+            800,
+            1
+          ],
+          [
+            3,
+            "Max",
+            300,
+            2
+          ],
+          [
+            4,
+            "Zoe",
+            10,
+            3
+          ]
+        ]
+      },
+      "expected": [
+        [
+          "Bea"
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "person_name"
+  ]
+}

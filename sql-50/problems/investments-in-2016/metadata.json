@@ -1,0 +1,28 @@
+{
+  "id": "investments-in-2016",
+  "title": "585. Investments in 2016",
+  "difficulty": "Medium",
+  "category": "database",
+  "link": "https://leetcode.com/problems/investments-in-2016/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Insurance\": [\n    [\n      1,\n      5.0,\n      7.23,\n      1.0,\n      1.0\n    ],\n    [\n      2,\n      5.0,\n      8.0,\n      2.0,\n      2.0\n    ],\n    [\n      3,\n      9.0,\n      3.0,\n      2.0,\n      2.0\n    ],\n    [\n      4,\n      10.0,\n      5.0,\n      4.0,\n      4.0\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Insurance: [[1, 5.0, 7.23, 1.0, 1.0], [2, 5.0, 8.0, 2.0, 2.0], [3, 9.0, 3.0, 2.0, 2.0], [4, 10.0, 5.0, 4.0, 4.0]]",
+      "output": "tiv_2016\n7.23"
+    }
+  ]
+}

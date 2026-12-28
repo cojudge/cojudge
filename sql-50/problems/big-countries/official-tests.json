@@ -1,0 +1,86 @@
+{
+  "schema": {
+    "World": {
+      "name": "s",
+      "continent": "s",
+      "area": "i",
+      "population": "i",
+      "gdp": "i"
+    }
+  },
+  "reference": "SELECT name,population,area FROM World WHERE area>=3000000 OR population>=25000000",
+  "ordered": false,
+  "tests": [
+    {
+      "tables": {
+        "World": [
+          [
+            "A",
+            "X",
+            3000000,
+            1,
+            5
+          ],
+          [
+            "B",
+            "X",
+            3,
+            25000000,
+            9
+          ],
+          [
+            "C",
+            "Z",
+            4,
+            4,
+            2
+          ]
+        ]
+      },
+      "expected": [
+        [
+          "A",
+          1,
+          3000000
+        ],
+        [
+          "B",
+          25000000,
+          3
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "World": [
+          [
+            "E",
+            "Y",
+            4000000,
+            30000000,
+            4
+          ],
+          [
+            "F",
+            "Y",
+            2,
+            6,
+            7
+          ]
+        ]
+      },
+      "expected": [
+        [
+          "E",
+          30000000,
+          4000000
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "name",
+    "population",
+    "area"
+  ]
+}

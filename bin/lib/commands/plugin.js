@@ -48,6 +48,7 @@ function printInstalled() {
 
 /** A bare id (no slash, not a path) is looked up in the catalog. */
 async function resolveInstallSource(src) {
+  if (src === "runtime-sqlite") return "cojudge/runtime-sqlite";
   if (/^[a-z0-9][a-z0-9-]*$/.test(src)) {
     const hit = (await fetchCatalog()).find((e) => e.id === src);
     if (!hit) throw new Error(`No plugin '${src}' in the catalog`);

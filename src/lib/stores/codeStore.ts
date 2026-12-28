@@ -1,6 +1,6 @@
 import { writable } from 'svelte/store';
 import { browser } from '$app/environment';
-import { saveStatus } from './saveStatus';
+import { markSaved, saveStatus } from './saveStatus';
 import { crossTabSync, isApplyingCrossTabSync } from './crossTabSync';
 import { writeProgressStorageItem } from '$lib/progressBackup';
 
@@ -28,7 +28,7 @@ if (browser) {
         saveStatus.set('saving');
         if (saveTimeout) clearTimeout(saveTimeout);
         saveTimeout = setTimeout(() => {
-            saveStatus.set('saved');
+            markSaved();
         }, 500);
     });
 

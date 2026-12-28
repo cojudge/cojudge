@@ -1,0 +1,66 @@
+{
+  "schema": {
+    "Customer": {
+      "id": "i",
+      "name": "s",
+      "referee_id": "i"
+    }
+  },
+  "reference": "SELECT name FROM Customer WHERE referee_id IS NOT 2",
+  "ordered": false,
+  "tests": [
+    {
+      "tables": {
+        "Customer": [
+          [
+            1,
+            "Ivo",
+            null
+          ],
+          [
+            2,
+            "Mei",
+            1
+          ],
+          [
+            3,
+            "Ty",
+            2
+          ]
+        ]
+      },
+      "expected": [
+        [
+          "Ivo"
+        ],
+        [
+          "Mei"
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Customer": [
+          [
+            4,
+            "Bo",
+            2
+          ],
+          [
+            5,
+            "Pia",
+            null
+          ]
+        ]
+      },
+      "expected": [
+        [
+          "Pia"
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "name"
+  ]
+}

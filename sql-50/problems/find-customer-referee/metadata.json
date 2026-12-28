@@ -1,0 +1,28 @@
+{
+  "id": "find-customer-referee",
+  "title": "584. Find Customer Referee",
+  "difficulty": "Easy",
+  "category": "database",
+  "link": "https://leetcode.com/problems/find-customer-referee/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Customer\": [\n    [\n      1,\n      \"Ivo\",\n      null\n    ],\n    [\n      2,\n      \"Mei\",\n      1\n    ],\n    [\n      3,\n      \"Ty\",\n      2\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Customer: [[1, \"Ivo\", null], [2, \"Mei\", 1], [3, \"Ty\", 2]]",
+      "output": "name\nIvo\nMei"
+    }
+  ]
+}

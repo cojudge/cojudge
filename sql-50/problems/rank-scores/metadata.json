@@ -1,0 +1,28 @@
+{
+  "id": "rank-scores",
+  "title": "178. Rank Scores",
+  "difficulty": "Medium",
+  "category": "database",
+  "link": "https://leetcode.com/problems/rank-scores/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Scores\": [\n    [\n      1,\n      3.2\n    ],\n    [\n      2,\n      4.0\n    ],\n    [\n      3,\n      4.0\n    ],\n    [\n      4,\n      1.1\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Scores: [[1, 3.2], [2, 4.0], [3, 4.0], [4, 1.1]]",
+      "output": "score | rank\n4.0 | 1\n4.0 | 1\n3.2 | 2\n1.1 | 3"
+    }
+  ]
+}

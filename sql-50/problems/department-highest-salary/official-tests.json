@@ -1,0 +1,133 @@
+{
+  "schema": {
+    "Employee": {
+      "id": "i",
+      "name": "s",
+      "salary": "i",
+      "departmentId": "i"
+    },
+    "Department": {
+      "id": "i",
+      "name": "s"
+    }
+  },
+  "reference": "SELECT d.name AS Department,e.name AS Employee,salary FROM (SELECT *,dense_rank() OVER (PARTITION BY departmentId ORDER BY salary DESC) AS pos FROM Employee) e JOIN Department d ON d.id=e.departmentId WHERE pos<=1",
+  "ordered": false,
+  "tests": [
+    {
+      "tables": {
+        "Employee": [
+          [
+            1,
+            "Al",
+            9,
+            1
+          ],
+          [
+            2,
+            "Bea",
+            9,
+            1
+          ],
+          [
+            3,
+            "Ce",
+            7,
+            1
+          ],
+          [
+            4,
+            "Di",
+            6,
+            1
+          ],
+          [
+            5,
+            "Eli",
+            4,
+            1
+          ],
+          [
+            6,
+            "Flo",
+            3,
+            2
+          ]
+        ],
+        "Department": [
+          [
+            1,
+            "Ops"
+          ],
+          [
+            2,
+            "Art"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          "Ops",
+          "Al",
+          9
+        ],
+        [
+          "Ops",
+          "Bea",
+          9
+        ],
+        [
+          "Art",
+          "Flo",
+          3
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Employee": [
+          [
+            3,
+            "Sam",
+            7,
+            3
+          ],
+          [
+            2,
+            "Ty",
+            4,
+            3
+          ],
+          [
+            1,
+            "Max",
+            4,
+            3
+          ]
+        ],
+        "Department": [
+          [
+            3,
+            "HR"
+          ],
+          [
+            4,
+            "UX"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          "HR",
+          "Sam",
+          7
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "Department",
+    "Employee",
+    "salary"
+  ]
+}
