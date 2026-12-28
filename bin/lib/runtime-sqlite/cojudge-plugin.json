@@ -1,6 +1,7 @@
 {
   "id": "runtime-sqlite",
   "name": "SQLite runtime (portable CPython)",
+  "thumbnail": "https://raw.githubusercontent.com/cojudge/plugins/main/thumbnails/runtime-sqlite.png",
   "version": "3.11.18",
   "description": "Local SQLite grading via portable CPython. No system Python or Java grader required.",
   "homepage": "https://github.com/astral-sh/python-build-standalone",
