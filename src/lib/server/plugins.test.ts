@@ -524,6 +524,21 @@ describe('plugins', () => {
 		expect(() => assertCompatible(m, null)).not.toThrow();
 	});
 
+	it('installs SQLite for a problem pack and rejects arbitrary dependency sources', async () => {
+		const plugins = await import('./plugins');
+		const src = path.join(tmp, 'src', 'sql-50');
+		const pack = { id: 'sql-50', name: 'SQL 50', version: '1.0.0' };
+		const dependency = { id: 'runtime-sqlite', source: 'cojudge/runtime-sqlite' };
+		expect(() => plugins.validateManifest({ ...pack, requires: [{ ...dependency, source: './local' }] })).toThrow(/official/);
+		await writeJson(path.join(src, 'cojudge-plugin.json'), { ...pack, requires: [dependency] });
+		const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 404 }));
+		const logs: string[] = [];
+		await plugins.install(src, { log: message => logs.push(message) });
+		expect(fetchMock.mock.calls.some(([url]) => String(url).includes('python-build-standalone'))).toBe(true);
+		expect(logs.some(message => message.includes('could not install runtime-sqlite'))).toBe(true);
+		expect(plugins.getInstalled('sql-50')?.enabled).toBe(true);
+	});
+
 	it('installs runtime requirements alongside and survives a failed warm-up', async () => {
 		const plugins = await import('./plugins');
 		const { createHash } = await import('node:crypto');

@@ -1,0 +1,28 @@
+{
+  "id": "classes-with-at-least-5-students",
+  "title": "596. Classes With at Least 5 Students",
+  "difficulty": "Easy",
+  "category": "database",
+  "link": "https://leetcode.com/problems/classes-with-at-least-5-students/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Courses\": [\n    [\n      \"A\",\n      \"Art\"\n    ],\n    [\n      \"B\",\n      \"Art\"\n    ],\n    [\n      \"C\",\n      \"Art\"\n    ],\n    [\n      \"D\",\n      \"Art\"\n    ],\n    [\n      \"E\",\n      \"Art\"\n    ],\n    [\n      \"A\",\n      \"Math\"\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Courses: [[\"A\", \"Art\"], [\"B\", \"Art\"], [\"C\", \"Art\"], [\"D\", \"Art\"], [\"E\", \"Art\"], [\"A\", \"Math\"]]",
+      "output": "class\nArt"
+    }
+  ]
+}

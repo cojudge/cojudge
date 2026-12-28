@@ -1,0 +1,68 @@
+{
+  "schema": {
+    "Weather": {
+      "id": "i",
+      "recordDate": "s",
+      "temperature": "i"
+    }
+  },
+  "reference": "SELECT a.id FROM Weather a JOIN Weather b ON a.recordDate=date(b.recordDate,'+1 day') WHERE a.temperature>b.temperature",
+  "ordered": false,
+  "tests": [
+    {
+      "tables": {
+        "Weather": [
+          [
+            4,
+            "2024-01-01",
+            2
+          ],
+          [
+            1,
+            "2024-01-02",
+            7
+          ],
+          [
+            2,
+            "2024-01-04",
+            8
+          ]
+        ]
+      },
+      "expected": [
+        [
+          1
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Weather": [
+          [
+            1,
+            "2023-12-31",
+            3
+          ],
+          [
+            5,
+            "2024-01-01",
+            4
+          ],
+          [
+            6,
+            "2024-01-02",
+            4
+          ]
+        ]
+      },
+      "expected": [
+        [
+          5
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "id"
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "id": "customer-placing-the-largest-number-of-orders",
+  "title": "586. Customer Placing the Largest Number of Orders",
+  "difficulty": "Easy",
+  "category": "database",
+  "link": "https://leetcode.com/problems/customer-placing-the-largest-number-of-orders/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Orders\": [\n    [\n      1,\n      2\n    ],\n    [\n      2,\n      2\n    ],\n    [\n      3,\n      1\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Orders: [[1, 2], [2, 2], [3, 1]]",
+      "output": "customer_number\n2"
+    }
+  ]
+}

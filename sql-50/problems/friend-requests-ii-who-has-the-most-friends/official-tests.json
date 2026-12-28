@@ -1,0 +1,66 @@
+{
+  "schema": {
+    "RequestAccepted": {
+      "requester_id": "i",
+      "accepter_id": "i",
+      "accept_date": "s"
+    }
+  },
+  "reference": "SELECT id,count(*) AS num FROM (SELECT requester_id id FROM RequestAccepted UNION ALL SELECT accepter_id FROM RequestAccepted) GROUP BY id ORDER BY num DESC LIMIT 1",
+  "ordered": false,
+  "tests": [
+    {
+      "tables": {
+        "RequestAccepted": [
+          [
+            1,
+            2,
+            "2020-01-01"
+          ],
+          [
+            3,
+            1,
+            "2020-01-02"
+          ],
+          [
+            1,
+            4,
+            "2020-01-03"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          1,
+          3
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "RequestAccepted": [
+          [
+            2,
+            8,
+            "2020-01-01"
+          ],
+          [
+            4,
+            8,
+            "2020-02-01"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          8,
+          2
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "id",
+    "num"
+  ]
+}

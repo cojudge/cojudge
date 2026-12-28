@@ -60,6 +60,7 @@ export function handleInit(argsToUse) {
   }
 
   const extMap = {
+    sql: ".sql",
     java: ".java",
     python: ".py",
     cpp: ".cpp",

@@ -3,6 +3,7 @@ import type { ProgrammingLanguage } from './util';
 export type LanguageIconDef = { label: string; bg: string; fontSize: number };
 
 export const LANGUAGE_ICONS: Record<ProgrammingLanguage, LanguageIconDef> = {
+    sql: { label: 'SQL', bg: '#14658a', fontSize: 6 },
     java: { label: 'J', bg: '#e76f00', fontSize: 9.5 },
     python: { label: 'Py', bg: '#eebb62', fontSize: 8 },
     cpp: { label: 'C++', bg: '#9b4f96', fontSize: 6.2 },

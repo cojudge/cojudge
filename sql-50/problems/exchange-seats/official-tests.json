@@ -1,0 +1,104 @@
+{
+  "schema": {
+    "Seat": {
+      "id": "i",
+      "student": "s"
+    }
+  },
+  "reference": "SELECT CASE WHEN id%2=0 THEN id-1 WHEN id<(SELECT max(id) FROM Seat) THEN id+1 ELSE id END AS id,student FROM Seat ORDER BY 1",
+  "ordered": true,
+  "tests": [
+    {
+      "tables": {
+        "Seat": [
+          [
+            1,
+            "Ava"
+          ],
+          [
+            2,
+            "Mo"
+          ],
+          [
+            3,
+            "Joe"
+          ],
+          [
+            4,
+            "Lia"
+          ],
+          [
+            5,
+            "Pia"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          1,
+          "Mo"
+        ],
+        [
+          2,
+          "Ava"
+        ],
+        [
+          3,
+          "Lia"
+        ],
+        [
+          4,
+          "Joe"
+        ],
+        [
+          5,
+          "Pia"
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Seat": [
+          [
+            1,
+            "Al"
+          ],
+          [
+            2,
+            "Ed"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          1,
+          "Ed"
+        ],
+        [
+          2,
+          "Al"
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Seat": [
+          [
+            1,
+            "Sam"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          1,
+          "Sam"
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "id",
+    "student"
+  ]
+}

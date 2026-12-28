@@ -1,0 +1,99 @@
+{
+  "schema": {
+    "Prices": {
+      "product_id": "i",
+      "start_date": "s",
+      "end_date": "s",
+      "price": "i"
+    },
+    "UnitsSold": {
+      "product_id": "i",
+      "purchase_date": "s",
+      "units": "i"
+    }
+  },
+  "reference": "SELECT p.product_id,coalesce(round(1.0*sum(price*units)/sum(units),2),0) AS average_price FROM Prices p LEFT JOIN UnitsSold u ON p.product_id=u.product_id AND purchase_date BETWEEN start_date AND end_date GROUP BY p.product_id",
+  "ordered": false,
+  "tests": [
+    {
+      "tables": {
+        "Prices": [
+          [
+            1,
+            "2020-01-01",
+            "2020-01-31",
+            4
+          ],
+          [
+            1,
+            "2020-02-01",
+            "2020-02-29",
+            8
+          ],
+          [
+            2,
+            "2020-01-01",
+            "2020-01-31",
+            9
+          ]
+        ],
+        "UnitsSold": [
+          [
+            1,
+            "2020-01-31",
+            2
+          ],
+          [
+            1,
+            "2020-02-01",
+            1
+          ]
+        ]
+      },
+      "expected": [
+        [
+          1,
+          5.33
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Prices": [
+          [
+            3,
+            "2021-01-01",
+            "2021-01-31",
+            4
+          ]
+        ],
+        "UnitsSold": [
+          [
+            3,
+            "2021-01-05",
+            3
+          ],
+          [
+            3,
+            "2021-01-05",
+            3
+          ]
+        ]
+      },
+      "expected": [
+        [
+          3,
+          4.0
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "product_id",
+    "average_price"
+  ]
+}

@@ -1,0 +1,44 @@
+import { describe, expect, it, vi } from 'vitest';
+import { judgeSql, sqliteAvailable } from './sqlProblem';
+
+vi.mock('./contentPaths', () => ({
+    resolveProblemFile: (slug: string, file: string) => `sql-50/problems/${slug}/${file}`,
+}));
+
+describe('SQLite judging', () => {
+    it('detects a missing interpreter and recovers when it becomes available', async () => {
+        vi.stubEnv('PATH', '');
+        vi.stubEnv('COJUDGE_PLUGINS_DIR', '/nonexistent');
+        try {
+            expect(await sqliteAvailable()).toBe(false);
+        } finally {
+            vi.unstubAllEnvs();
+        }
+        expect(await sqliteAvailable()).toBe(true);
+    });
+
+    it('keeps duplicates and NULLs but ignores unordered row order', async () => {
+        const cases = [{ tables: { Customer: [[1, 'Z', null], [2, 'A', 1], [3, 'A', 1]] } }];
+        const run = (code: string) => judgeSql('find-customer-referee', 'sql', code, cases);
+        expect((await run('SELECT name FROM Customer ORDER BY name'))[0].isCorrect).toBe(true);
+        expect((await run('SELECT DISTINCT name FROM Customer'))[0].isCorrect).toBe(false);
+        expect((await run('SELECT name FROM Customer WHERE referee_id <> 2'))[0].isCorrect).toBe(false);
+    });
+
+    it('checks ordering and aliases', async () => {
+        const run = (code: string) => judgeSql('article-views-i', 'sql', code);
+        expect((await run('SELECT 4 AS id UNION ALL SELECT 1'))[0].isCorrect).toBe(false);
+        expect((await run('SELECT 1 AS wrong UNION ALL SELECT 4'))[0].isCorrect).toBe(false);
+    });
+
+    it.each(['DELETE FROM Person', 'PRAGMA database_list', "ATTACH ':memory:' AS other", 'SELECT 1; SELECT 2'])('rejects %s', async code => {
+        const [result] = await judgeSql('combine-two-tables', 'sql', code);
+        expect(result.error).toBeTruthy();
+    });
+
+    it('checks mutations against a fresh table per case', async () => {
+        const run = (code: string) => judgeSql('swap-sex-of-employees', 'sql', code);
+        expect((await run("UPDATE Salary SET sex=CASE sex WHEN 'm' THEN 'f' ELSE 'm' END")).every(row => row.isCorrect)).toBe(true);
+        expect((await run('DELETE FROM Salary'))[0].error).toBeTruthy();
+    });
+});

@@ -1,0 +1,28 @@
+{
+  "id": "customers-who-never-order",
+  "title": "183. Customers Who Never Order",
+  "difficulty": "Easy",
+  "category": "database",
+  "link": "https://leetcode.com/problems/customers-who-never-order/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Customers\": [\n    [\n      1,\n      \"Jo\"\n    ],\n    [\n      2,\n      \"Mike\"\n    ],\n    [\n      3,\n      \"Alba\"\n    ]\n  ],\n  \"Orders\": [\n    [\n      1,\n      2\n    ],\n    [\n      2,\n      2\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Customers: [[1, \"Jo\"], [2, \"Mike\"], [3, \"Alba\"]]\nOrders: [[1, 2], [2, 2]]",
+      "output": "Customers\nJo\nAlba"
+    }
+  ]
+}

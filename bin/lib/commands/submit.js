@@ -88,6 +88,10 @@ Examples:
     if (statusResponse.ok) {
       const statusData = await statusResponse.json();
       if (!statusData.present) {
+        if (lang === 'sql') {
+          console.error('SQLite unavailable. Install it with cojudge plugin install runtime-sqlite');
+          process.exit(1);
+        }
         console.error(
           `\x1b[33mWarning: Docker image for ${lang} (${statusData.image}) is not found.\x1b[0m`,
         );

@@ -1,0 +1,28 @@
+{
+  "id": "restaurant-growth",
+  "title": "1321. Restaurant Growth",
+  "difficulty": "Medium",
+  "category": "database",
+  "link": "https://leetcode.com/problems/restaurant-growth/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Customer\": [\n    [\n      1,\n      \"Ada\",\n      \"2020-01-01\",\n      1\n    ],\n    [\n      2,\n      \"Ada\",\n      \"2020-01-02\",\n      2\n    ],\n    [\n      3,\n      \"Ada\",\n      \"2020-01-03\",\n      3\n    ],\n    [\n      4,\n      \"Ada\",\n      \"2020-01-04\",\n      4\n    ],\n    [\n      5,\n      \"Ada\",\n      \"2020-01-05\",\n      5\n    ],\n    [\n      6,\n      \"Ada\",\n      \"2020-01-06\",\n      6\n    ],\n    [\n      7,\n      \"Ada\",\n      \"2020-01-07\",\n      7\n    ],\n    [\n      8,\n      \"Ada\",\n      \"2020-01-08\",\n      8\n    ],\n    [\n      9,\n      \"Bob\",\n      \"2020-01-02\",\n      7\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Customer: [[1, \"Ada\", \"2020-01-01\", 1], [2, \"Ada\", \"2020-01-02\", 2], [3, \"Ada\", \"2020-01-03\", 3], [4, \"Ada\", \"2020-01-04\", 4], [5, \"Ada\", \"2020-01-05\", 5], [6, \"Ada\", \"2020-01-06\", 6], [7, \"Ada\", \"2020-01-07\", 7], [8, \"Ada\", \"2020-01-08\", 8], [9, \"Bob\", \"2020-01-02\", 7]]",
+      "output": "visited_on | amount | average_amount\n2020-01-07 | 35 | 5.0\n2020-01-08 | 42 | 6.0"
+    }
+  ]
+}

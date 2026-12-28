@@ -9,6 +9,7 @@ import { GRADER_MISSING_MESSAGE } from '$lib/server/grader';
 import { getMarkerResponses, prepareMarker, type PreparedMarker } from '../../../lib/markerRunner';
 import { ensureUserContentSeeded, resolveProblemFile } from '$lib/server/contentPaths';
 import { ProgramRunner } from '$lib/runners/ProgramRunner';
+import { judgeSql } from '$lib/server/sqlProblem';
 import { JavaRunner } from '$lib/runners/JavaRunner';
 import { PythonRunner } from '$lib/runners/PythonRunner';
 import { CppRunner } from '$lib/runners/CppRunner';
@@ -201,6 +202,11 @@ async function executeRun(problemId: string, language: string, code: string, tes
         const problemPath = await resolveProblemFile(problemId, 'metadata.json');
         const problemContent = await fs.readFile(problemPath, 'utf-8');
         problemData = JSON.parse(problemContent);
+        if (problemData.mode === 'sql') {
+            job.results = await judgeSql(problemId, language, code, testCases ?? []);
+            job.status = 'completed';
+            return;
+        }
 
         if (isStdioProblem(problemData)) {
             await executeStdioRun(problemId, problemData, language, code, testCases, job);

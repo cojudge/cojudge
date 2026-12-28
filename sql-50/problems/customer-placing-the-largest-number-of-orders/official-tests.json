@@ -1,0 +1,61 @@
+{
+  "schema": {
+    "Orders": {
+      "order_number": "i",
+      "customer_number": "i"
+    }
+  },
+  "reference": "SELECT customer_number FROM Orders GROUP BY customer_number ORDER BY count(*) DESC LIMIT 1",
+  "ordered": false,
+  "tests": [
+    {
+      "tables": {
+        "Orders": [
+          [
+            1,
+            2
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            1
+          ]
+        ]
+      },
+      "expected": [
+        [
+          2
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Orders": [
+          [
+            5,
+            9
+          ],
+          [
+            6,
+            8
+          ],
+          [
+            7,
+            8
+          ]
+        ]
+      },
+      "expected": [
+        [
+          8
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "customer_number"
+  ]
+}

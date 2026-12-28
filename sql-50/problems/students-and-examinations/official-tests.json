@@ -1,0 +1,111 @@
+{
+  "schema": {
+    "Students": {
+      "student_id": "i",
+      "student_name": "s"
+    },
+    "Subjects": {
+      "subject_name": "s"
+    },
+    "Examinations": {
+      "student_id": "i",
+      "subject_name": "s"
+    }
+  },
+  "reference": "SELECT student_id,student_name,subject_name,count(e.student_id) AS attended_exams FROM Students CROSS JOIN Subjects LEFT JOIN Examinations e USING(student_id,subject_name) GROUP BY student_id,subject_name ORDER BY student_id,subject_name",
+  "ordered": true,
+  "tests": [
+    {
+      "tables": {
+        "Students": [
+          [
+            2,
+            "Lin"
+          ],
+          [
+            1,
+            "Ava"
+          ]
+        ],
+        "Subjects": [
+          [
+            "Math"
+          ],
+          [
+            "Art"
+          ]
+        ],
+        "Examinations": [
+          [
+            1,
+            "Math"
+          ],
+          [
+            1,
+            "Math"
+          ],
+          [
+            2,
+            "Art"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          1,
+          "Ava",
+          "Art",
+          0
+        ],
+        [
+          1,
+          "Ava",
+          "Math",
+          2
+        ],
+        [
+          2,
+          "Lin",
+          "Art",
+          1
+        ],
+        [
+          2,
+          "Lin",
+          "Math",
+          0
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Students": [
+          [
+            3,
+            "Zee"
+          ]
+        ],
+        "Subjects": [
+          [
+            "Biology"
+          ]
+        ],
+        "Examinations": []
+      },
+      "expected": [
+        [
+          3,
+          "Zee",
+          "Biology",
+          0
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "student_id",
+    "student_name",
+    "subject_name",
+    "attended_exams"
+  ]
+}

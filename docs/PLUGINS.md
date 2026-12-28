@@ -133,6 +133,12 @@ are installed. Symlinks are rejected.
 `kind` is optional and defaults to `"problems"`; runtime plugins use
 `"runtime"` (section below) and themes use `"theme"` (above).
 
+Problem packs may declare official runtime dependencies, for example
+`"requires": [{"id":"runtime-sqlite","source":"cojudge/runtime-sqlite","for":"SQL queries"}]`.
+Install fetches missing runtimes; offline pack includes their sibling bundles unless
+`--no-requires` is passed. The SQLite manifest ships in `bin/lib/runtime-sqlite/`;
+its portable CPython build provides SQLite without the Java grader.
+
 Develop with `cojudge plugin install ./google-prep`. Re-run it after edits,
 or edit the installed copy directly. Verify each problem with
 `cojudge run` / `cojudge submit`. To publish, push to GitHub, create a

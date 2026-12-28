@@ -1,0 +1,28 @@
+{
+  "id": "monthly-transactions-i",
+  "title": "1193. Monthly Transactions I",
+  "difficulty": "Medium",
+  "category": "database",
+  "link": "https://leetcode.com/problems/monthly-transactions-i/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Transactions\": [\n    [\n      1,\n      \"US\",\n      \"approved\",\n      8,\n      \"2020-01-01\"\n    ],\n    [\n      2,\n      \"US\",\n      \"declined\",\n      4,\n      \"2020-01-02\"\n    ],\n    [\n      3,\n      null,\n      \"declined\",\n      7,\n      \"2020-02-01\"\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Transactions: [[1, \"US\", \"approved\", 8, \"2020-01-01\"], [2, \"US\", \"declined\", 4, \"2020-01-02\"], [3, null, \"declined\", 7, \"2020-02-01\"]]",
+      "output": "month | country | trans_count | approved_count | trans_total_amount | approved_total_amount\n2020-01 | US | 2 | 1 | 12 | 8\n2020-02 | NULL | 1 | 0 | 7 | 0"
+    }
+  ]
+}

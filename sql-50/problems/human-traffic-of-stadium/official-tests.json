@@ -1,0 +1,98 @@
+{
+  "schema": {
+    "Stadium": {
+      "id": "i",
+      "visit_date": "s",
+      "people": "i"
+    }
+  },
+  "reference": "WITH groupset AS (SELECT *,id-row_number() OVER (ORDER BY id) grp FROM Stadium WHERE people>=100) SELECT id,visit_date,people FROM groupset WHERE grp IN (SELECT grp FROM groupset GROUP BY grp HAVING count(*)>=3) ORDER BY visit_date",
+  "ordered": true,
+  "tests": [
+    {
+      "tables": {
+        "Stadium": [
+          [
+            1,
+            "2020-01-01",
+            90
+          ],
+          [
+            2,
+            "2020-01-02",
+            100
+          ],
+          [
+            3,
+            "2020-01-04",
+            125
+          ],
+          [
+            4,
+            "2020-01-05",
+            120
+          ],
+          [
+            5,
+            "2020-01-06",
+            130
+          ]
+        ]
+      },
+      "expected": [
+        [
+          2,
+          "2020-01-02",
+          100
+        ],
+        [
+          3,
+          "2020-01-04",
+          125
+        ],
+        [
+          4,
+          "2020-01-05",
+          120
+        ],
+        [
+          5,
+          "2020-01-06",
+          130
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Stadium": [
+          [
+            1,
+            "2021-01-01",
+            101
+          ],
+          [
+            2,
+            "2021-01-02",
+            102
+          ],
+          [
+            3,
+            "2021-01-03",
+            99
+          ],
+          [
+            4,
+            "2021-01-04",
+            105
+          ]
+        ]
+      },
+      "expected": []
+    }
+  ],
+  "columns": [
+    "id",
+    "visit_date",
+    "people"
+  ]
+}

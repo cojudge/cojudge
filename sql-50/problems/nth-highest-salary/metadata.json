@@ -1,0 +1,28 @@
+{
+  "id": "nth-highest-salary",
+  "title": "177. Nth Highest Salary",
+  "difficulty": "Medium",
+  "category": "database",
+  "link": "https://leetcode.com/problems/nth-highest-salary/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Employee\": [\n    [\n      1,\n      5\n    ],\n    [\n      2,\n      9\n    ],\n    [\n      3,\n      9\n    ],\n    [\n      4,\n      2\n    ]\n  ],\n  \"Params\": [\n    [\n      3\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Employee: [[1, 5], [2, 9], [3, 9], [4, 2]]\nParams: [[3]]",
+      "output": "NthHighestSalary\n2"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "id": "employees-earning-more-than-their-managers",
+  "title": "181. Employees Earning More Than Their Managers",
+  "difficulty": "Easy",
+  "category": "database",
+  "link": "https://leetcode.com/problems/employees-earning-more-than-their-managers/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Employee\": [\n    [\n      1,\n      \"Ari\",\n      5,\n      null\n    ],\n    [\n      2,\n      \"Bo\",\n      7,\n      1\n    ],\n    [\n      3,\n      \"Cy\",\n      5,\n      1\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Employee: [[1, \"Ari\", 5, null], [2, \"Bo\", 7, 1], [3, \"Cy\", 5, 1]]",
+      "output": "Employee\nBo"
+    }
+  ]
+}

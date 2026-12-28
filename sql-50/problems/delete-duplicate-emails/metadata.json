@@ -1,0 +1,28 @@
+{
+  "id": "delete-duplicate-emails",
+  "title": "196. Delete Duplicate Emails",
+  "difficulty": "Easy",
+  "category": "database",
+  "link": "https://leetcode.com/problems/delete-duplicate-emails/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Person\": [\n    [\n      2,\n      \"a@b.io\"\n    ],\n    [\n      1,\n      \"a@b.io\"\n    ],\n    [\n      4,\n      \"b@c.io\"\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Person: [[2, \"a@b.io\"], [1, \"a@b.io\"], [4, \"b@c.io\"]]",
+      "output": "id | email\n1 | a@b.io\n4 | b@c.io"
+    }
+  ]
+}

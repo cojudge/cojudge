@@ -612,7 +612,7 @@
         }
     }
 
-    $: isStdio = problem?.mode === "stdio";
+    $: isStdio = problem?.mode === "stdio" || problem?.mode === "sql";
 
     // A reactive statement to get the currently selected test case
     $: activeTestCase = testCaseResults[activeTestCaseIndex];
@@ -622,6 +622,7 @@
     }
 
     async function handleRun() {
+        if (language === 'sql' && imageStatus !== 'present') return;
         if (locked) return;
         if (debugJobId || debugState) stopDebugging();
         isLoading = true;
@@ -765,6 +766,7 @@
     }
 
     async function handleSubmit() {
+        if (language === 'sql' && imageStatus !== 'present') return;
         if (locked) return;
         if (debugJobId || debugState) stopDebugging();
         isLoading = true;
@@ -2120,7 +2122,12 @@
                             stroke-linecap="round"
                         />
                     </svg>
-                    Checking Docker...
+                    {language === 'sql' ? 'Checking SQLite…' : 'Checking Docker...'}
+                </div>
+            {:else if language === 'sql' && imageStatus !== 'present'}
+                <div class="docker-error-msg" role="status">
+                    SQLite is required to run queries.
+                    <LocalRuntimeLink {language} runtime={installedRuntime} />
                 </div>
             {:else if grader === "disabled" && graderPlugin}
                 <div class="docker-error-msg">

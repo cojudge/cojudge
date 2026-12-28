@@ -1,0 +1,104 @@
+{
+  "schema": {
+    "Person": {
+      "id": "i",
+      "email": "s"
+    }
+  },
+  "reference": "DELETE FROM Person WHERE id NOT IN (SELECT min(id) FROM Person GROUP BY email)",
+  "ordered": false,
+  "tests": [
+    {
+      "tables": {
+        "Person": [
+          [
+            2,
+            "a@b.io"
+          ],
+          [
+            1,
+            "a@b.io"
+          ],
+          [
+            4,
+            "b@c.io"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          1,
+          "a@b.io"
+        ],
+        [
+          4,
+          "b@c.io"
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Person": [
+          [
+            5,
+            "x@x.io"
+          ],
+          [
+            9,
+            "y@y.io"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          5,
+          "x@x.io"
+        ],
+        [
+          9,
+          "y@y.io"
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Person": [
+          [
+            4,
+            "a@a.io"
+          ],
+          [
+            7,
+            "a@a.io"
+          ],
+          [
+            3,
+            "b@b.io"
+          ],
+          [
+            2,
+            "b@b.io"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          4,
+          "a@a.io"
+        ],
+        [
+          2,
+          "b@b.io"
+        ]
+      ]
+    }
+  ],
+  "mutation": {
+    "table": "Person",
+    "op": "delete"
+  },
+  "columns": [
+    "id",
+    "email"
+  ]
+}
