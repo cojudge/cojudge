@@ -47,6 +47,18 @@ export function getPIDs(port) {
   }
 }
 
+export function formatTestInput(result, lang) {
+  if (lang === "sql") {
+    const tables = result.tables;
+    return `tables = ${typeof tables === "string" ? tables : JSON.stringify(tables)}`;
+  }
+  const metadata = ["output", "logs", "isCorrect", "correctAnswer", "error", "verdict", "timeMs"];
+  return Object.entries(result)
+    .filter(([key]) => !metadata.includes(key))
+    .map(([key, value]) => `${key} = ${value}`)
+    .join(", ");
+}
+
 export function getLangFromExt(ext) {
   switch (ext.toLowerCase()) {
     case ".sql":
