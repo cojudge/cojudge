@@ -114,7 +114,7 @@ You also need [Docker](https://docs.docker.com/get-docker/) running or [local ru
 ## Highlights
 
 - **151 built-in problems** in two courses (Blind 75, NeetCode 150), each with sample tests, hidden tests and a reference solution
-- **Problem packs (plugins)**: add more problems and courses from any GitHub repo, public or private, with `cojudge plugin` or the in-app Plugins page. Official packs: [Basic 50](https://github.com/cojudge/basic-50) for beginners, [NeetCode 250](https://github.com/cojudge/neetcode-250) the 950-problem [LeetCode 1000](https://github.com/cojudge/leetcode-1000), and the [CSES Problem Set](https://github.com/cojudge/cses) (394 stdin/stdout problems). Installed packs work offline. [Browse packs or create your own](https://github.com/cojudge/plugins)
+- **Problem packs (plugins)**: add more problems and courses from any GitHub repo, public or private, with `cojudge plugin` or the in-app Plugins page. Official packs: [Basic 50](https://github.com/cojudge/basic-50) for beginners, [NeetCode 250](https://github.com/cojudge/neetcode-250) the 950-problem [LeetCode 1000](https://github.com/cojudge/leetcode-1000), the [CSES Problem Set](https://github.com/cojudge/cses) (394 stdin/stdout problems), and the [SQL Problem Set](https://github.com/cojudge/sql-50) (50 SQL problems). Installed packs work offline. [Browse packs or create your own](https://github.com/cojudge/plugins)
 - **Debugger** for all 8 languages, plus a data-structure visualizer
 - **Custom test cases**: add your own inputs and compare the expected output with yours
 - **Dynamic judging**: each problem can use custom `isCorrect(output)` logic, so any valid answer passes, not just one exact string
