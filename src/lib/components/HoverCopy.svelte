@@ -76,9 +76,6 @@
         cursor: pointer;
         z-index: 1;
     }
-    .hover-view-btn:hover {
-        border-color: var(--color-text-secondary);
-    }
     .hover-copy-btn {
         position: absolute;
         top: 6px;
