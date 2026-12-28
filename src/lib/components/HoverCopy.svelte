@@ -59,7 +59,6 @@
     .viewable :global(textarea) {
         padding-right: 7.5rem;
     }
-    /* Always visible, unlike copy: nothing else hints that tables exist. */
     .hover-view-btn {
         position: absolute;
         top: 6px;
@@ -93,16 +92,22 @@
         background: var(--color-bg, transparent);
         color: var(--color-text);
         cursor: pointer;
-        opacity: 0;
-        transition: opacity 0.15s;
         z-index: 1;
     }
+    .hover-view-btn,
+    .hover-copy-btn {
+        opacity: 0;
+        transition: opacity 0.15s;
+    }
+    .hover-copy:hover .hover-view-btn,
+    .hover-view-btn:focus-visible,
     .hover-copy:hover .hover-copy-btn,
     .hover-copy-btn:focus-visible,
     .hover-copy-btn.copied {
         opacity: 1;
     }
-    @media (hover: none) {
+    @media (hover: none) and (pointer: coarse) {
+        .hover-view-btn,
         .hover-copy-btn {
             opacity: 0.7;
         }
