@@ -8,7 +8,7 @@ export type RuntimeRow = {
 };
 
 export const languageNames: Record<string, string> = {
-    java: 'Java', cpp: 'C++', python: 'Python', php: 'PHP',
+    java: 'Java', sql: 'SQL', cpp: 'C++', python: 'Python', php: 'PHP',
     typescript: 'TypeScript', go: 'Go', csharp: 'C#', rust: 'Rust'
 };
 

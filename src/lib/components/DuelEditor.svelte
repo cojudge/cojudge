@@ -9,6 +9,7 @@
     import CodeEditor from './CodeEditor.svelte';
     import ExecutionPanel from './ExecutionPanel.svelte';
     import settings from '$lib/stores/userSettingsStorage';
+    import { languageNames } from '$lib/duelRuntimes';
     import type { ProgrammingLanguage } from '$lib/utils/util';
 
     export let room: string;
@@ -132,7 +133,7 @@
             <div class="toolbar">
                 <label>Language
                     <select value={language} disabled={judging} on:change={e => choose(e.currentTarget.value)}>
-                        {#each Object.keys(problem.starterCode) as lang}<option value={lang}>{lang}</option>{/each}
+                        {#each Object.keys(problem.starterCode) as lang}<option value={lang}>{languageNames[lang] ?? lang}</option>{/each}
                     </select>
                 </label>
                 <Tooltip text={mac ? '⌘\\' : 'Ctrl+\\'} pos="bottom">

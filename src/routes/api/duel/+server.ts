@@ -90,6 +90,14 @@ export const POST: RequestHandler = async ({ request, url }) => {
         const meta = JSON.parse(await readFile(await resolveProblemFile(slug, 'metadata.json'), 'utf8'));
         // Allowlist the fields needed by the editor. Never send hints or solutions.
         const samples = isStdioProblem(meta) ? await loadSamples(slug) : null;
+        // Column names let the SQL test case editor show its JSON rows as tables.
+        // Send only those: the same file holds the reference query.
+        const tableColumns = meta.mode === 'sql'
+            ? await readFile(await resolveProblemFile(slug, 'official-tests.json'), 'utf8')
+                .then((raw) => Object.fromEntries(Object.entries(JSON.parse(raw).schema as Record<string, object>)
+                    .map(([name, columns]) => [name, Object.keys(columns)])))
+                .catch(() => undefined)
+            : undefined;
         return json({
             id: slug,
             mode: meta.mode,
@@ -102,7 +110,8 @@ export const POST: RequestHandler = async ({ request, url }) => {
             starterCode: await availableStarters(
                 samples ? { ...STDIO_STARTER_CODE, ...meta.starterCode } : meta.starterCode ?? {},
                 !remote || room.guestsUnsandboxed, room.engines
-            )
+            ),
+            ...(tableColumns ? { tableColumns } : {})
         });
     }
     const desktopHost = !remote && globalThis.__cojudgeDuelHandler && key === room.host.token;
