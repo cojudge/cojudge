@@ -44,7 +44,7 @@ describe('byte size formatting', () => {
     expect(formatUpdateBytes(1024 ** 4)).toBe('1024 GB')
   })
 
-  it('carries plugin progress without changing distant MB values', () => {
+  it('carries plugin progress at the rounded KB and MB boundaries', () => {
     expect(formatPluginBytes(-1)).toBe('-1 B')
     expect(formatPluginBytes(0)).toBe('0 B')
     expect(formatPluginBytes(1023)).toBe('1023 B')
@@ -60,11 +60,11 @@ describe('byte size formatting', () => {
     expect(formatPluginBytes(1073741000)).toBe('1.0 GB')
     expect(formatPluginBytes(1073741823)).toBe('1.0 GB')
     expect(formatPluginBytes(1073741824)).toBe('1.0 GB')
-    expect(formatPluginBytes(1073741825)).toBe('1024.0 MB')
-    expect(formatPluginBytes(2 * 1024 ** 3)).toBe('2048.0 MB')
+    expect(formatPluginBytes(1073741825)).toBe('1.0 GB')
+    expect(formatPluginBytes(2 * 1024 ** 3)).toBe('2.0 GB')
   })
 
-  it('carries recovery sizes without changing distant MB values', () => {
+  it('carries recovery sizes at the rounded KB and MB boundaries', () => {
     expect(formatRecoveryBytes(-1)).toBe('-1 B')
     expect(formatRecoveryBytes(0)).toBe('0 B')
     expect(formatRecoveryBytes(1023)).toBe('1023 B')
@@ -81,7 +81,7 @@ describe('byte size formatting', () => {
     expect(formatRecoveryBytes(1073741823)).toBe('1.00 GB')
     expect(formatRecoveryBytes(1073741824)).toBe('1.00 GB')
     expect(formatRecoveryBytes(1073747066)).toBe('1.00 GB')
-    expect(formatRecoveryBytes(1073747067)).toBe('1024.01 MB')
-    expect(formatRecoveryBytes(2 * 1024 ** 3)).toBe('2048.00 MB')
+    expect(formatRecoveryBytes(1073747067)).toBe('1.00 GB')
+    expect(formatRecoveryBytes(2 * 1024 ** 3)).toBe('2.00 GB')
   })
 })

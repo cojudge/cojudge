@@ -20,15 +20,13 @@ export function formatUpdateBytes(bytes: number): string {
 export function formatPluginBytes(n: number): string {
   if (n < 1024) return `${n} B`
   if (n < 1024 * 1024 && Math.round(n / 1024 * 10) < 10240) return `${(n / 1024).toFixed(1)} KB`
-  // Carry only the rounded boundary, preserving the existing larger-value format.
-  if (n <= 1024 * 1024 * 1024 && Math.round(n / (1024 * 1024) * 10) === 10240) return `${(n / (1024 * 1024 * 1024)).toFixed(1)} GB`
+  if (Math.round(n / (1024 * 1024) * 10) >= 10240) return `${(n / (1024 * 1024 * 1024)).toFixed(1)} GB`
   return `${(n / (1024 * 1024)).toFixed(1)} MB`
 }
 
 export function formatRecoveryBytes(chars: number): string {
   if (chars < 1024) return `${chars} B`
   if (chars < 1024 * 1024 && Math.round(chars / 1024 * 10) < 10240) return `${(chars / 1024).toFixed(1)} KB`
-  // Carry only the rounded boundary, preserving the existing larger-value format.
-  if (Math.round(chars / (1024 * 1024) * 100) === 102400) return `${(chars / (1024 * 1024 * 1024)).toFixed(2)} GB`
+  if (Math.round(chars / (1024 * 1024) * 100) >= 102400) return `${(chars / (1024 * 1024 * 1024)).toFixed(2)} GB`
   return `${(chars / (1024 * 1024)).toFixed(2)} MB`
 }
