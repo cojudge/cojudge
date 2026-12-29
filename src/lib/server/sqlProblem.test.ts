@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { judgeSql, sqliteAvailable } from './sqlProblem';
 
 vi.mock('./contentPaths', () => ({
-    resolveProblemFile: (slug: string, file: string) => `sql-50/problems/${slug}/${file}`,
+    resolveProblemFile: (slug: string, file: string) => `src/lib/server/sqlProblemFixtures/${slug}/${file}`,
 }));
 
 describe('SQLite judging', () => {
@@ -32,37 +32,37 @@ describe('SQLite judging', () => {
     });
 
     it.each(['DELETE FROM Person', 'PRAGMA database_list', "ATTACH ':memory:' AS other", 'SELECT 1; SELECT 2'])('rejects %s', async code => {
-        const [result] = await judgeSql('combine-two-tables', 'sql', code);
+        const [result] = await judgeSql('rising-temperature', 'sql', code);
         expect(result.error).toBeTruthy();
     });
 
     it('checks mutations against a fresh table per case', async () => {
-        const run = (code: string) => judgeSql('swap-sex-of-employees', 'sql', code);
-        expect((await run("UPDATE Salary SET sex=CASE sex WHEN 'm' THEN 'f' ELSE 'm' END")).every(row => row.isCorrect)).toBe(true);
-        expect((await run('DELETE FROM Salary'))[0].error).toBeTruthy();
+        const run = (code: string) => judgeSql('delete-duplicate-emails', 'sql', code);
+        expect((await run('DELETE FROM Person WHERE id NOT IN (SELECT min(id) FROM Person GROUP BY email)')).every(row => row.isCorrect)).toBe(true);
+        expect((await run('UPDATE Person SET email=email'))[0].error).toBeTruthy();
     });
 
     it('returns result tables that keep NULLs, separators and large integers intact', async () => {
-        const [result] = await judgeSql('combine-two-tables', 'sql',
+        const [result] = await judgeSql('rising-temperature', 'sql',
             "SELECT NULL AS a, 'NULL' AS b, 'x | y' AS c, 9007199254740993 AS d");
         expect(result.outputTable).toEqual({ columns: ['a', 'b', 'c', 'd'], rows: [[null, 'NULL', 'x | y', '9007199254740993']] });
-        expect(result.correctTable?.columns).toEqual(['firstName', 'lastName', 'city', 'state']);
+        expect(result.correctTable?.columns).toEqual(['id']);
 
-        const [empty] = await judgeSql('combine-two-tables', 'sql', 'SELECT 1 AS a WHERE 0');
+        const [empty] = await judgeSql('rising-temperature', 'sql', 'SELECT 1 AS a WHERE 0');
         expect(empty.outputTable).toEqual({ columns: ['a'], rows: [] });
 
-        const [failed] = await judgeSql('combine-two-tables', 'sql', 'SELEC 1');
+        const [failed] = await judgeSql('rising-temperature', 'sql', 'SELEC 1');
         expect(failed.outputTable).toBeNull();
     });
 
     it('names input tables and columns, and leaves out input that does not fit the schema', async () => {
-        const run = async (tables: unknown) => (await judgeSql('combine-two-tables', 'sql', 'SELEC 1', [{ tables }]))[0];
-        const valid = await run('{"Person": [[1, "Fox", null]], "Address": []}');
+        const run = async (tables: unknown) => (await judgeSql('average-selling-price', 'sql', 'SELEC 1', [{ tables }]))[0];
+        const valid = await run('{"Prices": [[1, "2024-01-01", null, 10]], "UnitsSold": []}');
         expect(valid.inputTables).toEqual([
-            { name: 'Person', columns: ['personId', 'lastName', 'firstName'], rows: [['1', 'Fox', null]] },
-            { name: 'Address', columns: ['addressId', 'personId', 'city', 'state'], rows: [] }
+            { name: 'Prices', columns: ['product_id', 'start_date', 'end_date', 'price'], rows: [['1', '2024-01-01', null, '10']] },
+            { name: 'UnitsSold', columns: ['product_id', 'purchase_date', 'units'], rows: [] }
         ]);
-        for (const bad of ['not json', '{"Person": []}', '{"Person": [[1]], "Address": []}']) {
+        for (const bad of ['not json', '{"Prices": []}', '{"Prices": [[1]], "UnitsSold": []}']) {
             const result = await run(bad);
             expect(result.error).toBeTruthy();
             expect(result.inputTables).toBeNull();

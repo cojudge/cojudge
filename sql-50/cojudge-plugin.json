@@ -1,8 +1,0 @@
-{
-  "id": "sql-50",
-  "name": "SQL 50",
-  "version": "1.0.0",
-  "minCojudge": "0.17.0",
-  "requires": [{ "id": "runtime-sqlite", "source": "cojudge/runtime-sqlite", "for": "running SQLite queries" }],
-  "description": "The first 50 free LeetCode Database problems by ID, adapted for SQLite."
-}
