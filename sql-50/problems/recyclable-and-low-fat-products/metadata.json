@@ -1,0 +1,28 @@
+{
+  "id": "recyclable-and-low-fat-products",
+  "title": "1757. Recyclable and Low Fat Products",
+  "difficulty": "Easy",
+  "category": "select",
+  "link": "https://leetcode.com/problems/recyclable-and-low-fat-products/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Products\": [\n    [\n      0,\n      \"Y\",\n      \"N\"\n    ],\n    [\n      1,\n      \"Y\",\n      \"Y\"\n    ],\n    [\n      2,\n      \"N\",\n      \"Y\"\n    ],\n    [\n      3,\n      \"Y\",\n      \"Y\"\n    ],\n    [\n      4,\n      \"N\",\n      \"N\"\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Products: [[0, \"Y\", \"N\"], [1, \"Y\", \"Y\"], [2, \"N\", \"Y\"], [3, \"Y\", \"Y\"], [4, \"N\", \"N\"]]",
+      "output": "product_id\n1\n3"
+    }
+  ]
+}

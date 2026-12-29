@@ -1,0 +1,72 @@
+{
+  "schema": {
+    "Users": {
+      "user_id": "i",
+      "name": "s"
+    }
+  },
+  "reference": "SELECT user_id,upper(substr(name,1,1))||lower(substr(name,2)) AS name FROM Users ORDER BY user_id",
+  "ordered": true,
+  "tests": [
+    {
+      "tables": {
+        "Users": [
+          [
+            1,
+            "aLice"
+          ],
+          [
+            2,
+            "bOB"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          1,
+          "Alice"
+        ],
+        [
+          2,
+          "Bob"
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Users": [
+          [
+            3,
+            "mIX"
+          ],
+          [
+            4,
+            "a"
+          ],
+          [
+            5,
+            "BOB"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          3,
+          "Mix"
+        ],
+        [
+          4,
+          "A"
+        ],
+        [
+          5,
+          "Bob"
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "user_id",
+    "name"
+  ]
+}

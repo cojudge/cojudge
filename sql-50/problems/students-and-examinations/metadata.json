@@ -2,7 +2,7 @@
   "id": "students-and-examinations",
   "title": "1280. Students and Examinations",
   "difficulty": "Easy",
-  "category": "database",
+  "category": "basic-joins",
   "link": "https://leetcode.com/problems/students-and-examinations/",
   "mode": "sql",
   "params": [

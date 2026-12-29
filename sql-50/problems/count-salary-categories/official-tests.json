@@ -1,0 +1,88 @@
+{
+  "schema": {
+    "Accounts": {
+      "account_id": "i",
+      "income": "i"
+    }
+  },
+  "reference": "SELECT 'Low Salary' AS category,count(*) AS accounts_count FROM Accounts WHERE income<20000 UNION ALL SELECT 'Average Salary',count(*) FROM Accounts WHERE income BETWEEN 20000 AND 50000 UNION ALL SELECT 'High Salary',count(*) FROM Accounts WHERE income>50000",
+  "ordered": false,
+  "tests": [
+    {
+      "tables": {
+        "Accounts": [
+          [
+            3,
+            108939
+          ],
+          [
+            2,
+            12747
+          ],
+          [
+            8,
+            87709
+          ],
+          [
+            6,
+            91796
+          ]
+        ]
+      },
+      "expected": [
+        [
+          "Low Salary",
+          1
+        ],
+        [
+          "Average Salary",
+          0
+        ],
+        [
+          "High Salary",
+          3
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Accounts": [
+          [
+            1,
+            20000
+          ],
+          [
+            2,
+            50000
+          ],
+          [
+            3,
+            19999
+          ],
+          [
+            4,
+            50001
+          ]
+        ]
+      },
+      "expected": [
+        [
+          "Low Salary",
+          1
+        ],
+        [
+          "Average Salary",
+          2
+        ],
+        [
+          "High Salary",
+          1
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "category",
+    "accounts_count"
+  ]
+}

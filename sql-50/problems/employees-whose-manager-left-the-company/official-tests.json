@@ -1,0 +1,93 @@
+{
+  "schema": {
+    "Employees": {
+      "employee_id": "i",
+      "name": "s",
+      "manager_id": "i",
+      "salary": "i"
+    }
+  },
+  "reference": "SELECT employee_id FROM Employees e WHERE salary<30000 AND manager_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM Employees m WHERE m.employee_id=e.manager_id) ORDER BY employee_id",
+  "ordered": true,
+  "tests": [
+    {
+      "tables": {
+        "Employees": [
+          [
+            3,
+            "Mila",
+            9,
+            60301
+          ],
+          [
+            12,
+            "Antonella",
+            null,
+            31000
+          ],
+          [
+            13,
+            "Emery",
+            null,
+            67084
+          ],
+          [
+            1,
+            "Kalel",
+            11,
+            21241
+          ],
+          [
+            9,
+            "Mikaela",
+            null,
+            50937
+          ],
+          [
+            11,
+            "Joziah",
+            6,
+            28485
+          ]
+        ]
+      },
+      "expected": [
+        [
+          11
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Employees": [
+          [
+            1,
+            "A",
+            2,
+            10000
+          ],
+          [
+            2,
+            "B",
+            null,
+            90000
+          ],
+          [
+            3,
+            "C",
+            99,
+            10000
+          ]
+        ]
+      },
+      "expected": [
+        [
+          3
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "employee_id"
+  ]
+}

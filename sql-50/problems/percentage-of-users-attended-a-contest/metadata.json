@@ -1,0 +1,28 @@
+{
+  "id": "percentage-of-users-attended-a-contest",
+  "title": "1633. Percentage of Users Attended a Contest",
+  "difficulty": "Easy",
+  "category": "basic-aggregate-functions",
+  "link": "https://leetcode.com/problems/percentage-of-users-attended-a-contest/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Users\": [\n    [\n      6,\n      \"Alice\"\n    ],\n    [\n      2,\n      \"Bob\"\n    ],\n    [\n      7,\n      \"Alex\"\n    ]\n  ],\n  \"Register\": [\n    [\n      215,\n      6\n    ],\n    [\n      209,\n      2\n    ],\n    [\n      208,\n      2\n    ],\n    [\n      210,\n      6\n    ],\n    [\n      208,\n      6\n    ],\n    [\n      209,\n      7\n    ],\n    [\n      209,\n      6\n    ],\n    [\n      215,\n      7\n    ],\n    [\n      208,\n      7\n    ],\n    [\n      210,\n      2\n    ],\n    [\n      207,\n      2\n    ],\n    [\n      210,\n      7\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Users: [[6, \"Alice\"], [2, \"Bob\"], [7, \"Alex\"]]\nRegister: [[215, 6], [209, 2], [208, 2], [210, 6], [208, 6], [209, 7], [209, 6], [215, 7], [208, 7], [210, 2], [207, 2], [210, 7]]",
+      "output": "contest_id | percentage\n208 | 100.0\n209 | 100.0\n210 | 100.0\n215 | 66.67\n207 | 33.33"
+    }
+  ]
+}

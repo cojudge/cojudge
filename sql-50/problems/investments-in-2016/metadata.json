@@ -2,7 +2,7 @@
   "id": "investments-in-2016",
   "title": "585. Investments in 2016",
   "difficulty": "Medium",
-  "category": "database",
+  "category": "subqueries",
   "link": "https://leetcode.com/problems/investments-in-2016/",
   "mode": "sql",
   "params": [

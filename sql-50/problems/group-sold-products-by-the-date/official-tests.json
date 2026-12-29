@@ -1,0 +1,93 @@
+{
+  "schema": {
+    "Activities": {
+      "sell_date": "s",
+      "product": "s"
+    }
+  },
+  "reference": "SELECT sell_date,count(DISTINCT product) AS num_sold,group_concat(product) AS products FROM (SELECT DISTINCT sell_date,product FROM Activities ORDER BY sell_date,product) GROUP BY sell_date ORDER BY sell_date",
+  "ordered": true,
+  "tests": [
+    {
+      "tables": {
+        "Activities": [
+          [
+            "2020-05-30",
+            "Headphone"
+          ],
+          [
+            "2020-06-01",
+            "Pencil"
+          ],
+          [
+            "2020-06-02",
+            "Mask"
+          ],
+          [
+            "2020-05-30",
+            "Basketball"
+          ],
+          [
+            "2020-06-01",
+            "Bible"
+          ],
+          [
+            "2020-06-02",
+            "Mask"
+          ],
+          [
+            "2020-05-30",
+            "T-Shirt"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          "2020-05-30",
+          3,
+          "Basketball,Headphone,T-Shirt"
+        ],
+        [
+          "2020-06-01",
+          2,
+          "Bible,Pencil"
+        ],
+        [
+          "2020-06-02",
+          1,
+          "Mask"
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Activities": [
+          [
+            "2021-01-01",
+            "Pear"
+          ],
+          [
+            "2021-01-01",
+            "Apple"
+          ],
+          [
+            "2021-01-01",
+            "Pear"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          "2021-01-01",
+          2,
+          "Apple,Pear"
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "sell_date",
+    "num_sold",
+    "products"
+  ]
+}

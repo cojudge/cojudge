@@ -2,7 +2,7 @@
   "id": "find-customer-referee",
   "title": "584. Find Customer Referee",
   "difficulty": "Easy",
-  "category": "database",
+  "category": "select",
   "link": "https://leetcode.com/problems/find-customer-referee/",
   "mode": "sql",
   "params": [

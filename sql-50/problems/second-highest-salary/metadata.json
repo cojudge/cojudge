@@ -2,7 +2,7 @@
   "id": "second-highest-salary",
   "title": "176. Second Highest Salary",
   "difficulty": "Medium",
-  "category": "database",
+  "category": "advanced-string-functions",
   "link": "https://leetcode.com/problems/second-highest-salary/",
   "mode": "sql",
   "params": [

@@ -1,0 +1,28 @@
+{
+  "id": "count-salary-categories",
+  "title": "1907. Count Salary Categories",
+  "difficulty": "Medium",
+  "category": "advanced-select-and-joins",
+  "link": "https://leetcode.com/problems/count-salary-categories/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Accounts\": [\n    [\n      3,\n      108939\n    ],\n    [\n      2,\n      12747\n    ],\n    [\n      8,\n      87709\n    ],\n    [\n      6,\n      91796\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Accounts: [[3, 108939], [2, 12747], [8, 87709], [6, 91796]]",
+      "output": "category | accounts_count\nLow Salary | 1\nAverage Salary | 0\nHigh Salary | 3"
+    }
+  ]
+}

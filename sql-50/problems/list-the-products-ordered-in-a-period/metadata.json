@@ -2,7 +2,7 @@
   "id": "list-the-products-ordered-in-a-period",
   "title": "1327. List the Products Ordered in a Period",
   "difficulty": "Easy",
-  "category": "database",
+  "category": "advanced-string-functions",
   "link": "https://leetcode.com/problems/list-the-products-ordered-in-a-period/",
   "mode": "sql",
   "params": [

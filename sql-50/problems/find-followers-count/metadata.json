@@ -1,0 +1,28 @@
+{
+  "id": "find-followers-count",
+  "title": "1873. Find Followers Count",
+  "difficulty": "Easy",
+  "category": "sorting-and-grouping",
+  "link": "https://leetcode.com/problems/find-followers-count/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Followers\": [\n    [\n      0,\n      1\n    ],\n    [\n      1,\n      0\n    ],\n    [\n      2,\n      0\n    ],\n    [\n      2,\n      1\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Followers: [[0, 1], [1, 0], [2, 0], [2, 1]]",
+      "output": "user_id | followers_count\n0 | 1\n1 | 1\n2 | 2"
+    }
+  ]
+}

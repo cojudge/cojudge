@@ -1,0 +1,28 @@
+{
+  "id": "find-users-with-valid-e-mails",
+  "title": "1517. Find Users With Valid E-Mails",
+  "difficulty": "Easy",
+  "category": "advanced-string-functions",
+  "link": "https://leetcode.com/problems/find-users-with-valid-e-mails/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Users\": [\n    [\n      1,\n      \"Winston\",\n      \"winston@leetcode.com\"\n    ],\n    [\n      2,\n      \"Jonathan\",\n      \"jonathanisgreat\"\n    ],\n    [\n      3,\n      \"Annabelle\",\n      \"bella-@leetcode.com\"\n    ],\n    [\n      4,\n      \"Sally\",\n      \"sally.come@leetcode.com\"\n    ],\n    [\n      5,\n      \"Marwan\",\n      \"quarz#2020@leetcode.com\"\n    ],\n    [\n      6,\n      \"David\",\n      \"david69@gmail.com\"\n    ],\n    [\n      7,\n      \"Shapiro\",\n      \".shapo@leetcode.com\"\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Users: [[1, \"Winston\", \"winston@leetcode.com\"], [2, \"Jonathan\", \"jonathanisgreat\"], [3, \"Annabelle\", \"bella-@leetcode.com\"], [4, \"Sally\", \"sally.come@leetcode.com\"], [5, \"Marwan\", \"quarz#2020@leetcode.com\"], [6, \"David\", \"david69@gmail.com\"], [7, \"Shapiro\", \".shapo@leetcode.com\"]]",
+      "output": "user_id | name | mail\n1 | Winston | winston@leetcode.com\n3 | Annabelle | bella-@leetcode.com\n4 | Sally | sally.come@leetcode.com\n5 | Marwan | quarz#2020@leetcode.com"
+    }
+  ]
+}

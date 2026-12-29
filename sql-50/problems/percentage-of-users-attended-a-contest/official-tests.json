@@ -1,0 +1,168 @@
+{
+  "schema": {
+    "Users": {
+      "user_id": "i",
+      "user_name": "s"
+    },
+    "Register": {
+      "contest_id": "i",
+      "user_id": "i"
+    }
+  },
+  "reference": "SELECT contest_id,round(count(user_id)*100.0/(SELECT count(*) FROM Users),2) AS percentage FROM Register GROUP BY contest_id ORDER BY percentage DESC,contest_id ASC",
+  "ordered": true,
+  "tests": [
+    {
+      "tables": {
+        "Users": [
+          [
+            6,
+            "Alice"
+          ],
+          [
+            2,
+            "Bob"
+          ],
+          [
+            7,
+            "Alex"
+          ]
+        ],
+        "Register": [
+          [
+            215,
+            6
+          ],
+          [
+            209,
+            2
+          ],
+          [
+            208,
+            2
+          ],
+          [
+            210,
+            6
+          ],
+          [
+            208,
+            6
+          ],
+          [
+            209,
+            7
+          ],
+          [
+            209,
+            6
+          ],
+          [
+            215,
+            7
+          ],
+          [
+            208,
+            7
+          ],
+          [
+            210,
+            2
+          ],
+          [
+            207,
+            2
+          ],
+          [
+            210,
+            7
+          ]
+        ]
+      },
+      "expected": [
+        [
+          208,
+          100.0
+        ],
+        [
+          209,
+          100.0
+        ],
+        [
+          210,
+          100.0
+        ],
+        [
+          215,
+          66.67
+        ],
+        [
+          207,
+          33.33
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Users": [
+          [
+            1,
+            "A"
+          ],
+          [
+            2,
+            "B"
+          ],
+          [
+            3,
+            "C"
+          ],
+          [
+            4,
+            "D"
+          ]
+        ],
+        "Register": [
+          [
+            1,
+            1
+          ],
+          [
+            1,
+            2
+          ],
+          [
+            2,
+            1
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            2,
+            4
+          ]
+        ]
+      },
+      "expected": [
+        [
+          2,
+          100.0
+        ],
+        [
+          1,
+          50.0
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "contest_id",
+    "percentage"
+  ]
+}

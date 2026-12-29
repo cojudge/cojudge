@@ -2,7 +2,7 @@
   "id": "department-top-three-salaries",
   "title": "185. Department Top Three Salaries",
   "difficulty": "Hard",
-  "category": "database",
+  "category": "subqueries",
   "link": "https://leetcode.com/problems/department-top-three-salaries/",
   "mode": "sql",
   "params": [

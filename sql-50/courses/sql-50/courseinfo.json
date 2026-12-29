@@ -1,61 +1,88 @@
 {
   "title": "SQL 50",
-  "description": "Practice SQLite with 50 database challenges in ascending LeetCode ID order.",
+  "description": "50 essential SQL questions from LeetCode's Top SQL 50 study plan, adapted for SQLite [(Source)](https://leetcode.com/studyplan/top-sql-50/).",
   "category-order": [
-    "database"
+    "select",
+    "basic-joins",
+    "basic-aggregate-functions",
+    "sorting-and-grouping",
+    "advanced-select-and-joins",
+    "subqueries",
+    "advanced-string-functions"
   ],
+  "category-labels": {
+    "select": "Select",
+    "basic-joins": "Basic Joins",
+    "basic-aggregate-functions": "Basic Aggregate Functions",
+    "sorting-and-grouping": "Sorting and Grouping",
+    "advanced-select-and-joins": "Advanced Select and Joins",
+    "subqueries": "Subqueries",
+    "advanced-string-functions": "Advanced String Functions / Regex / Clause"
+  },
   "problems-of-category": {
-    "database": [
-      "combine-two-tables",
-      "second-highest-salary",
-      "nth-highest-salary",
-      "rank-scores",
-      "consecutive-numbers",
-      "employees-earning-more-than-their-managers",
-      "duplicate-emails",
-      "customers-who-never-order",
-      "department-highest-salary",
-      "department-top-three-salaries",
-      "delete-duplicate-emails",
-      "rising-temperature",
-      "trips-and-users",
-      "game-play-analysis-i",
-      "game-play-analysis-iv",
-      "managers-with-at-least-5-direct-reports",
-      "employee-bonus",
+    "select": [
+      "recyclable-and-low-fat-products",
       "find-customer-referee",
-      "investments-in-2016",
-      "customer-placing-the-largest-number-of-orders",
       "big-countries",
-      "classes-with-at-least-5-students",
-      "human-traffic-of-stadium",
-      "friend-requests-ii-who-has-the-most-friends",
-      "sales-person",
-      "tree-node",
-      "triangle-judgement",
-      "biggest-single-number",
-      "not-boring-movies",
-      "exchange-seats",
-      "swap-sex-of-employees",
-      "customers-who-bought-all-products",
-      "actors-and-directors-who-cooperated-at-least-three-times",
-      "product-sales-analysis-i",
-      "product-sales-analysis-iii",
-      "project-employees-i",
-      "sales-analysis-iii",
-      "user-activity-for-the-past-30-days-i",
       "article-views-i",
-      "market-analysis-i",
-      "product-price-at-a-given-date",
-      "immediate-food-delivery-ii",
-      "reformat-department-table",
-      "monthly-transactions-i",
-      "last-person-to-fit-in-the-bus",
-      "queries-quality-and-percentage",
-      "average-selling-price",
+      "invalid-tweets"
+    ],
+    "basic-joins": [
+      "replace-employee-id-with-the-unique-identifier",
+      "product-sales-analysis-i",
+      "customer-who-visited-but-did-not-make-any-transactions",
+      "rising-temperature",
+      "average-time-of-process-per-machine",
+      "employee-bonus",
       "students-and-examinations",
+      "managers-with-at-least-5-direct-reports",
+      "confirmation-rate"
+    ],
+    "basic-aggregate-functions": [
+      "not-boring-movies",
+      "average-selling-price",
+      "project-employees-i",
+      "percentage-of-users-attended-a-contest",
+      "queries-quality-and-percentage",
+      "monthly-transactions-i",
+      "immediate-food-delivery-ii",
+      "game-play-analysis-iv"
+    ],
+    "sorting-and-grouping": [
+      "number-of-unique-subjects-taught-by-each-teacher",
+      "user-activity-for-the-past-30-days-i",
+      "product-sales-analysis-iii",
+      "classes-with-at-least-5-students",
+      "find-followers-count",
+      "biggest-single-number",
+      "customers-who-bought-all-products"
+    ],
+    "advanced-select-and-joins": [
+      "the-number-of-employees-which-report-to-each-employee",
+      "primary-department-for-each-employee",
+      "triangle-judgement",
+      "consecutive-numbers",
+      "product-price-at-a-given-date",
+      "last-person-to-fit-in-the-bus",
+      "count-salary-categories"
+    ],
+    "subqueries": [
+      "employees-whose-manager-left-the-company",
+      "exchange-seats",
+      "movie-rating",
       "restaurant-growth",
-      "list-the-products-ordered-in-a-period"
+      "friend-requests-ii-who-has-the-most-friends",
+      "investments-in-2016",
+      "department-top-three-salaries"
+    ],
+    "advanced-string-functions": [
+      "fix-names-in-a-table",
+      "patients-with-a-condition",
+      "delete-duplicate-emails",
+      "second-highest-salary",
+      "group-sold-products-by-the-date",
+      "list-the-products-ordered-in-a-period",
+      "find-users-with-valid-e-mails"
     ]
   }
 }

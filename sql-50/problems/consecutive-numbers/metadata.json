@@ -2,7 +2,7 @@
   "id": "consecutive-numbers",
   "title": "180. Consecutive Numbers",
   "difficulty": "Medium",
-  "category": "database",
+  "category": "advanced-select-and-joins",
   "link": "https://leetcode.com/problems/consecutive-numbers/",
   "mode": "sql",
   "params": [

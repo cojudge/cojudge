@@ -1,0 +1,28 @@
+{
+  "id": "the-number-of-employees-which-report-to-each-employee",
+  "title": "1731. The Number of Employees Which Report to Each Employee",
+  "difficulty": "Easy",
+  "category": "advanced-select-and-joins",
+  "link": "https://leetcode.com/problems/the-number-of-employees-which-report-to-each-employee/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Employees\": [\n    [\n      9,\n      \"Hercy\",\n      null,\n      43\n    ],\n    [\n      6,\n      \"Alice\",\n      9,\n      41\n    ],\n    [\n      4,\n      \"Bob\",\n      9,\n      36\n    ],\n    [\n      2,\n      \"Winston\",\n      null,\n      37\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Employees: [[9, \"Hercy\", null, 43], [6, \"Alice\", 9, 41], [4, \"Bob\", 9, 36], [2, \"Winston\", null, 37]]",
+      "output": "employee_id | name | reports_count | average_age\n9 | Hercy | 2 | 39.0"
+    }
+  ]
+}

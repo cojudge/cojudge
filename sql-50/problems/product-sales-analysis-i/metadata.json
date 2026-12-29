@@ -2,7 +2,7 @@
   "id": "product-sales-analysis-i",
   "title": "1068. Product Sales Analysis I",
   "difficulty": "Easy",
-  "category": "database",
+  "category": "basic-joins",
   "link": "https://leetcode.com/problems/product-sales-analysis-i/",
   "mode": "sql",
   "params": [

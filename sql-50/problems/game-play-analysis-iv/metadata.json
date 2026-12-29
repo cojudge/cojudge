@@ -2,7 +2,7 @@
   "id": "game-play-analysis-iv",
   "title": "550. Game Play Analysis IV",
   "difficulty": "Medium",
-  "category": "database",
+  "category": "basic-aggregate-functions",
   "link": "https://leetcode.com/problems/game-play-analysis-iv/",
   "mode": "sql",
   "params": [

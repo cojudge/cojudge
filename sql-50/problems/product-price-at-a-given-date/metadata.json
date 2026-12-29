@@ -2,7 +2,7 @@
   "id": "product-price-at-a-given-date",
   "title": "1164. Product Price at a Given Date",
   "difficulty": "Medium",
-  "category": "database",
+  "category": "advanced-select-and-joins",
   "link": "https://leetcode.com/problems/product-price-at-a-given-date/",
   "mode": "sql",
   "params": [

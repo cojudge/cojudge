@@ -1,0 +1,28 @@
+{
+  "id": "employees-whose-manager-left-the-company",
+  "title": "1978. Employees Whose Manager Left the Company",
+  "difficulty": "Easy",
+  "category": "subqueries",
+  "link": "https://leetcode.com/problems/employees-whose-manager-left-the-company/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Employees\": [\n    [\n      3,\n      \"Mila\",\n      9,\n      60301\n    ],\n    [\n      12,\n      \"Antonella\",\n      null,\n      31000\n    ],\n    [\n      13,\n      \"Emery\",\n      null,\n      67084\n    ],\n    [\n      1,\n      \"Kalel\",\n      11,\n      21241\n    ],\n    [\n      9,\n      \"Mikaela\",\n      null,\n      50937\n    ],\n    [\n      11,\n      \"Joziah\",\n      6,\n      28485\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Employees: [[3, \"Mila\", 9, 60301], [12, \"Antonella\", null, 31000], [13, \"Emery\", null, 67084], [1, \"Kalel\", 11, 21241], [9, \"Mikaela\", null, 50937], [11, \"Joziah\", 6, 28485]]",
+      "output": "employee_id\n11"
+    }
+  ]
+}

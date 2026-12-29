@@ -1,0 +1,57 @@
+{
+  "schema": {
+    "Tweets": {
+      "tweet_id": "i",
+      "content": "s"
+    }
+  },
+  "reference": "SELECT tweet_id FROM Tweets WHERE length(content)>15",
+  "ordered": false,
+  "tests": [
+    {
+      "tables": {
+        "Tweets": [
+          [
+            1,
+            "Let us Code"
+          ],
+          [
+            2,
+            "More than fifteen chars are here!"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          2
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Tweets": [
+          [
+            3,
+            "Exactlyfifteen1"
+          ],
+          [
+            4,
+            "Exactly fifteen!"
+          ],
+          [
+            5,
+            "short"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          4
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "tweet_id"
+  ]
+}

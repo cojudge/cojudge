@@ -2,7 +2,7 @@
   "id": "average-selling-price",
   "title": "1251. Average Selling Price",
   "difficulty": "Easy",
-  "category": "database",
+  "category": "basic-aggregate-functions",
   "link": "https://leetcode.com/problems/average-selling-price/",
   "mode": "sql",
   "params": [

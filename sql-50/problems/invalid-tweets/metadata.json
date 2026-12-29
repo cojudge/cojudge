@@ -1,0 +1,28 @@
+{
+  "id": "invalid-tweets",
+  "title": "1683. Invalid Tweets",
+  "difficulty": "Easy",
+  "category": "select",
+  "link": "https://leetcode.com/problems/invalid-tweets/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Tweets\": [\n    [\n      1,\n      \"Let us Code\"\n    ],\n    [\n      2,\n      \"More than fifteen chars are here!\"\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Tweets: [[1, \"Let us Code\"], [2, \"More than fifteen chars are here!\"]]",
+      "output": "tweet_id\n2"
+    }
+  ]
+}

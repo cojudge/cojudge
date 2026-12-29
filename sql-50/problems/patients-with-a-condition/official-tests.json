@@ -1,0 +1,94 @@
+{
+  "schema": {
+    "Patients": {
+      "patient_id": "i",
+      "patient_name": "s",
+      "conditions": "s"
+    }
+  },
+  "reference": "SELECT patient_id,patient_name,conditions FROM Patients WHERE conditions LIKE 'DIAB1%' OR conditions LIKE '% DIAB1%'",
+  "ordered": false,
+  "tests": [
+    {
+      "tables": {
+        "Patients": [
+          [
+            1,
+            "Daniel",
+            "YFEV COUGH"
+          ],
+          [
+            2,
+            "Alice",
+            ""
+          ],
+          [
+            3,
+            "Bob",
+            "DIAB100 MYOP"
+          ],
+          [
+            4,
+            "George",
+            "ACNE DIAB100"
+          ],
+          [
+            5,
+            "Alain",
+            "DIAB201"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          3,
+          "Bob",
+          "DIAB100 MYOP"
+        ],
+        [
+          4,
+          "George",
+          "ACNE DIAB100"
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Patients": [
+          [
+            6,
+            "Eve",
+            "FLU DIAB1"
+          ],
+          [
+            7,
+            "Finn",
+            "ADIAB1"
+          ],
+          [
+            8,
+            "Gus",
+            "DIAB1"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          6,
+          "Eve",
+          "FLU DIAB1"
+        ],
+        [
+          8,
+          "Gus",
+          "DIAB1"
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "patient_id",
+    "patient_name",
+    "conditions"
+  ]
+}

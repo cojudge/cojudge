@@ -1,0 +1,28 @@
+{
+  "id": "replace-employee-id-with-the-unique-identifier",
+  "title": "1378. Replace Employee ID With The Unique Identifier",
+  "difficulty": "Easy",
+  "category": "basic-joins",
+  "link": "https://leetcode.com/problems/replace-employee-id-with-the-unique-identifier/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Employees\": [\n    [\n      1,\n      \"Alice\"\n    ],\n    [\n      7,\n      \"Bob\"\n    ],\n    [\n      11,\n      \"Meir\"\n    ],\n    [\n      90,\n      \"Winston\"\n    ],\n    [\n      3,\n      \"Jonathan\"\n    ]\n  ],\n  \"EmployeeUNI\": [\n    [\n      3,\n      1\n    ],\n    [\n      11,\n      2\n    ],\n    [\n      90,\n      3\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Employees: [[1, \"Alice\"], [7, \"Bob\"], [11, \"Meir\"], [90, \"Winston\"], [3, \"Jonathan\"]]\nEmployeeUNI: [[3, 1], [11, 2], [90, 3]]",
+      "output": "unique_id | name\nNULL | Alice\nNULL | Bob\n2 | Meir\n3 | Winston\n1 | Jonathan"
+    }
+  ]
+}

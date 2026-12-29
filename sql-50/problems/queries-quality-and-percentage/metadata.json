@@ -2,7 +2,7 @@
   "id": "queries-quality-and-percentage",
   "title": "1211. Queries Quality and Percentage",
   "difficulty": "Easy",
-  "category": "database",
+  "category": "basic-aggregate-functions",
   "link": "https://leetcode.com/problems/queries-quality-and-percentage/",
   "mode": "sql",
   "params": [

@@ -1,0 +1,80 @@
+{
+  "schema": {
+    "Followers": {
+      "user_id": "i",
+      "follower_id": "i"
+    }
+  },
+  "reference": "SELECT user_id,count(follower_id) AS followers_count FROM Followers GROUP BY user_id ORDER BY user_id",
+  "ordered": true,
+  "tests": [
+    {
+      "tables": {
+        "Followers": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            2,
+            0
+          ],
+          [
+            2,
+            1
+          ]
+        ]
+      },
+      "expected": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          2
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Followers": [
+          [
+            5,
+            6
+          ],
+          [
+            5,
+            7
+          ],
+          [
+            6,
+            5
+          ]
+        ]
+      },
+      "expected": [
+        [
+          5,
+          2
+        ],
+        [
+          6,
+          1
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "user_id",
+    "followers_count"
+  ]
+}

@@ -2,7 +2,7 @@
   "id": "delete-duplicate-emails",
   "title": "196. Delete Duplicate Emails",
   "difficulty": "Easy",
-  "category": "database",
+  "category": "advanced-string-functions",
   "link": "https://leetcode.com/problems/delete-duplicate-emails/",
   "mode": "sql",
   "params": [

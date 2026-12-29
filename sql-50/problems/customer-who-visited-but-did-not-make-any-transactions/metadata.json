@@ -1,0 +1,28 @@
+{
+  "id": "customer-who-visited-but-did-not-make-any-transactions",
+  "title": "1581. Customer Who Visited but Did Not Make Any Transactions",
+  "difficulty": "Easy",
+  "category": "basic-joins",
+  "link": "https://leetcode.com/problems/customer-who-visited-but-did-not-make-any-transactions/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Visits\": [\n    [\n      1,\n      23\n    ],\n    [\n      2,\n      9\n    ],\n    [\n      4,\n      30\n    ],\n    [\n      5,\n      54\n    ],\n    [\n      6,\n      96\n    ],\n    [\n      7,\n      54\n    ],\n    [\n      8,\n      54\n    ]\n  ],\n  \"Transactions\": [\n    [\n      2,\n      5,\n      310\n    ],\n    [\n      3,\n      5,\n      300\n    ],\n    [\n      9,\n      5,\n      200\n    ],\n    [\n      12,\n      1,\n      910\n    ],\n    [\n      13,\n      2,\n      970\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Visits: [[1, 23], [2, 9], [4, 30], [5, 54], [6, 96], [7, 54], [8, 54]]\nTransactions: [[2, 5, 310], [3, 5, 300], [9, 5, 200], [12, 1, 910], [13, 2, 970]]",
+      "output": "customer_id | count_no_trans\n30 | 1\n54 | 2\n96 | 1"
+    }
+  ]
+}

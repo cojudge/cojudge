@@ -1,0 +1,132 @@
+{
+  "schema": {
+    "Employees": {
+      "employee_id": "i",
+      "name": "s",
+      "reports_to": "i",
+      "age": "i"
+    }
+  },
+  "reference": "SELECT e.employee_id,e.name,count(r.employee_id) AS reports_count,round(avg(r.age)) AS average_age FROM Employees e JOIN Employees r ON r.reports_to=e.employee_id GROUP BY e.employee_id ORDER BY e.employee_id",
+  "ordered": true,
+  "tests": [
+    {
+      "tables": {
+        "Employees": [
+          [
+            9,
+            "Hercy",
+            null,
+            43
+          ],
+          [
+            6,
+            "Alice",
+            9,
+            41
+          ],
+          [
+            4,
+            "Bob",
+            9,
+            36
+          ],
+          [
+            2,
+            "Winston",
+            null,
+            37
+          ]
+        ]
+      },
+      "expected": [
+        [
+          9,
+          "Hercy",
+          2,
+          39.0
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Employees": [
+          [
+            1,
+            "Michael",
+            null,
+            45
+          ],
+          [
+            2,
+            "Alice",
+            1,
+            38
+          ],
+          [
+            3,
+            "Bob",
+            1,
+            42
+          ],
+          [
+            4,
+            "Charlie",
+            2,
+            34
+          ],
+          [
+            5,
+            "David",
+            2,
+            40
+          ],
+          [
+            6,
+            "Eve",
+            3,
+            37
+          ],
+          [
+            7,
+            "Frank",
+            null,
+            50
+          ],
+          [
+            8,
+            "Grace",
+            null,
+            48
+          ]
+        ]
+      },
+      "expected": [
+        [
+          1,
+          "Michael",
+          2,
+          40.0
+        ],
+        [
+          2,
+          "Alice",
+          2,
+          37.0
+        ],
+        [
+          3,
+          "Bob",
+          1,
+          37.0
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "employee_id",
+    "name",
+    "reports_count",
+    "average_age"
+  ]
+}

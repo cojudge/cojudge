@@ -2,7 +2,7 @@
   "id": "rising-temperature",
   "title": "197. Rising Temperature",
   "difficulty": "Easy",
-  "category": "database",
+  "category": "basic-joins",
   "link": "https://leetcode.com/problems/rising-temperature/",
   "mode": "sql",
   "params": [

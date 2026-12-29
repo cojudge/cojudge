@@ -2,7 +2,7 @@
   "id": "user-activity-for-the-past-30-days-i",
   "title": "1141. User Activity for the Past 30 Days I",
   "difficulty": "Easy",
-  "category": "database",
+  "category": "sorting-and-grouping",
   "link": "https://leetcode.com/problems/user-activity-for-the-past-30-days-i/",
   "mode": "sql",
   "params": [

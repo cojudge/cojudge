@@ -2,7 +2,7 @@
   "id": "exchange-seats",
   "title": "626. Exchange Seats",
   "difficulty": "Medium",
-  "category": "database",
+  "category": "subqueries",
   "link": "https://leetcode.com/problems/exchange-seats/",
   "mode": "sql",
   "params": [

@@ -1,0 +1,28 @@
+{
+  "id": "group-sold-products-by-the-date",
+  "title": "1484. Group Sold Products By The Date",
+  "difficulty": "Easy",
+  "category": "advanced-string-functions",
+  "link": "https://leetcode.com/problems/group-sold-products-by-the-date/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Activities\": [\n    [\n      \"2020-05-30\",\n      \"Headphone\"\n    ],\n    [\n      \"2020-06-01\",\n      \"Pencil\"\n    ],\n    [\n      \"2020-06-02\",\n      \"Mask\"\n    ],\n    [\n      \"2020-05-30\",\n      \"Basketball\"\n    ],\n    [\n      \"2020-06-01\",\n      \"Bible\"\n    ],\n    [\n      \"2020-06-02\",\n      \"Mask\"\n    ],\n    [\n      \"2020-05-30\",\n      \"T-Shirt\"\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Activities: [[\"2020-05-30\", \"Headphone\"], [\"2020-06-01\", \"Pencil\"], [\"2020-06-02\", \"Mask\"], [\"2020-05-30\", \"Basketball\"], [\"2020-06-01\", \"Bible\"], [\"2020-06-02\", \"Mask\"], [\"2020-05-30\", \"T-Shirt\"]]",
+      "output": "sell_date | num_sold | products\n2020-05-30 | 3 | Basketball,Headphone,T-Shirt\n2020-06-01 | 2 | Bible,Pencil\n2020-06-02 | 1 | Mask"
+    }
+  ]
+}

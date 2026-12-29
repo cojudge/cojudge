@@ -2,7 +2,7 @@
   "id": "managers-with-at-least-5-direct-reports",
   "title": "570. Managers with at Least 5 Direct Reports",
   "difficulty": "Medium",
-  "category": "database",
+  "category": "basic-joins",
   "link": "https://leetcode.com/problems/managers-with-at-least-5-direct-reports/",
   "mode": "sql",
   "params": [

@@ -2,7 +2,7 @@
   "id": "last-person-to-fit-in-the-bus",
   "title": "1204. Last Person to Fit in the Bus",
   "difficulty": "Medium",
-  "category": "database",
+  "category": "advanced-select-and-joins",
   "link": "https://leetcode.com/problems/last-person-to-fit-in-the-bus/",
   "mode": "sql",
   "params": [

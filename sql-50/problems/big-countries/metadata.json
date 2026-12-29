@@ -2,7 +2,7 @@
   "id": "big-countries",
   "title": "595. Big Countries",
   "difficulty": "Easy",
-  "category": "database",
+  "category": "select",
   "link": "https://leetcode.com/problems/big-countries/",
   "mode": "sql",
   "params": [

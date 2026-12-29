@@ -1,0 +1,28 @@
+{
+  "id": "patients-with-a-condition",
+  "title": "1527. Patients With a Condition",
+  "difficulty": "Easy",
+  "category": "advanced-string-functions",
+  "link": "https://leetcode.com/problems/patients-with-a-condition/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Patients\": [\n    [\n      1,\n      \"Daniel\",\n      \"YFEV COUGH\"\n    ],\n    [\n      2,\n      \"Alice\",\n      \"\"\n    ],\n    [\n      3,\n      \"Bob\",\n      \"DIAB100 MYOP\"\n    ],\n    [\n      4,\n      \"George\",\n      \"ACNE DIAB100\"\n    ],\n    [\n      5,\n      \"Alain\",\n      \"DIAB201\"\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Patients: [[1, \"Daniel\", \"YFEV COUGH\"], [2, \"Alice\", \"\"], [3, \"Bob\", \"DIAB100 MYOP\"], [4, \"George\", \"ACNE DIAB100\"], [5, \"Alain\", \"DIAB201\"]]",
+      "output": "patient_id | patient_name | conditions\n3 | Bob | DIAB100 MYOP\n4 | George | ACNE DIAB100"
+    }
+  ]
+}

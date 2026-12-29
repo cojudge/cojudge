@@ -1,0 +1,28 @@
+{
+  "id": "fix-names-in-a-table",
+  "title": "1667. Fix Names in a Table",
+  "difficulty": "Easy",
+  "category": "advanced-string-functions",
+  "link": "https://leetcode.com/problems/fix-names-in-a-table/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Users\": [\n    [\n      1,\n      \"aLice\"\n    ],\n    [\n      2,\n      \"bOB\"\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Users: [[1, \"aLice\"], [2, \"bOB\"]]",
+      "output": "user_id | name\n1 | Alice\n2 | Bob"
+    }
+  ]
+}

@@ -2,7 +2,7 @@
   "id": "triangle-judgement",
   "title": "610. Triangle Judgement",
   "difficulty": "Easy",
-  "category": "database",
+  "category": "advanced-select-and-joins",
   "link": "https://leetcode.com/problems/triangle-judgement/",
   "mode": "sql",
   "params": [

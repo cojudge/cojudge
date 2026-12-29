@@ -2,7 +2,7 @@
   "id": "employee-bonus",
   "title": "577. Employee Bonus",
   "difficulty": "Easy",
-  "category": "database",
+  "category": "basic-joins",
   "link": "https://leetcode.com/problems/employee-bonus/",
   "mode": "sql",
   "params": [

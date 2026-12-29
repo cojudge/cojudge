@@ -2,7 +2,7 @@
   "id": "biggest-single-number",
   "title": "619. Biggest Single Number",
   "difficulty": "Easy",
-  "category": "database",
+  "category": "sorting-and-grouping",
   "link": "https://leetcode.com/problems/biggest-single-number/",
   "mode": "sql",
   "params": [

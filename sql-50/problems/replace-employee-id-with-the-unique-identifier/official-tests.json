@@ -1,0 +1,112 @@
+{
+  "schema": {
+    "Employees": {
+      "id": "i",
+      "name": "s"
+    },
+    "EmployeeUNI": {
+      "id": "i",
+      "unique_id": "i"
+    }
+  },
+  "reference": "SELECT unique_id,name FROM Employees LEFT JOIN EmployeeUNI USING(id)",
+  "ordered": false,
+  "tests": [
+    {
+      "tables": {
+        "Employees": [
+          [
+            1,
+            "Alice"
+          ],
+          [
+            7,
+            "Bob"
+          ],
+          [
+            11,
+            "Meir"
+          ],
+          [
+            90,
+            "Winston"
+          ],
+          [
+            3,
+            "Jonathan"
+          ]
+        ],
+        "EmployeeUNI": [
+          [
+            3,
+            1
+          ],
+          [
+            11,
+            2
+          ],
+          [
+            90,
+            3
+          ]
+        ]
+      },
+      "expected": [
+        [
+          null,
+          "Alice"
+        ],
+        [
+          null,
+          "Bob"
+        ],
+        [
+          2,
+          "Meir"
+        ],
+        [
+          3,
+          "Winston"
+        ],
+        [
+          1,
+          "Jonathan"
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Employees": [
+          [
+            2,
+            "A"
+          ],
+          [
+            3,
+            "B"
+          ]
+        ],
+        "EmployeeUNI": [
+          [
+            3,
+            9
+          ]
+        ]
+      },
+      "expected": [
+        [
+          null,
+          "A"
+        ],
+        [
+          9,
+          "B"
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "unique_id",
+    "name"
+  ]
+}

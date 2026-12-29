@@ -2,7 +2,7 @@
   "id": "not-boring-movies",
   "title": "620. Not Boring Movies",
   "difficulty": "Easy",
-  "category": "database",
+  "category": "basic-aggregate-functions",
   "link": "https://leetcode.com/problems/not-boring-movies/",
   "mode": "sql",
   "params": [

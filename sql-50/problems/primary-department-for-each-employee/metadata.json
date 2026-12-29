@@ -1,0 +1,28 @@
+{
+  "id": "primary-department-for-each-employee",
+  "title": "1789. Primary Department for Each Employee",
+  "difficulty": "Easy",
+  "category": "advanced-select-and-joins",
+  "link": "https://leetcode.com/problems/primary-department-for-each-employee/",
+  "mode": "sql",
+  "params": [
+    {
+      "name": "tables",
+      "type": "string"
+    }
+  ],
+  "starterCode": {
+    "sql": "-- Write one SQLite statement here\n"
+  },
+  "testCases": [
+    {
+      "tables": "{\n  \"Employee\": [\n    [\n      1,\n      1,\n      \"N\"\n    ],\n    [\n      2,\n      1,\n      \"Y\"\n    ],\n    [\n      2,\n      2,\n      \"N\"\n    ],\n    [\n      3,\n      3,\n      \"N\"\n    ],\n    [\n      4,\n      2,\n      \"N\"\n    ],\n    [\n      4,\n      3,\n      \"Y\"\n    ],\n    [\n      4,\n      4,\n      \"N\"\n    ]\n  ]\n}"
+    }
+  ],
+  "examples": [
+    {
+      "input": "Employee: [[1, 1, \"N\"], [2, 1, \"Y\"], [2, 2, \"N\"], [3, 3, \"N\"], [4, 2, \"N\"], [4, 3, \"Y\"], [4, 4, \"N\"]]",
+      "output": "employee_id | department_id\n1 | 1\n2 | 1\n3 | 3\n4 | 3"
+    }
+  ]
+}

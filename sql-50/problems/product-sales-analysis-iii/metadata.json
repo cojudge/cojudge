@@ -2,7 +2,7 @@
   "id": "product-sales-analysis-iii",
   "title": "1070. Product Sales Analysis III",
   "difficulty": "Medium",
-  "category": "database",
+  "category": "sorting-and-grouping",
   "link": "https://leetcode.com/problems/product-sales-analysis-iii/",
   "mode": "sql",
   "params": [

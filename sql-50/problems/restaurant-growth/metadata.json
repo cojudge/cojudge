@@ -2,7 +2,7 @@
   "id": "restaurant-growth",
   "title": "1321. Restaurant Growth",
   "difficulty": "Medium",
-  "category": "database",
+  "category": "subqueries",
   "link": "https://leetcode.com/problems/restaurant-growth/",
   "mode": "sql",
   "params": [

@@ -1,0 +1,177 @@
+{
+  "schema": {
+    "Movies": {
+      "movie_id": "i",
+      "title": "s"
+    },
+    "Users": {
+      "user_id": "i",
+      "name": "s"
+    },
+    "MovieRating": {
+      "movie_id": "i",
+      "user_id": "i",
+      "rating": "i",
+      "created_at": "s"
+    }
+  },
+  "reference": "SELECT results FROM (SELECT u.name AS results FROM Users u JOIN MovieRating USING(user_id) GROUP BY u.user_id ORDER BY count(*) DESC,u.name ASC LIMIT 1) UNION ALL SELECT results FROM (SELECT m.title AS results FROM Movies m JOIN MovieRating USING(movie_id) WHERE substr(created_at,1,7)='2020-02' GROUP BY m.movie_id ORDER BY avg(rating) DESC,m.title ASC LIMIT 1)",
+  "ordered": false,
+  "tests": [
+    {
+      "tables": {
+        "Movies": [
+          [
+            1,
+            "Avengers"
+          ],
+          [
+            2,
+            "Frozen 2"
+          ],
+          [
+            3,
+            "Joker"
+          ]
+        ],
+        "Users": [
+          [
+            1,
+            "Daniel"
+          ],
+          [
+            2,
+            "Monica"
+          ],
+          [
+            3,
+            "Maria"
+          ],
+          [
+            4,
+            "James"
+          ]
+        ],
+        "MovieRating": [
+          [
+            1,
+            1,
+            3,
+            "2020-01-12"
+          ],
+          [
+            1,
+            2,
+            4,
+            "2020-02-11"
+          ],
+          [
+            1,
+            3,
+            2,
+            "2020-02-12"
+          ],
+          [
+            1,
+            4,
+            1,
+            "2020-01-01"
+          ],
+          [
+            2,
+            1,
+            5,
+            "2020-02-17"
+          ],
+          [
+            2,
+            2,
+            2,
+            "2020-02-01"
+          ],
+          [
+            2,
+            3,
+            2,
+            "2020-03-01"
+          ],
+          [
+            3,
+            1,
+            3,
+            "2020-02-22"
+          ],
+          [
+            3,
+            2,
+            4,
+            "2020-02-25"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          "Daniel"
+        ],
+        [
+          "Frozen 2"
+        ]
+      ]
+    },
+    {
+      "tables": {
+        "Movies": [
+          [
+            1,
+            "Apex"
+          ],
+          [
+            2,
+            "Bolt"
+          ]
+        ],
+        "Users": [
+          [
+            1,
+            "Zoe"
+          ],
+          [
+            2,
+            "Amy"
+          ]
+        ],
+        "MovieRating": [
+          [
+            1,
+            1,
+            4,
+            "2020-02-03"
+          ],
+          [
+            2,
+            1,
+            2,
+            "2020-01-15"
+          ],
+          [
+            1,
+            2,
+            5,
+            "2020-02-20"
+          ]
+        ]
+      },
+      "expected": [
+        [
+          "Zoe"
+        ],
+        [
+          "Apex"
+        ]
+      ]
+    }
+  ],
+  "columns": [
+    "results"
+  ]
+}

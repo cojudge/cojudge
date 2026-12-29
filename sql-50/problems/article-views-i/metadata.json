@@ -2,7 +2,7 @@
   "id": "article-views-i",
   "title": "1148. Article Views I",
   "difficulty": "Easy",
-  "category": "database",
+  "category": "select",
   "link": "https://leetcode.com/problems/article-views-i/",
   "mode": "sql",
   "params": [
