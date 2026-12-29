@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, onDestroy, tick } from 'svelte';
+	import { formatPluginBytes as fmtBytes } from '$lib/formatByteSize';
 	import { page } from '$app/state';
 	import { invalidateAll } from '$app/navigation';
 	import { showConfirm } from '$lib/dialogs';
@@ -532,12 +533,6 @@
 	function jobTitle(job: InstallJob): string {
 		if (job.targetId) return installedById.get(job.targetId)?.name ?? job.label;
 		return catalog.find((e) => normalizeSource(e.source) === normalizeSource(job.source))?.name ?? job.label;
-	}
-
-	function fmtBytes(n: number): string {
-		if (n < 1024) return `${n} B`;
-		if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-		return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 	}
 
 	function progressLabel(job: InstallJob): string {

@@ -1,5 +1,6 @@
 <script lang="ts">
     import { onDestroy, tick } from 'svelte';
+    import { formatCloudRevisionSize } from '$lib/formatByteSize';
     import { browser } from '$app/environment';
     import {
         checkCloudNow,
@@ -101,12 +102,6 @@
         if (hours < 24) return `in ${hours} ${hours === 1 ? 'hour' : 'hours'}`;
         const days = Math.ceil(remaining / 86_400_000);
         return `in ${days} ${days === 1 ? 'day' : 'days'}`;
-    }
-
-    function formatCloudRevisionSize(value: number): string {
-        if (value < 1024) return `${value} B`;
-        if (value < 1024 * 1024) return `${Math.ceil(value / 1024)} KB`;
-        return `${(value / (1024 * 1024)).toFixed(1)} MB`;
     }
 
     function close() {

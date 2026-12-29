@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
+	import { formatRecoveryBytes as formatBytes } from '$lib/formatByteSize';
 	import { collectProgressData } from '$lib/progressBackup';
 	import {
 		stripRegenerableState,
@@ -32,12 +33,6 @@
 	let notice = $state('');
 	let noticeIsError = $state(false);
 	let loaded = $state(false);
-
-	function formatBytes(chars: number): string {
-		if (chars < 1024) return `${chars} B`;
-		if (chars < 1024 * 1024) return `${(chars / 1024).toFixed(1)} KB`;
-		return `${(chars / (1024 * 1024)).toFixed(2)} MB`;
-	}
 
 	function setNotice(message: string, isError = false) {
 		notice = message;

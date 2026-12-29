@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest'
+import {
+  formatCloudRevisionSize,
+  formatUpdateBytes,
+  formatPluginBytes,
+  formatRecoveryBytes
+} from './formatByteSize'
+
+describe('byte size formatting', () => {
+  it('carries cloud sizes at the rounded KB boundary', () => {
+    expect(formatCloudRevisionSize(-1)).toBe('-1 B')
+    expect(formatCloudRevisionSize(0)).toBe('0 B')
+    expect(formatCloudRevisionSize(1023)).toBe('1023 B')
+    expect(formatCloudRevisionSize(1024)).toBe('1 KB')
+    expect(formatCloudRevisionSize(1047552)).toBe('1023 KB')
+    expect(formatCloudRevisionSize(1047553)).toBe('1.0 MB')
+    expect(formatCloudRevisionSize(1048000)).toBe('1.0 MB')
+    expect(formatCloudRevisionSize(1048570)).toBe('1.0 MB')
+    expect(formatCloudRevisionSize(1048575)).toBe('1.0 MB')
+    expect(formatCloudRevisionSize(1048576)).toBe('1.0 MB')
+    expect(formatCloudRevisionSize(2 * 1024 * 1024)).toBe('2.0 MB')
+    expect(formatCloudRevisionSize(70 * 1024 * 1024)).toBe('70.0 MB')
+  })
+
+  it('carries update sizes at the rounded KB and MB boundaries', () => {
+    expect(formatUpdateBytes(-1)).toBe('0 B')
+    expect(formatUpdateBytes(Number.NaN)).toBe('0 B')
+    expect(formatUpdateBytes(Infinity)).toBe('0 B')
+    expect(formatUpdateBytes(0)).toBe('0 B')
+    expect(formatUpdateBytes(1023)).toBe('1023 B')
+    expect(formatUpdateBytes(1024)).toBe('1.00 KB')
+    expect(formatUpdateBytes(1048063)).toBe('1023 KB')
+    expect(formatUpdateBytes(1048064)).toBe('1.00 MB')
+    expect(formatUpdateBytes(1048570)).toBe('1.00 MB')
+    expect(formatUpdateBytes(1048575)).toBe('1.00 MB')
+    expect(formatUpdateBytes(1048576)).toBe('1.00 MB')
+    expect(formatUpdateBytes(2 * 1024 * 1024)).toBe('2.00 MB')
+    expect(formatUpdateBytes(1073217535)).toBe('1023 MB')
+    expect(formatUpdateBytes(1073217536)).toBe('1.00 GB')
+    expect(formatUpdateBytes(1073741000)).toBe('1.00 GB')
+    expect(formatUpdateBytes(1073741823)).toBe('1.00 GB')
+    expect(formatUpdateBytes(1073741824)).toBe('1.00 GB')
+    expect(formatUpdateBytes(2 * 1024 ** 3)).toBe('2.00 GB')
+    expect(formatUpdateBytes(1024 ** 4)).toBe('1024 GB')
+  })
+
+  it('carries plugin progress at the rounded KB and MB boundaries', () => {
+    expect(formatPluginBytes(-1)).toBe('-1 B')
+    expect(formatPluginBytes(0)).toBe('0 B')
+    expect(formatPluginBytes(1023)).toBe('1023 B')
+    expect(formatPluginBytes(1024)).toBe('1.0 KB')
+    expect(formatPluginBytes(1048524)).toBe('1023.9 KB')
+    expect(formatPluginBytes(1048525)).toBe('1.0 MB')
+    expect(formatPluginBytes(1048570)).toBe('1.0 MB')
+    expect(formatPluginBytes(1048575)).toBe('1.0 MB')
+    expect(formatPluginBytes(1048576)).toBe('1.0 MB')
+    expect(formatPluginBytes(2 * 1024 * 1024)).toBe('2.0 MB')
+    expect(formatPluginBytes(1073689395)).toBe('1023.9 MB')
+    expect(formatPluginBytes(1073689396)).toBe('1.0 GB')
+    expect(formatPluginBytes(1073741000)).toBe('1.0 GB')
+    expect(formatPluginBytes(1073741823)).toBe('1.0 GB')
+    expect(formatPluginBytes(1073741824)).toBe('1.0 GB')
+    expect(formatPluginBytes(1073741825)).toBe('1.0 GB')
+    expect(formatPluginBytes(2 * 1024 ** 3)).toBe('2.0 GB')
+  })
+
+  it('carries recovery sizes at the rounded KB and MB boundaries', () => {
+    expect(formatRecoveryBytes(-1)).toBe('-1 B')
+    expect(formatRecoveryBytes(0)).toBe('0 B')
+    expect(formatRecoveryBytes(1023)).toBe('1023 B')
+    expect(formatRecoveryBytes(1024)).toBe('1.0 KB')
+    expect(formatRecoveryBytes(1048524)).toBe('1023.9 KB')
+    expect(formatRecoveryBytes(1048525)).toBe('1.00 MB')
+    expect(formatRecoveryBytes(1048570)).toBe('1.00 MB')
+    expect(formatRecoveryBytes(1048575)).toBe('1.00 MB')
+    expect(formatRecoveryBytes(1048576)).toBe('1.00 MB')
+    expect(formatRecoveryBytes(2 * 1024 * 1024)).toBe('2.00 MB')
+    expect(formatRecoveryBytes(1073736581)).toBe('1023.99 MB')
+    expect(formatRecoveryBytes(1073736582)).toBe('1.00 GB')
+    expect(formatRecoveryBytes(1073741000)).toBe('1.00 GB')
+    expect(formatRecoveryBytes(1073741823)).toBe('1.00 GB')
+    expect(formatRecoveryBytes(1073741824)).toBe('1.00 GB')
+    expect(formatRecoveryBytes(1073747066)).toBe('1.00 GB')
+    expect(formatRecoveryBytes(1073747067)).toBe('1.00 GB')
+    expect(formatRecoveryBytes(2 * 1024 ** 3)).toBe('2.00 GB')
+  })
+})
