@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { AppUpdateInfo, AppUpdateStatus } from '$lib/appUpdate';
+	import { formatUpdateBytes as formatBytes } from '$lib/formatByteSize';
 	import { APP_UPDATE_RELEASES_URL } from '$lib/appUpdate';
 
 	let {
@@ -73,19 +74,6 @@
 		if (downloadProgress.totalBytes == null) return `${downloaded} downloaded`;
 		return `${downloaded} of ${formatBytes(downloadProgress.totalBytes)}${progressPercent != null ? ` (${progressPercent}%)` : ''}`;
 	});
-
-	function formatBytes(bytes: number): string {
-		if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
-		if (bytes < 1024) return `${bytes} B`;
-		const units = ['KB', 'MB', 'GB'];
-		let value = bytes / 1024;
-		let unit = 0;
-		while (value >= 1024 && unit < units.length - 1) {
-			value /= 1024;
-			unit += 1;
-		}
-		return `${value >= 100 ? Math.round(value) : value.toFixed(value >= 10 ? 1 : 2)} ${units[unit]}`;
-	}
 
 	async function openReleaseNotes() {
 		try {
