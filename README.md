@@ -7,7 +7,7 @@
 
 <h1 align="center">Cojudge</h1>
 
-<p align="center"><b>151 built-in problems · installable problem packs · 8 languages · offline</b></p>
+<p align="center"><b>151 built-in problems · installable problem packs · 8 languages + SQL · offline</b></p>
 
 <p align="center">Practice coding interviews with a local judge. No AI assistant, no discussion forum, no internet. Just you, the problem and the judge.</p>
 
@@ -34,6 +34,7 @@
 - **Honest practice.** Nothing to reach for when a problem gets hard: no AI, no hints tab, no solutions forum (until you open the reference solution yourself).
 - **Works anywhere.** On a plane, on a train, on a locked-down network, or with Wi-Fi off on purpose. Everything runs on your machine.
 - **8 programming languages.** Java, C++, Python, TypeScript, Rust, C#, Go and PHP.
+- **SQL practice**. Install [SQL 50](https://github.com/cojudge/sql-50) for 50 database problems, judged locally with SQLite. No Docker or database setup, and results show as tables.
 - **A real judge.** 151 built-in problems (plus more from [problem packs](https://github.com/cojudge/plugins)) with sample tests, hidden tests and reference solutions, judged in Docker sandboxes, with a step debugger and a visualizer. For all 8 languages you can install [local runtimes](https://github.com/cojudge/plugins) to solve problems without Docker. All problems are tested for all programming languages we support.
 - **Free and open source.** MIT-licensed. Your code and progress stay local.
 
@@ -251,6 +252,7 @@ cojudge plugin install basic-50        # 50 beginner problems: if/else, loops, a
 cojudge plugin install neetcode-250    # NeetCode 150 plus 100 more
 cojudge plugin install leetcode-1000   # 950-problem archive grouped by pattern
 cojudge plugin install cses            # CSES Problem Set: 394 stdin/stdout problems
+cojudge plugin install sql-50          # 50 SQL problems, judged with SQLite
 cojudge plugin install owner/repo      # any GitHub repo, including private ones (after `gh auth login` or with GH_TOKEN)
 ```
 
