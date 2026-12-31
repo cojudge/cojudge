@@ -9298,7 +9298,13 @@ echo "hello\\n";`,
         padding: 2px 4px;
         font-size: 0.85rem;
         width: 100%;
-        max-width: 18ch;
+        box-sizing: border-box;
+    }
+
+    /* Fixed width: a crowded tab bar would otherwise squash the input to nothing. */
+    .tab .rename-wrap {
+        flex: none;
+        width: 20ch;
     }
 
     .tabs-container {
